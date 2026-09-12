@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
 import struct
 from pathlib import Path
@@ -13,6 +14,97 @@ from sbx.errors import IdentityError
 log = logging.getLogger(__name__)
 
 SANDBOX_USER = "sbx-user"
+
+# Every sandbox account is this prefix plus the sandbox name.
+ACCOUNT_PREFIX = "sbx-"
+
+# Twelve keeps the account name at 16, inside the 20 characters a Windows
+# account name allows. The remaining four are slack, not reserved: a
+# collision suffix is applied within the 12 by shortening the base.
+MAX_NAME_LENGTH = 12
+
+# What a name may contain, which is exactly what sanitising can produce.
+# Derivation and validation therefore agree: anything derivation would
+# have rewritten is refused when the user types it instead.
+_LEGAL = re.compile(r"[a-z0-9-]")
+
+
+def account_name(name: str) -> str:
+    """The local account a sandbox of this name runs as."""
+    return f"{ACCOUNT_PREFIX}{name}"
+
+
+def _sanitise(raw: str) -> str:
+    """A legal name derived from arbitrary text, or "" if nothing survives.
+
+    Lowercase, every other character replaced with `-`, runs collapsed,
+    separators stripped from both ends. Truncation is plain rather than at
+    a segment boundary: `windows-agent-sandbox` gives `windows-agen`, which
+    is ugly but distinctive, where stopping at a boundary would give the
+    generic and misleading `windows`.
+    """
+    cleaned = "".join(
+        c if _LEGAL.fullmatch(c) else "-" for c in raw.lower()
+    )
+    cleaned = re.sub(r"-+", "-", cleaned).strip("-")
+    # Stripped again after truncating: a cut that lands on a separator
+    # would otherwise leave the name ending in one.
+    return cleaned[:MAX_NAME_LENGTH].rstrip("-")
+
+
+def _validate(name: str) -> str:
+    """A name the user typed, lowercased and checked, or a refusal.
+
+    Lowercasing is not a change of identity — Windows account names are
+    case-insensitive, so `Alpha` and `alpha` are the same account. Anything
+    else is refused rather than rewritten: the name becomes an account the
+    user will see in `net user`, so silently altering it is worse than
+    saying no.
+    """
+    name = name.lower()
+    if not name:
+        raise IdentityError("sandbox name is empty")
+    if len(name) > MAX_NAME_LENGTH:
+        raise IdentityError(
+            f"sandbox name '{name}' is longer than {MAX_NAME_LENGTH} "
+            f"characters"
+        )
+    for c in name:
+        if not _LEGAL.fullmatch(c):
+            raise IdentityError(
+                f"sandbox name '{name}' contains '{c}', which is not "
+                f"allowed; use letters, digits and '-'"
+            )
+    return name
+
+
+def sandbox_name(project_path: Path | str, requested: str | None = None) -> str:
+    """The name a sandbox will carry, derived or validated.
+
+    With `requested`, validates what the user gave. Without it, derives one
+    from the project directory. Collisions are the engine's to resolve —
+    see Sandbox name in the project spec.
+    """
+    if requested is not None:
+        return _validate(requested)
+
+    derived = _sanitise(Path(project_path).name)
+    if not derived:
+        raise IdentityError(
+            f"cannot derive a sandbox name from {project_path}; "
+            f"pass --name"
+        )
+    return derived
+
+
+def suffixed_name(base: str, n: int) -> str:
+    """`base` with `n` appended, shortened so the result still fits.
+
+    Offered as a prefilled suggestion when a name collides, so it has to
+    be a name the user could have typed themselves.
+    """
+    suffix = str(n)
+    return base[:MAX_NAME_LENGTH - len(suffix)] + suffix
 
 
 def _credentials_path() -> Path:
