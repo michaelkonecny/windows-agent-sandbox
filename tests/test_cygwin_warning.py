@@ -43,7 +43,7 @@ def test_starting_a_cygwin_shell_warns(monkeypatch, caplog):
 
     monkeypatch.setattr(process, "_is_cygwin_shell", lambda path: True)
     monkeypatch.setattr(
-        process, "get_credentials", lambda path: ("sbx-user", "pw")
+        process, "get_credentials", lambda *a: ("sbx-user", "pw")
     )
 
     def refuse_pipe(*args, **kwargs):
@@ -64,7 +64,7 @@ def test_native_shell_does_not_warn(monkeypatch, caplog):
 
     monkeypatch.setattr(process, "_is_cygwin_shell", lambda path: False)
     monkeypatch.setattr(
-        process, "get_credentials", lambda path: ("sbx-user", "pw")
+        process, "get_credentials", lambda *a: ("sbx-user", "pw")
     )
     monkeypatch.setattr(
         process.winapi, "create_named_pipe",

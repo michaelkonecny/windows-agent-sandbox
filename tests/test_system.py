@@ -73,7 +73,8 @@ def sandbox_user_ready():
 
     # Credentials alone are not enough: tests/test_identity.py deletes the
     # account and leaves it deleted, so stale credentials can outlive it.
-    if _credentials_path().exists() and winapi.user_exists(SANDBOX_USER):
+    if (_credentials_path(SANDBOX_USER).exists()
+            and winapi.user_exists(SANDBOX_USER)):
         return
 
     try:
@@ -83,7 +84,7 @@ def sandbox_user_ready():
     except Exception as e:
         pytest.skip(f"cannot prepare the sandbox user: {e}")
 
-    store_credentials(SANDBOX_USER, result["password"])
+    store_credentials(SANDBOX_USER, SANDBOX_USER, result["password"])
 
 
 def make_project(shell: str = "cmd", network: str = "none") -> Path:

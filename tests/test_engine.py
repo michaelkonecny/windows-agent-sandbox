@@ -185,7 +185,7 @@ def test_interactive_shell(tmp_path):
     except Exception:
         pytest.skip("cannot set up test environment (UAC denied)")
 
-    store_credentials(SANDBOX_USER, result["password"])
+    store_credentials(SANDBOX_USER, SANDBOX_USER, result["password"])
 
     store = Store(tmp_path / "store.json")
     engine = Engine(store=store)

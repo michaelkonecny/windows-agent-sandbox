@@ -102,16 +102,12 @@ def _op_fail(**kwargs) -> dict:
     raise ElevationError("intentional failure")
 
 
-@register("install_user")
-def _op_install_user(**kwargs) -> dict:
-    from sbx.identity import install_user
+@register("create_sandbox_group")
+def _op_create_sandbox_group(**kwargs) -> dict:
+    from sbx.identity import create_sandbox_group
 
-    credentials_path = kwargs.get("credentials_path")
-    if credentials_path:
-        from pathlib import Path
-        credentials_path = Path(credentials_path)
-    install_user(credentials_path=credentials_path)
-    return {"installed": True}
+    create_sandbox_group()
+    return {"created": True}
 
 
 @register("grant_access")
@@ -150,10 +146,10 @@ def _op_destroy_mounts(**kwargs) -> dict:
 
 @register("uninstall_cleanup")
 def _op_uninstall_cleanup(**kwargs) -> dict:
-    from sbx.identity import uninstall_user
+    from sbx.identity import delete_sandbox_group
     from sbx.network import uninstall_wfp_rules
     uninstall_wfp_rules()
-    uninstall_user()
+    delete_sandbox_group()
     return {"uninstalled": True}
 
 
