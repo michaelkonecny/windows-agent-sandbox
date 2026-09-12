@@ -124,16 +124,31 @@ def test_delete_tolerates_everything_already_being_gone(name):
 
 
 @pytest.mark.elevation
-def test_a_leftover_account_is_replaced_rather_than_reused(name):
-    """The spec's edge case: a stale account must not carry old group
-    membership or ACLs into a new sandbox."""
+def test_creating_over_a_leftover_account_is_refused(name):
+    """Reclaiming is the engine's job, not this one's.
+
+    A leftover sandbox's bind links may still be mapped into its profile,
+    and DeleteProfileW deletes that directory recursively — straight
+    through a live bind link and into the backing files. The engine takes
+    the mounts away first; see test_a_leftover_account_is_reclaimed in
+    tests/test_system.py.
+    """
     identity.create_sandbox_group()
     identity.create_account(name)
     try:
-        first = identity.get_credentials(name)
-        identity.create_account(name)
-        second = identity.get_credentials(name)
-        assert first[1] != second[1], "the account was reused, not recreated"
-        assert profile_dir(name).exists()
+        with pytest.raises(IdentityError, match="already exists"):
+            identity.create_account(name)
     finally:
         identity.delete_account(name)
+
+
+@pytest.mark.elevation
+def test_leftover_sandbox_names_finds_an_account_with_no_record(name):
+    identity.create_sandbox_group()
+    identity.create_account(name)
+    try:
+        assert identity.account_exists(name)
+        assert name in identity.leftover_sandbox_names()
+    finally:
+        identity.delete_account(name)
+    assert name not in identity.leftover_sandbox_names()

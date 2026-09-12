@@ -233,14 +233,15 @@ def create_account(name: str) -> str:
     """
     account = account_name(name)
 
-    # A leftover from a failed destroy is removed rather than reused: it
-    # would carry its old group membership and ACLs into the new sandbox.
+    # Reclaiming a leftover is the caller's job, not this one's: its bind
+    # links may still be mapped into the profile, and deleting the profile
+    # would follow them into the backing files. The engine takes the
+    # mounts away first. See Engine.create.
     if winapi.user_exists(account):
-        log.warning(
-            "account %s was left behind by an earlier sandbox; "
-            "removing it before recreating", account,
+        raise IdentityError(
+            f"account {account} already exists; remove its mounts and the "
+            f"account before creating a sandbox of that name"
         )
-        delete_account(name)
 
     password = secrets.token_urlsafe(32)
     try:
@@ -299,6 +300,10 @@ def delete_account(name: str) -> None:
     Tolerant of each part already being gone — a destroy that died midway
     leaves some of the four behind, and teardown has to finish from
     whatever state it finds.  Requires elevation.
+
+    The caller takes the mounts away first.  DeleteProfileW deletes the
+    profile directory recursively, and a bind link still mapped inside it
+    would send that delete straight into the backing files.
     """
     account = account_name(name)
 
@@ -323,29 +328,37 @@ def delete_account(name: str) -> None:
     log.info("removed account %s", account)
 
 
-def sweep_leftovers() -> list[str]:
-    r"""Remove every sbx account and profile still on the machine.
+def account_exists(name: str) -> bool:
+    """Whether a sandbox of this name already has an account."""
+    return winapi.user_exists(account_name(name))
 
-    Uninstall's last act.  A destroy that died midway leaves an account, a
-    profile, or both, and nothing else knows to look for them: the store
-    record is gone.  Profiles are swept by reading Windows' own ProfileList
-    rather than the accounts, so one whose account has already gone —
-    including a diverted C:\Users\sbx-<name>.<COMPUTERNAME> — is found too.
 
-    Returns what it removed, for the caller to report.
+def leftover_sandbox_names() -> list[str]:
+    """Sandbox names that still have an account on the machine.
+
+    Uninstall walks these: a destroy that died midway leaves an account
+    behind and nothing else knows to look for it, since the store record
+    is gone.
+    """
+    return [
+        account[len(ACCOUNT_PREFIX):]
+        for account in winapi.list_users()
+        if account.lower().startswith(ACCOUNT_PREFIX)
+    ]
+
+
+def sweep_leftover_profiles() -> list[str]:
+    r"""Remove sbx profiles whose account has already gone.
+
+    Read from Windows' own ProfileList rather than from the accounts, so a
+    diverted C:\Users\sbx-<name>.<COMPUTERNAME> is found too.  Returns
+    what it removed, for the caller to report.
+
+    Callers must have taken the mounts away first: DeleteProfileW deletes
+    the profile directory recursively, and a bind link still mapped inside
+    it would send that delete into the backing files.
     """
     removed: list[str] = []
-
-    for account in winapi.list_users():
-        if not account.lower().startswith(ACCOUNT_PREFIX):
-            continue
-        try:
-            delete_account(account[len(ACCOUNT_PREFIX):])
-        except IdentityError as e:
-            log.warning("could not remove leftover account %s: %s", account, e)
-            continue
-        removed.append(account)
-
     for sid, path in winapi.list_profiles():
         if not Path(path).name.lower().startswith(ACCOUNT_PREFIX):
             continue
@@ -354,5 +367,4 @@ def sweep_leftovers() -> list[str]:
                 removed.append(path)
         except OSError as e:
             log.warning("could not remove leftover profile %s: %s", path, e)
-
     return removed

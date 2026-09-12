@@ -183,6 +183,28 @@ def test_a_failed_mount_takes_the_account_back_out(engine, config_path):
     assert engine.store.list() == []
 
 
+def test_a_leftover_account_is_reclaimed_mounts_first(engine, config_path):
+    """The ordering is the whole guard.
+
+    DeleteProfileW deletes the profile directory recursively, and a
+    leftover sandbox's bind links are still mapped inside it — so
+    deleting the account before its mounts would follow those links
+    straight into the backing files.
+    """
+    calls = []
+
+    def run(operation, args=None):
+        calls.append(operation)
+        return {"account": "sbx-test"} if operation == "create_account" else {}
+
+    with mock.patch("sbx.engine.account_exists", return_value=True):
+        with mock.patch("sbx.engine.run_elevated", side_effect=run):
+            engine.create(config_path, name="reclaim")
+
+    assert calls[:2] == ["destroy_mounts", "delete_account"], calls
+    assert calls[2] == "create_account", calls
+
+
 def test_destroy_removes_the_mounts_then_the_account(engine, config_path,
                                                      tmp_project):
     calls = []
