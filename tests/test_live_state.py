@@ -28,7 +28,7 @@ def engine_with_record(tmp_path, monkeypatch):
         project_path=project,
         name="demo",
         config_path=project / ".sandbox" / "config.json",
-        synthetic_sid="S-1-42-1-2-3-4",
+        account="sbx-demo",
         state=SandboxState.running,
         created_at=datetime.now(),
         pids=[4321],

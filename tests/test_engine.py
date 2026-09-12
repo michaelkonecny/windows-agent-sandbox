@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 
 from sbx.config import NetworkPreset, ShellKind
-from sbx.engine import Engine
+from sbx.engine import Engine, NameCollision
 from sbx.errors import SandboxError
 from sbx.store import SandboxRecord, SandboxState, Store
 
@@ -48,7 +48,7 @@ def _make_record(project_path, name="test", state=SandboxState.created):
         project_path=Path(project_path),
         name=name,
         state=state,
-        synthetic_sid="S-1-42-1-2-3-4",
+        account="sbx-test",
         config_path=Path(project_path) / ".sandbox" / "config.json",
         pids=[],
         job_handle=None,
@@ -56,47 +56,154 @@ def _make_record(project_path, name="test", state=SandboxState.created):
     )
 
 
+def _elevated(**results):
+    """Stand in for the UAC-elevated operations `create` performs.
+
+    Returns whatever each operation is asked for, so the engine's own
+    sequencing is what gets tested rather than Windows account creation.
+    """
+    def run(operation, args=None):
+        if operation == "create_account":
+            return {"account": f"sbx-{args['name']}"}
+        return results.get(operation, {"ok": True})
+    return run
+
+
 def test_init_and_create(engine, tmp_project):
-    """Test 58: Init scaffolds config, create reads it back."""
+    """Init scaffolds config, create reads it back."""
     engine.init(tmp_project)
     config_file = tmp_project / ".sandbox" / "config.json"
     assert config_file.exists()
 
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         record = engine.create(config_file)
 
     assert record.name == tmp_project.name
     assert record.state == SandboxState.created
-    assert record.synthetic_sid.startswith("S-1-42-")
+    assert record.account == f"sbx-{tmp_project.name}"
+
+
+def test_create_derives_the_name_from_the_project_directory(engine, tmp_path):
+    """Truncated to 12, not cut at a segment boundary."""
+    project = tmp_path / "windows-agent-sandbox"
+    (project / ".sandbox").mkdir(parents=True)
+    config = project / ".sandbox" / "config.json"
+    config.write_text(json.dumps({
+        "mounts": [{"source": str(project), "target": "repo"}],
+        "shell": "cmd", "network": "none",
+    }))
+
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
+        record = engine.create(config)
+
+    assert record.name == "windows-agen"
 
 
 def test_create_invalid_config(engine, tmp_path):
-    """Test 59: Create with invalid config path fails before touching state."""
+    """Create with an invalid config path fails before touching state."""
     with pytest.raises(SandboxError, match="config not found"):
         engine.create(tmp_path / "nonexistent" / "config.json")
 
 
-def test_create_duplicate_name(engine, config_path, tmp_path):
-    """Test 60: Create with duplicate sandbox name is rejected."""
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+def _second_project(tmp_path, directory="proj2"):
+    project = tmp_path / directory
+    (project / ".sandbox").mkdir(parents=True)
+    config = project / ".sandbox" / "config.json"
+    config.write_text(json.dumps({
+        "mounts": [{"source": str(project), "target": "repo"}],
+        "shell": "cmd", "network": "none",
+    }))
+    return config
+
+
+def test_a_colliding_name_is_refused_with_a_suggestion(
+    engine, config_path, tmp_path
+):
+    """Refused rather than resolved: the name becomes an account, a
+    profile and a set of ACLs, so one is never allocated that the user
+    did not choose."""
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         engine.create(config_path, name="dupe")
 
-    config2_dir = tmp_path / "proj2" / ".sandbox"
-    config2_dir.mkdir(parents=True)
-    config2 = config2_dir / "config.json"
-    config2.write_text(json.dumps({
-        "mounts": [{"source": str(tmp_path / "proj2"), "target": "repo"}],
-        "shell": "cmd",
-        "network": "none",
-    }))
-    (tmp_path / "proj2").mkdir(exist_ok=True)
+        with pytest.raises(NameCollision) as caught:
+            engine.create(_second_project(tmp_path), name="dupe")
 
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        with pytest.raises(SandboxError, match="already exists"):
-            engine.create(config2, name="dupe")
+    assert caught.value.name == "dupe"
+    assert caught.value.used_by == config_path.parent.parent
+    assert caught.value.suggestion == "dupe2"
+
+
+def test_a_colliding_name_is_compared_case_insensitively(
+    engine, config_path, tmp_path
+):
+    """Dupe and dupe would be the same Windows account."""
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
+        engine.create(config_path, name="dupe")
+
+        with pytest.raises(NameCollision):
+            engine.create(_second_project(tmp_path), name="Dupe")
+
+
+def test_the_suggestion_skips_names_already_taken(engine, tmp_path):
+    """The first free n, not merely the second name."""
+    for i, directory in enumerate(("alpha", "alpha2", "alpha3")):
+        with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
+            engine.create(
+                _second_project(tmp_path, directory),
+                name=("alpha" if i == 0 else directory),
+            )
+
+    assert engine.suggest_name(tmp_path, "alpha") == "alpha4"
+
+
+def test_the_suggestion_shortens_the_base_to_stay_within_the_limit(
+    engine, tmp_path
+):
+    assert engine.suggest_name(tmp_path, "windows-agen") == "windows-age2"
+
+
+def test_a_failed_mount_takes_the_account_back_out(engine, config_path):
+    """Otherwise the account outlives the failed create, and the next one
+    has to reclaim it."""
+    calls = []
+
+    def run(operation, args=None):
+        calls.append(operation)
+        if operation == "create_account":
+            return {"account": "sbx-test"}
+        if operation == "create_mounts":
+            raise SandboxError("bind link refused")
+        return {"ok": True}
+
+    with mock.patch("sbx.engine.run_elevated", side_effect=run):
+        with pytest.raises(SandboxError, match="bind link refused"):
+            engine.create(config_path, name="rollback")
+
+    assert calls == ["create_account", "create_mounts", "delete_account"]
+    assert engine.store.list() == []
+
+
+def test_destroy_removes_the_mounts_then_the_account(engine, config_path,
+                                                     tmp_project):
+    calls = []
+
+    def run(operation, args=None):
+        calls.append(operation)
+        return {"account": "sbx-test"} if operation == "create_account" else {}
+
+    with mock.patch("sbx.engine.run_elevated", side_effect=run):
+        engine.create(config_path)
+        calls.clear()
+        engine.destroy(tmp_project)
+
+    # Mounts first: their ACEs name the account, and the bind links live
+    # in the profile the account deletion takes away.
+    assert calls == ["destroy_mounts", "delete_account"]
+    assert engine.store.get(tmp_project) is None
 
 
 def test_start_missing_shell(engine, config_path, tmp_project):
+
     """Test 61: Start with missing shell refuses with message."""
     config_path.write_text(json.dumps({
         "mounts": [{"source": str(tmp_project), "target": "repo"}],
@@ -104,7 +211,7 @@ def test_start_missing_shell(engine, config_path, tmp_project):
         "network": "none",
     }))
 
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         engine.create(config_path)
 
     with mock.patch("sbx.process.resolve_shell", side_effect=SandboxError("shell not found: pwsh")):
@@ -114,7 +221,7 @@ def test_start_missing_shell(engine, config_path, tmp_project):
 
 def test_destroy_running_sandbox(engine, config_path, tmp_project):
     """Test 62: Destroy a running sandbox stops it first."""
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         engine.create(config_path)
 
     engine.store.update(tmp_project, state=SandboxState.running, pids=[9999])
@@ -122,7 +229,7 @@ def test_destroy_running_sandbox(engine, config_path, tmp_project):
     # destroy checks the Job Object rather than the stored state, so the
     # sandbox has to look genuinely alive for it to stop anything.
     with mock.patch.object(engine, "stop") as mock_stop:
-        with mock.patch("sbx.engine.run_elevated", return_value={"destroyed": True}):
+        with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
             with mock.patch("sbx.engine.sandbox_is_running", return_value=True):
                 engine.destroy(tmp_project)
 
@@ -132,7 +239,7 @@ def test_destroy_running_sandbox(engine, config_path, tmp_project):
 
 def test_list_sandboxes(engine, config_path, tmp_project, tmp_path):
     """Test 63: List returns all sandboxes with correct states."""
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         engine.create(config_path, name="sb1")
 
     records = engine.list()
@@ -143,7 +250,7 @@ def test_list_sandboxes(engine, config_path, tmp_project, tmp_path):
 
 def test_status_running(engine, config_path, tmp_project):
     """Test 64: Status on a running sandbox includes live PIDs."""
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         engine.create(config_path)
 
     engine.store.update(tmp_project, state=SandboxState.running, pids=[1234, 5678])
@@ -158,7 +265,7 @@ def test_status_running(engine, config_path, tmp_project):
 
 def test_install_warns_missing_shells(engine):
     """Test 65: Install reports warnings for shells not found."""
-    with mock.patch("sbx.engine.run_elevated", return_value={"installed": True}):
+    with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         with mock.patch("shutil.which", return_value=None):
             result = engine.install()
 
@@ -167,49 +274,46 @@ def test_install_warns_missing_shells(engine):
 
 
 @pytest.mark.integration
-def test_interactive_shell(tmp_path):
-    """Test 68: Engine.start returns a handle providing an interactive shell."""
-    import sys
-    from sbx import winapi
-    from sbx.elevation import run_elevated
-    from sbx.identity import store_credentials, SANDBOX_USER
+def test_interactive_shell(tmp_path, sandbox_account):
+    """Engine.start returns a handle providing an interactive shell.
+
+    The record is written straight to the store rather than going through
+    `create`: the account already exists (the fixture made it), and what
+    this checks is `start`, not mount setup.
+    """
+    from sbx import identity, winapi
     from sbx.process import stop_sandbox
 
-    python_dir = str(Path(sys.executable).parent)
-    project_dir = str(Path(__file__).parent.parent)
-
-    try:
-        result = run_elevated("setup_test_env", {
-            "grant_paths": [python_dir, project_dir],
-        })
-    except Exception:
-        pytest.skip("cannot set up test environment (UAC denied)")
-
-    store_credentials(SANDBOX_USER, SANDBOX_USER, result["password"])
-
-    store = Store(tmp_path / "store.json")
-    engine = Engine(store=store)
-
     project = (tmp_path / "itest").resolve()
-    project.mkdir()
-    config_dir = project / ".sandbox"
-    config_dir.mkdir()
-    config_file = config_dir / "config.json"
+    (project / ".sandbox").mkdir(parents=True)
+    config_file = project / ".sandbox" / "config.json"
     config_file.write_text(json.dumps({
         "mounts": [{"source": str(project), "target": "repo"}],
         "shell": "cmd",
         "network": "none",
     }))
 
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_file, name="itest")
+    store = Store(tmp_path / "store.json")
+    store.add(SandboxRecord(
+        project_path=project,
+        name=sandbox_account,
+        state=SandboxState.created,
+        account=identity.account_name(sandbox_account),
+        config_path=config_file,
+        pids=[],
+        job_handle=None,
+        created_at=datetime.now(),
+    ))
+    engine = Engine(store=store)
 
     handle = engine.start(project)
     try:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             if winapi.peek_pipe(handle.pipe_out) > 0:
-                winapi.read_file(handle.pipe_out, winapi.peek_pipe(handle.pipe_out))
+                winapi.read_file(
+                    handle.pipe_out, winapi.peek_pipe(handle.pipe_out)
+                )
                 break
             time.sleep(0.2)
 
@@ -227,6 +331,6 @@ def test_interactive_shell(tmp_path):
 
         assert b"INTERACTIVE_OK" in output
     finally:
-        stop_sandbox("itest")
+        stop_sandbox(sandbox_account)
         winapi.wait_for_process(handle.runner_process)
         handle.close()

@@ -36,14 +36,14 @@ import pytest
 from conpty_harness import ConPtyShell
 from jobs import sandbox_job_pids
 from sbx import winapi
-from sbx.identity import SANDBOX_USER, _credentials_path, store_credentials
+from sbx.identity import account_name
 from sbx.process import stop_sandbox
 
 pytestmark = pytest.mark.system
 
 REPO_ROOT = Path(__file__).parent.parent
 
-# git-bash under a restricted token is slow to reach its first prompt.
+# git-bash is slow to reach its first prompt.
 PROMPT_TIMEOUT = 25.0
 STEP_TIMEOUT = 15.0
 
@@ -58,37 +58,20 @@ def sbx(*args: str) -> str:
 
 
 @pytest.fixture(scope="module")
-def sandbox_user_ready():
-    """Give sbx-user a known password and access to what it needs.
+def sandboxes_ready(sandbox_group_ready):
+    """The sandbox group exists and can reach what a runner needs.
 
-    Stores the credentials where the CLI looks for them, which is what
-    `sbx install` would have done.  An existing install is left alone —
-    overwriting its credentials would desynchronise them from the real
-    account password.
+    Each sandbox's account is created by `sbx create` itself, so nothing
+    else has to be prepared: the credentials the CLI reads are written by
+    create, not by a fixture.
     """
-    if not winapi.is_elevated():
-        pytest.skip("needs elevation to prepare the sandbox user")
-
-    from sbx.elevation import run_elevated
-
-    # Credentials alone are not enough: tests/test_identity.py deletes the
-    # account and leaves it deleted, so stale credentials can outlive it.
-    if (_credentials_path(SANDBOX_USER).exists()
-            and winapi.user_exists(SANDBOX_USER)):
-        return
-
-    try:
-        result = run_elevated("setup_test_env", {
-            "grant_paths": [str(Path(sys.executable).parent), str(REPO_ROOT)],
-        })
-    except Exception as e:
-        pytest.skip(f"cannot prepare the sandbox user: {e}")
-
-    store_credentials(SANDBOX_USER, SANDBOX_USER, result["password"])
+    return sandbox_group_ready
 
 
 def make_project(shell: str = "cmd", network: str = "none") -> Path:
-    project = Path(tempfile.gettempdir()) / f"sbx-sys-{uuid.uuid4().hex[:8]}"
+    # Exactly twelve characters, which is the sandbox name limit, so the
+    # directory name survives derivation intact and stays unique.
+    project = Path(tempfile.gettempdir()) / f"sbx-{uuid.uuid4().hex[:8]}"
     (project / ".sandbox").mkdir(parents=True)
     (project / "work").mkdir()
     (project / "work" / "from_host.txt").write_text("HOSTFILE_CONTENT")
@@ -128,7 +111,7 @@ def stop_quietly(name: str) -> None:
 
 
 @pytest.fixture
-def sandbox(sandbox_user_ready):
+def sandbox(sandboxes_ready):
     """A created-but-not-started sandbox, torn down afterwards."""
     project = make_project()
     create_sandbox(project)
@@ -154,8 +137,23 @@ def enter_sandbox(term: ConPtyShell, project: Path) -> None:
     term.expect(SANDBOX_PROMPT, timeout=STEP_TIMEOUT)
 
 
+def sandbox_account(project: Path) -> str:
+    """The local account a sandbox of this project runs as."""
+    return account_name(project.name)
+
+
+def sandbox_home(project: Path) -> str:
+    return str(Path(r"C:\Users") / sandbox_account(project))
+
+
 def sandbox_mount(project: Path) -> str:
-    return rf"C:\Users\{SANDBOX_USER}\{project.name}\repo"
+    """Where the project appears inside its own sandbox.
+
+    Directly in the account's home: the account is already per-sandbox,
+    so there is no further subdirectory and the shell reaches it as
+    ~/repo.
+    """
+    return str(Path(sandbox_home(project)) / "repo")
 
 
 # ── Shell integration ────────────────────────────────────────
@@ -169,7 +167,8 @@ def test_shell_opens_and_runs_commands(sandbox):
         # `whoami` cannot run once privileges are stripped, so the
         # username comes from the environment instead.
         term.send_line("echo USER=%username%")
-        term.expect(r"USER=sbx-user", timeout=STEP_TIMEOUT)
+        term.expect(rf"USER={sandbox_account(sandbox)}",
+                    timeout=STEP_TIMEOUT)
 
 
 def test_exit_returns_to_host_shell(sandbox):
@@ -182,7 +181,7 @@ def test_exit_returns_to_host_shell(sandbox):
         term.expect(CMD_PROMPT, timeout=PROMPT_TIMEOUT)
         term.send_line("echo AFTER=%username%")
         match = term.expect(r"AFTER=(\S+)", timeout=STEP_TIMEOUT)
-        assert match.group(1).lower() != SANDBOX_USER
+        assert match.group(1).lower() != sandbox_account(sandbox)
 
 
 def test_stop_from_outside_ends_the_session(sandbox):
@@ -190,14 +189,15 @@ def test_stop_from_outside_ends_the_session(sandbox):
     with host_terminal() as term:
         enter_sandbox(term, sandbox)
         term.send_line("echo READY=%username%")
-        term.expect(r"READY=sbx-user", timeout=STEP_TIMEOUT)
+        term.expect(rf"READY={sandbox_account(sandbox)}",
+                    timeout=STEP_TIMEOUT)
 
         stop_sandbox(sandbox.name)
 
         term.expect(CMD_PROMPT, timeout=PROMPT_TIMEOUT)
         term.send_line("echo AFTER=%username%")
         match = term.expect(r"AFTER=(\S+)", timeout=STEP_TIMEOUT)
-        assert match.group(1).lower() != SANDBOX_USER
+        assert match.group(1).lower() != sandbox_account(sandbox)
 
 
 @pytest.mark.xfail(
@@ -266,9 +266,14 @@ def test_resize_propagates_into_the_sandbox(sandbox):
 @pytest.mark.skipif(
     not os.path.isfile(GIT_BASH), reason="git-bash not installed"
 )
-def test_git_bash_under_conpty(sandbox_user_ready):
-    """git-bash is the default shell and the awkward one: Cygwin based, so
-    it runs without restricted SIDs and needs a real console to start."""
+def test_git_bash_under_conpty(sandboxes_ready):
+    """git-bash is the default shell, and no longer a special case.
+
+    Under the previous design a Cygwin shell could not start under a
+    restricted token at all, and the carve-out that let it start cost it
+    its isolation. It now runs under the same arrangement as every other
+    shell, and gets the same isolation.
+    """
     project = make_project(shell="git-bash")
     create_sandbox(project)
     try:
@@ -304,12 +309,10 @@ def test_mount_is_readable_and_writable(sandbox):
 
 
 def test_one_sandbox_cannot_read_anothers_mount(sandbox):
-    """The point of the per-sandbox synthetic SID.
+    """The point of the per-sandbox account.
 
-    Both sandboxes run as the same account and both backing paths grant
-    that account, so the ordinary access check passes for either.  Only
-    the restricted check separates them: a token carrying sandbox A's SID
-    finds no matching ACE on B's backing path.
+    Sandbox B's backing path is ACL'd for B's account alone, and A's token
+    carries no identity that appears on it.
     """
     other = make_project()
     (other / "work" / "from_host.txt").write_text("OTHER_SECRET")
@@ -342,8 +345,9 @@ def test_host_changes_show_up_in_the_mount(sandbox):
 
 
 def test_system_paths_are_readable(sandbox):
-    """The restriction is not blanket: BUILTIN\\Users is in the token's
-    restricted SIDs, so the tools the agent needs stay reachable."""
+    """The restriction is not blanket: every sandbox account is in
+    BUILTIN\\Users, which system paths already grant, so the tools
+    the agent needs stay reachable."""
     with host_terminal() as term:
         enter_sandbox(term, sandbox)
         term.send_line(r"type C:\Windows\System32\drivers\etc\hosts")
@@ -351,12 +355,13 @@ def test_system_paths_are_readable(sandbox):
 
 
 @pytest.mark.xfail(
-    reason="System paths are reachable through BUILTIN\\Users, which sits "
-           "in every restricted token, so the sandbox inherits whatever "
-           "that group may do — and Users has write on C:\\Windows\\Temp by "
-           "default. The spec calls system-path access read-only; it is "
-           "not enforced, and any location Users can write is a channel "
-           "between sandboxes. See specs/notes-2.md.",
+    reason="System paths are reachable through BUILTIN\\Users, which "
+           "every sandbox account belongs to, so a sandbox inherits "
+           "whatever that group may do, and Users has write on "
+           "C:\\Windows\\Temp by default. The spec calls system-path "
+           "access read-only; it is not enforced, and any location "
+           "Users can write is a channel between sandboxes. See "
+           "specs/notes-2.md.",
     strict=True,
 )
 def test_system_paths_are_not_writable(sandbox):
@@ -375,13 +380,22 @@ def test_system_paths_are_not_writable(sandbox):
 
 
 def test_paths_outside_any_mount_are_denied(sandbox):
-    """The sandbox user's own home is outside every mount, so the fully
-    restricted token refuses it even though the account owns it — nothing
-    there carries a restricted SID the token holds."""
-    with host_terminal() as term:
-        enter_sandbox(term, sandbox)
-        term.send_line(rf"echo nope> C:\Users\{SANDBOX_USER}\outside.txt")
-        term.expect(r"(?i)denied", timeout=STEP_TIMEOUT)
+    """A path in the host user's temp directory is outside every mount,
+    and the sandbox's account appears nowhere on it.
+
+    Its own home is a different matter and is writable — that is where the
+    mounts live; see test_own_home_is_writable in tests/test_process.py.
+    """
+    outside = Path(tempfile.gettempdir()) / f"outside-{uuid.uuid4().hex[:8]}"
+    outside.write_text("OUTSIDE_SECRET")
+    try:
+        with host_terminal() as term:
+            enter_sandbox(term, sandbox)
+            term.send_line(rf"type {outside}")
+            term.expect(r"(?i)denied|cannot find", timeout=STEP_TIMEOUT)
+            assert "OUTSIDE_SECRET" not in term.read_all()
+    finally:
+        outside.unlink(missing_ok=True)
 
 
 # ── Privilege isolation ──────────────────────────────────────
@@ -403,7 +417,7 @@ def test_cannot_kill_a_host_process(sandbox):
         with host_terminal() as term:
             enter_sandbox(term, sandbox)
             term.send_line(f"taskkill /F /PID {victim.pid}")
-            # Under a restricted token taskkill reports "Not enough memory
+            # taskkill reports "Not enough memory
             # resources are available", which is Windows being misleading
             # about a denial rather than anything to do with memory — so
             # match any error and let the survival check below carry the
@@ -545,7 +559,7 @@ def test_double_start_is_refused(sandbox):
 
 def test_two_sandboxes_run_at_once(sandbox):
     """Concurrent sandboxes must not collide: each gets its own named
-    pipes, its own Job Object and its own restricted token."""
+    pipes, its own Job Object and its own account."""
     other = make_project()
     create_sandbox(other)
     try:
@@ -554,9 +568,11 @@ def test_two_sandboxes_run_at_once(sandbox):
             enter_sandbox(second, other)
 
             first.send_line("echo FIRST=%username%")
-            first.expect(r"FIRST=sbx-user", timeout=STEP_TIMEOUT)
+            first.expect(rf"FIRST={sandbox_account(sandbox)}",
+                         timeout=STEP_TIMEOUT)
             second.send_line("echo SECOND=%username%")
-            second.expect(r"SECOND=sbx-user", timeout=STEP_TIMEOUT)
+            second.expect(rf"SECOND={sandbox_account(other)}",
+                          timeout=STEP_TIMEOUT)
 
             assert sandbox_job_pids(sandbox.name)
             assert sandbox_job_pids(other.name)
@@ -569,14 +585,15 @@ def test_full_round_trip():
     and the mount point no longer exists."""
     project = make_project()
     create_sandbox(project)
-    mount_root = Path(rf"C:\Users\{SANDBOX_USER}") / project.name
+    mount_root = Path(sandbox_home(project))
     assert (mount_root / "repo").exists(), "create did not set up the mount"
 
     try:
         with host_terminal() as term:
             enter_sandbox(term, project)
             term.send_line("echo ROUNDTRIP=%username%")
-            term.expect(r"ROUNDTRIP=sbx-user", timeout=STEP_TIMEOUT)
+            term.expect(rf"ROUNDTRIP={sandbox_account(project)}",
+                        timeout=STEP_TIMEOUT)
             term.send_line("exit")
             term.expect(CMD_PROMPT, timeout=PROMPT_TIMEOUT)
 

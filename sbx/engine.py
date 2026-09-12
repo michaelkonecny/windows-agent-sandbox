@@ -18,7 +18,7 @@ from sbx.config import (
 )
 from sbx.elevation import run_elevated
 from sbx.errors import SandboxError
-from sbx.identity import account_name, generate_sid
+from sbx.identity import sandbox_name, suffixed_name
 from sbx.mounts import MountSpec
 from sbx.process import (
     SHELL_EXECUTABLES,
@@ -30,6 +30,26 @@ from sbx.process import (
 from sbx.store import SandboxRecord, SandboxState, Store
 
 log = logging.getLogger(__name__)
+
+# How far the collision suggestion will count before giving up and telling
+# the user to pick a name themselves.
+MAX_SUFFIX = 99
+
+
+class NameCollision(SandboxError):
+    """The requested name is already in use by another project.
+
+    Carries what the CLI needs to prompt: the name that clashed, the
+    project holding it, and the next free suffixed name to offer.
+    """
+
+    def __init__(self, name: str, used_by: Path, suggestion: str) -> None:
+        super().__init__(
+            f"sandbox name {name!r} is already used by {used_by}"
+        )
+        self.name = name
+        self.used_by = used_by
+        self.suggestion = suggestion
 
 
 class Engine:
@@ -66,42 +86,69 @@ class Engine:
         cfg = load_config(config_path)
         project_path = config_path.parent.parent
 
-        if name is None:
-            name = project_path.name
-
+        name = sandbox_name(project_path, name)
         existing = self.store.get_by_name(name)
         if existing is not None:
-            raise SandboxError(f"sandbox name '{name}' already exists")
+            # Refused rather than resolved here: the name becomes an
+            # account, a profile and a set of ACLs, so one is never
+            # allocated that the user did not choose.  The CLI turns this
+            # into an editable prompt.
+            raise NameCollision(
+                name, existing.project_path,
+                self.suggest_name(project_path, name),
+            )
 
-        sid = self._unused_sid()
+        account = run_elevated("create_account", {"name": name})["account"]
 
-        account = account_name(name)
         specs = [
             MountSpec(source=m.source, target=m.target, account=account)
             for m in cfg.mounts
         ]
-        run_elevated("create_mounts", {
-            "sandbox_name": name,
-            "specs": [
-                {"source": str(s.source), "target": s.target,
-                 "account": s.account}
-                for s in specs
-            ],
-        })
+        try:
+            run_elevated("create_mounts", {
+                "sandbox_name": name,
+                "specs": [
+                    {"source": str(s.source), "target": s.target,
+                     "account": s.account}
+                    for s in specs
+                ],
+            })
+        except Exception:
+            # Nothing half-built is left behind: the account exists but has
+            # no usable sandbox around it, and the next create would find
+            # it and have to reclaim it.
+            run_elevated("delete_account", {"name": name})
+            raise
 
         record = SandboxRecord(
             project_path=project_path,
             name=name,
             state=SandboxState.created,
-            synthetic_sid=sid,
+            account=account,
             config_path=config_path,
             pids=[],
             job_handle=None,
             created_at=datetime.now(),
         )
         self.store.add(record)
-        log.info("created sandbox %s (SID %s)", name, sid)
+        log.info("created sandbox %s as %s", name, account)
         return record
+
+    def suggest_name(self, project_path: Path, base: str) -> str:
+        """The first suffixed name no sandbox is using.
+
+        Offered when a name collides, so it has to survive the same
+        validation as anything the user could type instead.
+        """
+        taken = {record.name.lower() for record in self.store.list()}
+        for n in range(2, MAX_SUFFIX + 1):
+            candidate = suffixed_name(base, n)
+            if candidate.lower() not in taken:
+                return sandbox_name(project_path, candidate)
+        raise SandboxError(
+            f"every name from {suffixed_name(base, 2)} to "
+            f"{suffixed_name(base, MAX_SUFFIX)} is taken; pass --name"
+        )
 
     def start(
         self, project_path: str | Path,
@@ -138,7 +185,6 @@ class Engine:
 
         handle = start_sandbox(
             sandbox_name=record.name,
-            sandbox_sid=record.synthetic_sid,
             shell=shell_path,
             network_preset=cfg.network,
             proxy_port=proxy_port,
@@ -204,7 +250,10 @@ class Engine:
         if self._live_state(record) == SandboxState.running:
             self.stop(project_path)
 
+        # Mounts first: their ACEs name the account, and the bind links
+        # live in the profile the account deletion takes away.
         run_elevated("destroy_mounts", {"sandbox_name": record.name})
+        run_elevated("delete_account", {"name": record.name})
         self.store.remove(project_path)
         log.info("destroyed sandbox %s", record.name)
 
@@ -215,26 +264,10 @@ class Engine:
             except Exception as e:
                 log.warning("failed to destroy %s: %s", record.name, e)
 
-        run_elevated("uninstall_cleanup")
+        result = run_elevated("uninstall_cleanup")
+        for leftover in result.get("swept", []):
+            log.warning("swept leftover %s", leftover)
         log.info("uninstalled sbx")
-
-    def _unused_sid(self, attempts: int = 5) -> str:
-        """A synthetic SID no existing sandbox is using.
-
-        Collision is astronomically unlikely — the SID is random — but two
-        sandboxes sharing one would silently share filesystem access,
-        which is the very thing the SID exists to prevent, so it is worth
-        the lookup.
-        """
-        taken = {record.synthetic_sid for record in self.store.list()}
-        for _ in range(attempts):
-            sid = generate_sid()
-            if sid not in taken:
-                return sid
-            log.warning("synthetic SID collision on %s, regenerating", sid)
-        raise SandboxError(
-            f"could not generate an unused synthetic SID in {attempts} tries"
-        )
 
     def _live_state(self, record: SandboxRecord) -> SandboxState:
         """What the sandbox's state actually is.
@@ -267,7 +300,7 @@ class Engine:
         result = {
             "name": record.name,
             "state": state.value,
-            "sid": record.synthetic_sid,
+            "account": record.account,
             "project_path": str(record.project_path),
             "config_path": str(record.config_path),
             "created_at": record.created_at.isoformat(),
