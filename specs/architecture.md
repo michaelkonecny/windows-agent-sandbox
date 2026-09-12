@@ -76,7 +76,8 @@ Role: persist and query sandbox metadata across all projects.
 Role: manage per-sandbox accounts and their credentials.
 
 - Holds: account creation/deletion (`NetUserAdd`/`NetUserDel`), sandbox-group membership, hiding accounts from the sign-in screen, profile deletion, name derivation and validation, credential generation, DPAPI-encrypted credential storage/retrieval keyed by sandbox.
-- Notes: credentials stored in `%LOCALAPPDATA%\sbx\credentials.json` (DPAPI-encrypted, readable only by the host user). Synthetic SIDs are random under authority `{0,0,0,0,0,42}` with 4 sub-authorities — collision probability is negligible but checked on generation.
+- Notes: credentials stored one file per sandbox at `%LOCALAPPDATA%\sbx\credentials\<name>.bin` (DPAPI-encrypted, readable only by the host user), so destroy deletes a file rather than rewriting a shared one. Creating an account logs it on once before anything exists at `C:\Users\sbx-<name>` — see mounts. `create_account` refuses an account that already exists rather than reclaiming it: reclaiming means deleting a profile that may still have bind links mapped into it, and the order is the engine's to get right.
+- Must not depend on: mounts. It deletes profiles and cannot know what is mapped inside one.
 - Depends on: winapi (user management, SID, DPAPI APIs).
 
 ### mounts
@@ -283,12 +284,14 @@ class Identity:
         """Create sbx-<name>, join it to the sandbox group, hide it from the
         sign-in screen, log it on once so Windows creates its profile, and
         store DPAPI-encrypted credentials. Returns the account name.
+        Raises if the account already exists — see account_exists.
         Requires elevation."""
 
     def delete_account(name: str) -> None
         """Delete the account, its profile and its stored credentials.
         DeleteProfileW removes the profile directory and its registry entry
-        together. Requires elevation."""
+        together, recursively, so the caller removes the sandbox's mounts
+        first. Requires elevation."""
 
     def get_credentials(name: str) -> tuple[str, str]
         """Return (account, password) for one sandbox, from the DPAPI store."""
@@ -296,7 +299,31 @@ class Identity:
     def create_sandbox_group() -> None
         """Create the local group every sandbox account joins, which the WFP
         rules are scoped to. Install-time, idempotent. Requires elevation."""
+
+    def account_exists(name: str) -> bool
+        """Whether a sandbox of this name already has an account, which means
+        a destroy died midway and left one behind."""
+
+    def leftover_sandbox_names() -> list[str]
+        """Sandbox names still holding an account. What uninstall sweeps, since
+        no store record points at them any more."""
+
+    def sweep_leftover_profiles() -> list[str]
+        """Remove sbx profiles whose account has already gone, read from
+        Windows' ProfileList so a diverted sbx-<name>.<COMPUTERNAME> is found
+        too. Returns what it removed. Requires elevation."""
 ```
+
+Ordering that is load-bearing, not tidiness:
+
+- Log the account on before creating any mount directory. A directory
+  already sitting at `C:\Users\sbx-<name>` at first logon sends the real
+  profile to `sbx-<name>.<COMPUTERNAME>`, and `~` then holds no mounts.
+- Remove a sandbox's mounts before its account, everywhere — create's
+  reclaim of a leftover, destroy, and the uninstall sweep. `DeleteProfileW`
+  deletes the profile directory recursively, and a bind link still mapped
+  inside it carries that delete into the backing files. `Engine._remove_sandbox`
+  is the single place that pairs the two.
 
 ### engine → mounts
 
