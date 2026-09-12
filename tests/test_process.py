@@ -37,7 +37,7 @@ def credentials_path():
         result = run_elevated("setup_test_env", {
             "grant_paths": [python_dir, project_dir],
         })
-        store_credentials(SANDBOX_USER, result["password"], creds)
+        store_credentials(SANDBOX_USER, SANDBOX_USER, result["password"], creds)
     except Exception:
         pytest.skip("cannot set up test environment (UAC denied)")
 

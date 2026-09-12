@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import struct
+import time
 from pathlib import Path
 
 from sbx import winapi
@@ -107,64 +108,221 @@ def suffixed_name(base: str, n: int) -> str:
     return base[:MAX_NAME_LENGTH - len(suffix)] + suffix
 
 
-def _credentials_path() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA", "")) / "sbx" / "credentials.json"
+SANDBOX_GROUP = "sbx-sandboxes"
 
 
 def generate_sid() -> str:
+    """A random synthetic SID.
+
+    No longer part of the design — isolation is by account — but still
+    reached by the token and mount tests until those steps land.
+    """
     subs = struct.unpack("<IIII", os.urandom(16))
     return f"S-1-42-{subs[0]}-{subs[1]}-{subs[2]}-{subs[3]}"
 
 
+# A throwaway logon should take well under a second — 0.4s measured — so
+# a long wait here means something is wrong rather than slow.
+PROFILE_LOGON_TIMEOUT_MS = 60_000
+
+# How long to wait for Windows to unload a profile hive after the
+# account's last process exits, before the profile can be deleted.
+PROFILE_UNLOAD_TIMEOUT = 30.0
+
+
+def _credentials_path(name: str, path: Path | None = None) -> Path:
+    """Where one sandbox's credentials live.
+
+    One file per sandbox rather than a shared registry, so destroy deletes
+    a file instead of rewriting something other sandboxes are reading.
+    """
+    if path is not None:
+        return path
+    return (
+        Path(os.environ.get("LOCALAPPDATA", ""))
+        / "sbx" / "credentials" / f"{name}.bin"
+    )
+
+
 def store_credentials(
-    username: str, password: str, path: Path | None = None
+    name: str, account: str, password: str, path: Path | None = None
 ) -> None:
+    """DPAPI-encrypt a sandbox's credentials, scoped to the host user."""
     creds = json.dumps(
-        {"username": username, "password": password}
+        {"username": account, "password": password}
     ).encode("utf-8")
-    encrypted = winapi.dpapi_protect(creds)
-    creds_path = path or _credentials_path()
+    creds_path = _credentials_path(name, path)
     creds_path.parent.mkdir(parents=True, exist_ok=True)
-    creds_path.write_bytes(encrypted)
+    creds_path.write_bytes(winapi.dpapi_protect(creds))
 
 
-def get_credentials(path: Path | None = None) -> tuple[str, str]:
-    creds_path = path or _credentials_path()
+def get_credentials(name: str, path: Path | None = None) -> tuple[str, str]:
+    """(account, password) for one sandbox, from the DPAPI store."""
+    creds_path = _credentials_path(name, path)
     if not creds_path.exists():
         raise IdentityError(f"credentials not found at {creds_path}")
-    encrypted = creds_path.read_bytes()
     try:
-        decrypted = winapi.dpapi_unprotect(encrypted)
+        decrypted = winapi.dpapi_unprotect(creds_path.read_bytes())
     except OSError as e:
         raise IdentityError(f"failed to decrypt credentials: {e}")
     data = json.loads(decrypted.decode("utf-8"))
     return data["username"], data["password"]
 
 
-def install_user(credentials_path: Path | None = None) -> str:
+def create_sandbox_group() -> None:
+    """Create the group every sandbox account joins.
+
+    Exists so the WFP rules have one SID to scope to, rather than being
+    rewritten whenever a sandbox appears or goes away.  Install-time and
+    idempotent.  Requires elevation.
+    """
+    try:
+        created = winapi.create_local_group(
+            SANDBOX_GROUP, "sbx sandbox accounts"
+        )
+    except OSError as e:
+        raise IdentityError(f"failed to create group {SANDBOX_GROUP}: {e}")
+    log.info(
+        "created group %s" if created else "group %s already exists",
+        SANDBOX_GROUP,
+    )
+
+
+def delete_sandbox_group() -> None:
+    try:
+        winapi.delete_local_group(SANDBOX_GROUP)
+    except OSError as e:
+        raise IdentityError(f"failed to delete group {SANDBOX_GROUP}: {e}")
+
+
+def sandbox_group_sid() -> str:
+    """The sandbox group's SID, which the WFP rules are scoped to."""
+    try:
+        return winapi.lookup_account_sid(SANDBOX_GROUP)
+    except OSError as e:
+        raise IdentityError(f"group {SANDBOX_GROUP} not found: {e}")
+
+
+def _materialise_profile(account: str, password: str) -> None:
+    r"""Log the account on once so Windows creates its profile.
+
+    Load-bearing ordering rather than tidiness.  Mount directories are
+    made under C:\Users\<account>, and if a directory is already sitting
+    there at first logon Windows puts the real profile at
+    <account>.<COMPUTERNAME> instead — measured — which leaves ~ pointing
+    somewhere with no mounts in it.  So this runs before any mount
+    directory exists.  Costs about 0.4s.
+    """
+    try:
+        proc, thread, _pid, _ = winapi.create_process_with_logon(
+            account, ".", password, "cmd.exe /c exit",
+            creation_flags=winapi.CREATE_NO_WINDOW,
+        )
+    except OSError as e:
+        raise IdentityError(f"failed to log {account} on: {e}")
+
+    winapi.close_handle(thread)
+    try:
+        winapi.wait_for_process(proc, timeout_ms=PROFILE_LOGON_TIMEOUT_MS)
+    finally:
+        winapi.close_handle(proc)
+
+
+def create_account(name: str) -> str:
+    """Create a sandbox's account, ready for its mounts to be laid down.
+
+    Creates sbx-<name>, joins it to the sandbox group, hides it from the
+    sign-in screen, logs it on once so Windows makes its profile, and
+    stores DPAPI-encrypted credentials.  Returns the account name.
+    Requires elevation.
+    """
+    account = account_name(name)
+
+    # A leftover from a failed destroy is removed rather than reused: it
+    # would carry its old group membership and ACLs into the new sandbox.
+    if winapi.user_exists(account):
+        log.warning(
+            "account %s was left behind by an earlier sandbox; "
+            "removing it before recreating", account,
+        )
+        delete_account(name)
+
     password = secrets.token_urlsafe(32)
     try:
-        created = winapi.create_user(SANDBOX_USER, password)
+        winapi.create_user(account, password)
     except OSError as e:
-        raise IdentityError(f"failed to create user {SANDBOX_USER}: {e}")
+        raise IdentityError(f"failed to create account {account}: {e}")
 
-    if created:
-        log.info("created user %s", SANDBOX_USER)
-    else:
-        winapi.set_user_password(SANDBOX_USER, password)
-        log.info("user %s already exists, password reset", SANDBOX_USER)
-
-    store_credentials(SANDBOX_USER, password, credentials_path)
-    return SANDBOX_USER
-
-
-def uninstall_user(credentials_path: Path | None = None) -> None:
     try:
-        winapi.delete_user(SANDBOX_USER)
-    except OSError as e:
-        raise IdentityError(f"failed to delete user {SANDBOX_USER}: {e}")
+        store_credentials(name, account, password)
+        winapi.add_group_member(SANDBOX_GROUP, account)
+        winapi.hide_account_from_signin(account)
+        _materialise_profile(account, password)
+    except (OSError, IdentityError):
+        # No half-built account survives: whatever got as far as existing
+        # goes back out, so the next create starts from nothing.
+        delete_account(name)
+        raise
 
-    creds_path = credentials_path or _credentials_path()
-    if creds_path.exists():
-        creds_path.unlink()
-    log.info("removed user %s", SANDBOX_USER)
+    log.info("created account %s", account)
+    return account
+
+
+def _delete_profile_when_unloaded(account: str, sid: str) -> None:
+    r"""Remove the profile, waiting for Windows to let go of its hive.
+
+    A logon leaves the profile hive loaded for a short while after the
+    process exits, and DeleteProfileW fails with a sharing violation until
+    it unloads.  Worth waiting out rather than warning past: a profile
+    directory left at C:\Users\<account> makes the next logon for that
+    name divert to <account>.<COMPUTERNAME>, which is silent and takes the
+    mounts with it.
+    """
+    deadline = time.monotonic() + PROFILE_UNLOAD_TIMEOUT
+    while True:
+        try:
+            winapi.delete_profile(sid)
+            return
+        except OSError as e:
+            if e.winerror != winapi.ERROR_SHARING_VIOLATION:
+                log.warning(
+                    "could not delete the profile of %s: %s", account, e
+                )
+                return
+            if time.monotonic() >= deadline:
+                raise IdentityError(
+                    f"the profile of {account} is still in use after "
+                    f"{PROFILE_UNLOAD_TIMEOUT:.0f}s; deleting it later is "
+                    f"required before a sandbox of that name is recreated"
+                )
+            time.sleep(0.5)
+
+
+def delete_account(name: str) -> None:
+    """Delete a sandbox's account, profile, registry entry and credentials.
+
+    Tolerant of each part already being gone — a destroy that died midway
+    leaves some of the four behind, and teardown has to finish from
+    whatever state it finds.  Requires elevation.
+    """
+    account = account_name(name)
+
+    # Resolved while the account still exists: DeleteProfileW takes the
+    # SID, and removes the profile directory and its registry entry
+    # together.
+    try:
+        sid = winapi.lookup_account_sid(account)
+    except OSError:
+        sid = None
+
+    if sid:
+        _delete_profile_when_unloaded(account, sid)
+
+    try:
+        winapi.delete_user(account)
+    except OSError as e:
+        raise IdentityError(f"failed to delete account {account}: {e}")
+
+    winapi.unhide_account_from_signin(account)
+    _credentials_path(name).unlink(missing_ok=True)
+    log.info("removed account %s", account)

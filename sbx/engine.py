@@ -38,7 +38,7 @@ class Engine:
         self._handles: dict[str, StartHandle] = {}
 
     def install(self) -> dict:
-        run_elevated("install_user")
+        run_elevated("create_sandbox_group")
         warnings = []
         for kind in ShellKind:
             path = SHELL_EXECUTABLES.get(kind)

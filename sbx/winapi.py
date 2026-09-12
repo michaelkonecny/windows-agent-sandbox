@@ -14,6 +14,7 @@ netapi32 = ctypes.WinDLL("netapi32", use_last_error=True)
 crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
 bindfltapi = ctypes.WinDLL("bindfltapi", use_last_error=True)
+userenv = ctypes.WinDLL("userenv", use_last_error=True)
 
 # ── Constants ───────────────────────────────────────────────
 
@@ -44,6 +45,18 @@ UF_DONT_EXPIRE_PASSWD = 0x10000
 NERR_Success = 0
 NERR_UserExists = 2224
 NERR_UserNotFound = 2221
+NERR_GroupExists = 2223
+NERR_GroupNotFound = 2220
+ERROR_MEMBER_IN_ALIAS = 1378
+ERROR_NO_SUCH_ALIAS = 1376
+ERROR_ALIAS_EXISTS = 1379
+
+# Where Windows looks to decide which accounts the sign-in screen lists.
+# A DWORD of 0 named after an account keeps that account off the screen.
+SIGNIN_USERLIST_KEY = (
+    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
+    r"\SpecialAccounts\UserList"
+)
 
 SE_FILE_OBJECT = 1
 DACL_SECURITY_INFORMATION = 0x00000004
@@ -109,6 +122,17 @@ class USER_INFO_1(ctypes.Structure):
         ("usri1_flags", wintypes.DWORD),
         ("usri1_script_path", wintypes.LPWSTR),
     ]
+
+
+class LOCALGROUP_INFO_1(ctypes.Structure):
+    _fields_ = [
+        ("lgrpi1_name", wintypes.LPWSTR),
+        ("lgrpi1_comment", wintypes.LPWSTR),
+    ]
+
+
+class LOCALGROUP_MEMBERS_INFO_3(ctypes.Structure):
+    _fields_ = [("lgrmi3_domainandname", wintypes.LPWSTR)]
 
 
 class SHELLEXECUTEINFOW(ctypes.Structure):
@@ -310,6 +334,39 @@ netapi32.NetUserGetInfo.restype = wintypes.DWORD
 
 netapi32.NetApiBufferFree.argtypes = [ctypes.c_void_p]
 netapi32.NetApiBufferFree.restype = wintypes.DWORD
+
+# Local group management
+netapi32.NetLocalGroupAdd.argtypes = [
+    wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.POINTER(LOCALGROUP_INFO_1),
+    ctypes.POINTER(wintypes.DWORD),
+]
+netapi32.NetLocalGroupAdd.restype = wintypes.DWORD
+
+netapi32.NetLocalGroupDel.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+netapi32.NetLocalGroupDel.restype = wintypes.DWORD
+
+netapi32.NetLocalGroupAddMembers.argtypes = [
+    wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.POINTER(LOCALGROUP_MEMBERS_INFO_3), wintypes.DWORD,
+]
+netapi32.NetLocalGroupAddMembers.restype = wintypes.DWORD
+
+netapi32.NetLocalGroupGetMembers.argtypes = [
+    wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+    ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+    ctypes.POINTER(wintypes.DWORD),
+]
+netapi32.NetLocalGroupGetMembers.restype = wintypes.DWORD
+
+# Profile removal.  Takes the SID string and removes the profile
+# directory and its registry entry together, which is why the caller has
+# to resolve the SID before deleting the account.
+userenv.DeleteProfileW.argtypes = [
+    wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+]
+userenv.DeleteProfileW.restype = wintypes.BOOL
 
 # Shell
 shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(SHELLEXECUTEINFOW)]
@@ -778,6 +835,143 @@ def user_exists(name: str) -> bool:
     return False
 
 
+# Local group helpers
+
+def create_local_group(name: str, comment: str = "") -> bool:
+    """Create a local group.  False if it was already there."""
+    info = LOCALGROUP_INFO_1()
+    info.lgrpi1_name = name
+    info.lgrpi1_comment = comment
+
+    parm_err = wintypes.DWORD()
+    status = netapi32.NetLocalGroupAdd(
+        None, 1, ctypes.byref(info), ctypes.byref(parm_err)
+    )
+    if status in (NERR_GroupExists, ERROR_ALIAS_EXISTS):
+        return False
+    if status != NERR_Success:
+        raise OSError(
+            f"NetLocalGroupAdd failed: status {status}, "
+            f"parm_err {parm_err.value}"
+        )
+    return True
+
+
+def delete_local_group(name: str) -> None:
+    status = netapi32.NetLocalGroupDel(None, name)
+    if status not in (NERR_Success, NERR_GroupNotFound, ERROR_NO_SUCH_ALIAS):
+        raise OSError(f"NetLocalGroupDel failed: status {status}")
+
+
+def add_group_member(group: str, account: str) -> bool:
+    """Add a local account to a local group.  False if already a member."""
+    info = LOCALGROUP_MEMBERS_INFO_3()
+    info.lgrmi3_domainandname = account
+
+    status = netapi32.NetLocalGroupAddMembers(
+        None, group, 3, ctypes.byref(info), 1
+    )
+    if status == ERROR_MEMBER_IN_ALIAS:
+        return False
+    if status != NERR_Success:
+        raise OSError(f"NetLocalGroupAddMembers failed: status {status}")
+    return True
+
+
+def _get_local_group_members(name: str) -> tuple[int, list[str]]:
+    entries = wintypes.DWORD()
+    total = wintypes.DWORD()
+    resume = wintypes.DWORD()
+    buf = ctypes.c_void_p()
+
+    status = netapi32.NetLocalGroupGetMembers(
+        None, name, 3, ctypes.byref(buf), 0xFFFFFFFF,
+        ctypes.byref(entries), ctypes.byref(total), ctypes.byref(resume),
+    )
+    members: list[str] = []
+    if status == NERR_Success and buf:
+        array = ctypes.cast(
+            buf, ctypes.POINTER(LOCALGROUP_MEMBERS_INFO_3 * entries.value)
+        )
+        members = [m.lgrmi3_domainandname for m in array.contents]
+    if buf:
+        netapi32.NetApiBufferFree(buf)
+    return status, members
+
+
+def local_group_exists(name: str) -> bool:
+    status, _ = _get_local_group_members(name)
+    return status not in (NERR_GroupNotFound, ERROR_NO_SUCH_ALIAS)
+
+
+def local_group_members(name: str) -> list[str]:
+    r"""The members of a local group, as DOMAIN\account names."""
+    status, members = _get_local_group_members(name)
+    if status != NERR_Success:
+        raise OSError(f"NetLocalGroupGetMembers failed: status {status}")
+    return members
+
+
+# Profile helpers
+
+def delete_profile(sid_string: str) -> bool:
+    """Remove a user profile by SID.  False if there was none to remove.
+
+    Takes the profile directory and its registry entry together, so the
+    caller resolves the SID before deleting the account itself.
+    """
+    if userenv.DeleteProfileW(sid_string, None, None):
+        return True
+    err = ctypes.get_last_error()
+    if err in (ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND):
+        return False
+    raise ctypes.WinError(err)
+
+
+# Sign-in screen helpers
+#
+# Through the stdlib's winreg rather than ctypes: it is the same Win32
+# registry API already wrapped, and nothing here needs a call it does not
+# expose.
+
+def hide_account_from_signin(account: str) -> None:
+    import winreg
+
+    with winreg.CreateKeyEx(
+        winreg.HKEY_LOCAL_MACHINE, SIGNIN_USERLIST_KEY, 0,
+        winreg.KEY_SET_VALUE,
+    ) as key:
+        winreg.SetValueEx(key, account, 0, winreg.REG_DWORD, 0)
+
+
+def unhide_account_from_signin(account: str) -> None:
+    """Remove the entry.  Tolerant — destroy has to finish either way."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, SIGNIN_USERLIST_KEY, 0,
+            winreg.KEY_SET_VALUE,
+        ) as key:
+            winreg.DeleteValue(key, account)
+    except FileNotFoundError:
+        pass
+
+
+def account_is_hidden(account: str) -> bool:
+    import winreg
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, SIGNIN_USERLIST_KEY, 0,
+            winreg.KEY_READ,
+        ) as key:
+            value, kind = winreg.QueryValueEx(key, account)
+    except FileNotFoundError:
+        return False
+    return kind == winreg.REG_DWORD and value == 0
+
+
 # Shell elevation
 
 def shell_execute_elevated(file: str, params: str) -> int:
@@ -868,6 +1062,9 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 ERROR_PIPE_CONNECTED = 535
 ERROR_BROKEN_PIPE = 109
+ERROR_FILE_NOT_FOUND = 2
+ERROR_PATH_NOT_FOUND = 3
+ERROR_SHARING_VIOLATION = 32
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
 # Console modes and std handle ids.

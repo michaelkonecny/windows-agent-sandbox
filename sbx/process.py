@@ -11,7 +11,7 @@ from pathlib import Path
 from sbx import winapi
 from sbx.config import NetworkPreset, ShellKind
 from sbx.errors import ProcessError
-from sbx.identity import get_credentials
+from sbx.identity import SANDBOX_USER, get_credentials
 
 log = logging.getLogger(__name__)
 
@@ -195,7 +195,7 @@ def start_sandbox(
             shell_path,
         )
 
-    username, password = get_credentials(credentials_path)
+    username, password = get_credentials(SANDBOX_USER, credentials_path)
 
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name)
     sa, _sd = winapi.create_null_dacl_sa()
