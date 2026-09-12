@@ -482,10 +482,9 @@ def _execute_runner_inner(
     winapi.set_job_kill_on_close(job)
     _log(f"Job Object created: {job}")
 
-    cygwin = _is_cygwin_shell(shell_path)
-    _log(f"creating restricted token (cygwin={cygwin})")
+    _log("creating privilege-stripped token")
     from sbx.tokens import create_sandbox_token
-    token = create_sandbox_token(sandbox_sid, skip_restricted_sids=cygwin)
+    token = create_sandbox_token()
     _log(f"token created: {token}")
 
     _log(f"launching shell: {shell_path}")
