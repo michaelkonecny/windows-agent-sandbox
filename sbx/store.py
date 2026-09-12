@@ -31,7 +31,7 @@ class SandboxRecord:
     project_path: Path
     name: str
     state: SandboxState
-    synthetic_sid: str
+    account: str               # the local account, sbx-<name>
     config_path: Path
     pids: list[int]
     job_handle: int | None
@@ -47,7 +47,7 @@ def _serialize(rec: SandboxRecord) -> dict:
         "project_path": str(rec.project_path),
         "name": rec.name,
         "state": rec.state.value,
-        "synthetic_sid": rec.synthetic_sid,
+        "account": rec.account,
         "config_path": str(rec.config_path),
         "pids": rec.pids,
         "job_handle": rec.job_handle,
@@ -60,7 +60,7 @@ def _deserialize(d: dict) -> SandboxRecord:
         project_path=Path(d["project_path"]),
         name=d["name"],
         state=SandboxState(d["state"]),
-        synthetic_sid=d["synthetic_sid"],
+        account=d["account"],
         config_path=Path(d["config_path"]),
         pids=d.get("pids", []),
         job_handle=d.get("job_handle"),
@@ -90,8 +90,11 @@ class Store:
         return _deserialize(data[key])
 
     def get_by_name(self, name: str) -> SandboxRecord | None:
+        """Case-insensitively: the name becomes the account sbx-<name>,
+        and Windows account names are case-insensitive, so Foo and foo
+        would be the same account."""
         for rec in self._read_all().values():
-            if rec["name"] == name:
+            if rec["name"].lower() == name.lower():
                 return _deserialize(rec)
         return None
 
@@ -104,7 +107,7 @@ class Store:
             if key in data:
                 raise StoreError(f"sandbox already exists for {key}")
             for rec in data.values():
-                if rec["name"] == record.name:
+                if rec["name"].lower() == record.name.lower():
                     raise StoreError(
                         f"sandbox name '{record.name}' already exists"
                     )

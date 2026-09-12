@@ -13,7 +13,7 @@ def _make_record(project_path=None, name="test-sandbox", **kwargs):
         project_path=project_path or Path("C:/test/project"),
         name=name,
         state=SandboxState.created,
-        synthetic_sid="S-1-0-42-1-2-3-4",
+        account="sbx-demo",
         config_path=Path("C:/test/project/.sandbox/config.json"),
         pids=[],
         job_handle=None,
@@ -29,7 +29,7 @@ def test_add_and_get(store):
     got = store.get(rec.project_path)
     assert got is not None
     assert got.name == rec.name
-    assert got.synthetic_sid == rec.synthetic_sid
+    assert got.account == rec.account
 
 
 def test_get_by_name(store):

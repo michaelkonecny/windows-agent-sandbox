@@ -252,7 +252,7 @@ def init(ctx: click.Context, project_path: str) -> None:
 @click.pass_context
 def create(ctx: click.Context, config_path: str, name: str | None) -> None:
     record = _engine(ctx).create(config_path, name)
-    click.echo(f"sandbox created: {record.name} (SID {record.synthetic_sid})")
+    click.echo(f"sandbox created: {record.name} ({record.account})")
 
 
 @main.command()

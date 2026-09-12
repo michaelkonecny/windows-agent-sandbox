@@ -110,16 +110,19 @@ def _op_create_sandbox_group(**kwargs) -> dict:
     return {"created": True}
 
 
-@register("grant_access")
-def _op_grant_access(**kwargs) -> dict:
-    import subprocess
-    path = kwargs["path"]
-    user = kwargs.get("user", "sbx-user")
-    subprocess.run(
-        ["icacls", path, "/grant", f"{user}:(OI)(CI)RX", "/T"],
-        check=True, capture_output=True, text=True,
-    )
-    return {"granted": True}
+@register("create_account")
+def _op_create_account(**kwargs) -> dict:
+    from sbx.identity import create_account
+
+    return {"account": create_account(kwargs["name"])}
+
+
+@register("delete_account")
+def _op_delete_account(**kwargs) -> dict:
+    from sbx.identity import delete_account
+
+    delete_account(kwargs["name"])
+    return {"deleted": True}
 
 
 @register("create_mounts")
@@ -146,29 +149,31 @@ def _op_destroy_mounts(**kwargs) -> dict:
 
 @register("uninstall_cleanup")
 def _op_uninstall_cleanup(**kwargs) -> dict:
-    from sbx.identity import delete_sandbox_group
+    from sbx.identity import delete_sandbox_group, sweep_leftovers
     from sbx.network import uninstall_wfp_rules
+
     uninstall_wfp_rules()
+    # Before the group goes: a leftover account is still a member, and
+    # removing the group first would only hide it.
+    swept = sweep_leftovers()
     delete_sandbox_group()
-    return {"uninstalled": True}
+    return {"uninstalled": True, "swept": swept}
 
 
-@register("setup_test_env")
-def _op_setup_test_env(**kwargs) -> dict:
-    import secrets
+@register("grant_paths")
+def _op_grant_paths(**kwargs) -> dict:
+    """Grant an account or group read+execute on some paths.
+
+    Used by the test fixtures to give the sandbox group what a runner
+    needs — the Python installation and the repo — rather than repeating
+    a recursive icacls per sandbox account.
+    """
     import subprocess
-    from sbx import winapi
-    from sbx.identity import SANDBOX_USER
 
-    password = secrets.token_urlsafe(32)
-    created = winapi.create_user(SANDBOX_USER, password)
-    if not created:
-        winapi.set_user_password(SANDBOX_USER, password)
-
-    user = kwargs.get("user", SANDBOX_USER)
-    for path in kwargs.get("grant_paths", []):
+    trustee = kwargs["trustee"]
+    for path in kwargs.get("paths", []):
         subprocess.run(
-            ["icacls", path, "/grant", f"{user}:(OI)(CI)RX", "/T"],
+            ["icacls", path, "/grant", f"{trustee}:(OI)(CI)RX", "/T"],
             check=True, capture_output=True, text=True,
         )
-    return {"password": password}
+    return {"granted": True}

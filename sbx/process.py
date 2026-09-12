@@ -11,7 +11,7 @@ from pathlib import Path
 from sbx import winapi
 from sbx.config import NetworkPreset, ShellKind
 from sbx.errors import ProcessError
-from sbx.identity import SANDBOX_USER, get_credentials
+from sbx.identity import account_home, get_credentials
 
 log = logging.getLogger(__name__)
 
@@ -61,23 +61,6 @@ SHELL_EXECUTABLES = {
     ShellKind.git_bash: r"C:\Program Files\Git\bin\bash.exe",
 }
 
-def _is_cygwin_shell(shell_path: str) -> bool:
-    """Detect if a shell is Cygwin/MSYS2-based by checking for the
-    runtime DLLs near the executable.  Git for Windows keeps the
-    real bash in usr/bin/ while bin/bash.exe is a tiny wrapper, so
-    we check the parent directory and the sibling usr/bin/ tree."""
-    p = Path(shell_path).resolve()
-    dirs = [p.parent]
-    usr_bin = p.parent.parent / "usr" / "bin"
-    if usr_bin.is_dir():
-        dirs.append(usr_bin)
-    return any(
-        (d / dll).exists()
-        for d in dirs
-        for dll in ("msys-2.0.dll", "cygwin1.dll")
-    )
-
-
 def _pipe_names(sandbox_name: str) -> tuple[str, str]:
     return (
         f"{PIPE_PREFIX}{sandbox_name}-in",
@@ -109,12 +92,11 @@ def resolve_shell(shell: ShellKind) -> str:
 
 
 def _runner_cmd(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
-    cols: int, rows: int,
+    sandbox_name: str, shell_path: str, cols: int, rows: int,
 ) -> str:
     python = sys.executable
     return (
-        f'"{python}" -m sbx _run {sandbox_name} {sandbox_sid} '
+        f'"{python}" -m sbx _run {sandbox_name} '
         f'"{shell_path}" {cols} {rows}'
     )
 
@@ -123,8 +105,20 @@ def build_env(
     network_preset: NetworkPreset,
     proxy_port: int | None = None,
     base_env: dict[str, str] | None = None,
+    home: Path | None = None,
 ) -> dict[str, str]:
     env = dict(base_env if base_env is not None else os.environ)
+    if home is not None:
+        # The sandbox otherwise inherits the host user's home, and `~`
+        # points at a profile it cannot read — so the mounts, which live
+        # in the sandbox's own home, are unreachable as ~/<target>. HOME
+        # is what Cygwin shells read; the other three are what native
+        # ones read. TEMP is deliberately left alone: it points outside
+        # every mount, which is what the mount-boundary test relies on.
+        env["USERPROFILE"] = str(home)
+        env["HOME"] = str(home)
+        env["HOMEDRIVE"] = home.drive
+        env["HOMEPATH"] = str(home)[len(home.drive):]
     if network_preset in (NetworkPreset.claude_api_only, NetworkPreset.all):
         if proxy_port is not None:
             env["HTTPS_PROXY"] = f"http://127.0.0.1:{proxy_port}"
@@ -162,7 +156,6 @@ class StartHandle:
 
 def start_sandbox(
     sandbox_name: str,
-    sandbox_sid: str,
     shell: ShellKind | str,
     network_preset: NetworkPreset = NetworkPreset.none,
     proxy_port: int | None = None,
@@ -180,22 +173,7 @@ def start_sandbox(
     else:
         shell_path = shell
 
-    if _is_cygwin_shell(shell_path):
-        # Cygwin shells cannot start under restricted SIDs at all — init
-        # fails creating a signal pipe with ERROR_ACCESS_DENIED — so they
-        # run with privileges stripped but no synthetic SID. Every sandbox
-        # runs as the same account and backing paths grant that account,
-        # so such a shell reaches every other sandbox's mounts. Warn
-        # before anything is created, so the message survives a later
-        # failure.
-        log.warning(
-            "%s is Cygwin-based, so this sandbox runs without filesystem "
-            "isolation: it can read and write other sandboxes' mounts. "
-            "Use cmd, powershell or pwsh for an isolated sandbox.",
-            shell_path,
-        )
-
-    username, password = get_credentials(SANDBOX_USER, credentials_path)
+    username, password = get_credentials(sandbox_name, credentials_path)
 
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name)
     sa, _sd = winapi.create_null_dacl_sa()
@@ -207,11 +185,13 @@ def start_sandbox(
         pipe_out_name, winapi.PIPE_ACCESS_INBOUND, sa=sa,
     )
 
-    env = build_env(network_preset, proxy_port)
+    env = build_env(
+        network_preset, proxy_port, home=account_home(sandbox_name)
+    )
     env["USERNAME"] = username
     env_block = winapi.make_env_block(env)
 
-    cmd = _runner_cmd(sandbox_name, sandbox_sid, shell_path, cols, rows)
+    cmd = _runner_cmd(sandbox_name, shell_path, cols, rows)
     log.info("launching runner: %s", cmd)
 
     try:
@@ -311,7 +291,7 @@ def stop_sandbox(sandbox_name: str) -> None:
 
 
 def execute_runner(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
+    sandbox_name: str, shell_path: str,
     cols: int = DEFAULT_SIZE[0], rows: int = DEFAULT_SIZE[1],
 ) -> None:
     import ctypes
@@ -338,7 +318,7 @@ def execute_runner(
 
     try:
         _execute_runner_inner(
-            sandbox_name, sandbox_sid, shell_path, cols, rows, _log
+            sandbox_name, shell_path, cols, rows, _log
         )
     except Exception:
         import traceback
@@ -447,13 +427,13 @@ def _relay_input(src: int, dst: int, hpc: int, _log) -> None:
 
 
 def _execute_runner_inner(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
+    sandbox_name: str, shell_path: str,
     cols: int, rows: int,
     _log,
 ) -> None:
     import threading
 
-    _log(f"runner start: name={sandbox_name} sid={sandbox_sid} "
+    _log(f"runner start: name={sandbox_name} "
          f"shell={shell_path} size={cols}x{rows}")
 
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name)
@@ -497,6 +477,9 @@ def _execute_runner_inner(
         # handles writes to them instead of to its pseudoconsole.
         proc_h, thread_h, shell_pid, _ = winapi.create_process_as_user(
             token, shell_path,
+            # The sandbox's own home, so a session opens where the mounts
+            # are rather than in C:\Windows\System32.
+            cwd=str(account_home(sandbox_name)),
             attribute_list=attr_addr,
             std_handles=winapi.NULL_STD_HANDLES,
             inherit_handles=False,

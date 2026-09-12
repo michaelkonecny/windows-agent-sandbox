@@ -8,12 +8,9 @@ from pathlib import Path
 
 from sbx import winapi
 from sbx.errors import MountError
-from sbx.identity import account_name
+from sbx.identity import account_home, account_name
 
 log = logging.getLogger(__name__)
-
-# Where Windows keeps local profiles, and so where a sandbox's home is.
-USERS_ROOT = Path("C:/Users")
 
 
 @dataclass
@@ -31,7 +28,9 @@ def _home(sandbox_name: str, home_root: Path | None = None) -> Path:
     directory must already exist — create logs the account on once first,
     or Windows diverts the real profile to sbx-<name>.<COMPUTERNAME>.
     """
-    return (home_root or USERS_ROOT) / account_name(sandbox_name)
+    if home_root is None:
+        return account_home(sandbox_name)
+    return home_root / account_name(sandbox_name)
 
 
 def _meta_dir(meta_root: Path | None = None) -> Path:

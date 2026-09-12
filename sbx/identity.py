@@ -5,7 +5,6 @@ import logging
 import os
 import re
 import secrets
-import struct
 import time
 from pathlib import Path
 
@@ -14,10 +13,11 @@ from sbx.errors import IdentityError
 
 log = logging.getLogger(__name__)
 
-SANDBOX_USER = "sbx-user"
-
 # Every sandbox account is this prefix plus the sandbox name.
 ACCOUNT_PREFIX = "sbx-"
+
+# Where Windows keeps local profiles, and so where a sandbox lives.
+USERS_ROOT = Path("C:/Users")
 
 # Twelve keeps the account name at 16, inside the 20 characters a Windows
 # account name allows. The remaining four are slack, not reserved: a
@@ -33,6 +33,12 @@ _LEGAL = re.compile(r"[a-z0-9-]")
 def account_name(name: str) -> str:
     """The local account a sandbox of this name runs as."""
     return f"{ACCOUNT_PREFIX}{name}"
+
+
+def account_home(name: str) -> Path:
+    """A sandbox's home directory: its profile, and where its mount
+    targets appear, so the shell reaches a mount as ~/<target>."""
+    return USERS_ROOT / account_name(name)
 
 
 def _sanitise(raw: str) -> str:
@@ -109,17 +115,6 @@ def suffixed_name(base: str, n: int) -> str:
 
 
 SANDBOX_GROUP = "sbx-sandboxes"
-
-
-def generate_sid() -> str:
-    """A random synthetic SID.
-
-    No longer part of the design — isolation is by account — but still
-    reached by the token and mount tests until those steps land.
-    """
-    subs = struct.unpack("<IIII", os.urandom(16))
-    return f"S-1-42-{subs[0]}-{subs[1]}-{subs[2]}-{subs[3]}"
-
 
 # A throwaway logon should take well under a second — 0.4s measured — so
 # a long wait here means something is wrong rather than slow.
@@ -326,3 +321,38 @@ def delete_account(name: str) -> None:
     winapi.unhide_account_from_signin(account)
     _credentials_path(name).unlink(missing_ok=True)
     log.info("removed account %s", account)
+
+
+def sweep_leftovers() -> list[str]:
+    r"""Remove every sbx account and profile still on the machine.
+
+    Uninstall's last act.  A destroy that died midway leaves an account, a
+    profile, or both, and nothing else knows to look for them: the store
+    record is gone.  Profiles are swept by reading Windows' own ProfileList
+    rather than the accounts, so one whose account has already gone —
+    including a diverted C:\Users\sbx-<name>.<COMPUTERNAME> — is found too.
+
+    Returns what it removed, for the caller to report.
+    """
+    removed: list[str] = []
+
+    for account in winapi.list_users():
+        if not account.lower().startswith(ACCOUNT_PREFIX):
+            continue
+        try:
+            delete_account(account[len(ACCOUNT_PREFIX):])
+        except IdentityError as e:
+            log.warning("could not remove leftover account %s: %s", account, e)
+            continue
+        removed.append(account)
+
+    for sid, path in winapi.list_profiles():
+        if not Path(path).name.lower().startswith(ACCOUNT_PREFIX):
+            continue
+        try:
+            if winapi.delete_profile(sid):
+                removed.append(path)
+        except OSError as e:
+            log.warning("could not remove leftover profile %s: %s", path, e)
+
+    return removed

@@ -40,6 +40,8 @@ TOKEN_ADJUST_DEFAULT = 0x0080
 WRITE_DAC = 0x00040000
 
 USER_PRIV_USER = 1
+FILTER_NORMAL_ACCOUNT = 0x0002
+ERROR_MORE_DATA = 234
 UF_SCRIPT = 0x0001
 UF_DONT_EXPIRE_PASSWD = 0x10000
 NERR_Success = 0
@@ -56,6 +58,12 @@ ERROR_ALIAS_EXISTS = 1379
 SIGNIN_USERLIST_KEY = (
     r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
     r"\SpecialAccounts\UserList"
+)
+
+# Where Windows records every profile: a subkey per SID, each naming
+# the profile directory.
+PROFILE_LIST_KEY = (
+    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
 )
 
 SE_FILE_OBJECT = 1
@@ -122,6 +130,10 @@ class USER_INFO_1(ctypes.Structure):
         ("usri1_flags", wintypes.DWORD),
         ("usri1_script_path", wintypes.LPWSTR),
     ]
+
+
+class USER_INFO_0(ctypes.Structure):
+    _fields_ = [("usri0_name", wintypes.LPWSTR)]
 
 
 class LOCALGROUP_INFO_1(ctypes.Structure):
@@ -340,6 +352,14 @@ netapi32.NetUserGetInfo.restype = wintypes.DWORD
 
 netapi32.NetApiBufferFree.argtypes = [ctypes.c_void_p]
 netapi32.NetApiBufferFree.restype = wintypes.DWORD
+
+netapi32.NetUserEnum.argtypes = [
+    wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+    ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+    ctypes.POINTER(wintypes.DWORD),
+]
+netapi32.NetUserEnum.restype = wintypes.DWORD
 
 # Local group management
 netapi32.NetLocalGroupAdd.argtypes = [
@@ -869,6 +889,62 @@ def delete_user(name: str) -> None:
     status = netapi32.NetUserDel(None, name)
     if status not in (NERR_Success, NERR_UserNotFound):
         raise OSError(f"NetUserDel failed: status {status}")
+
+
+def list_users() -> list[str]:
+    """Every ordinary local account on the machine."""
+    entries = wintypes.DWORD()
+    total = wintypes.DWORD()
+    resume = wintypes.DWORD()
+    names: list[str] = []
+
+    while True:
+        buf = ctypes.c_void_p()
+        status = netapi32.NetUserEnum(
+            None, 0, FILTER_NORMAL_ACCOUNT, ctypes.byref(buf), 0xFFFFFFFF,
+            ctypes.byref(entries), ctypes.byref(total), ctypes.byref(resume),
+        )
+        if status not in (NERR_Success, ERROR_MORE_DATA):
+            if buf:
+                netapi32.NetApiBufferFree(buf)
+            raise OSError(f"NetUserEnum failed: status {status}")
+        if buf:
+            array = ctypes.cast(
+                buf, ctypes.POINTER(USER_INFO_0 * entries.value)
+            )
+            names.extend(u.usri0_name for u in array.contents)
+            netapi32.NetApiBufferFree(buf)
+        if status != ERROR_MORE_DATA:
+            return names
+
+
+def list_profiles() -> list[tuple[str, str]]:
+    """(SID, profile directory) for every profile Windows knows about.
+
+    Read straight from the ProfileList key, so a profile whose account has
+    already been deleted still shows up — which is exactly the leftover an
+    uninstall has to sweep.
+    """
+    import winreg
+
+    profiles: list[tuple[str, str]] = []
+    try:
+        key = winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, PROFILE_LIST_KEY, 0, winreg.KEY_READ
+        )
+    except FileNotFoundError:
+        return profiles
+
+    with key:
+        for i in range(winreg.QueryInfoKey(key)[0]):
+            sid = winreg.EnumKey(key, i)
+            try:
+                with winreg.OpenKey(key, sid) as sub:
+                    path, _ = winreg.QueryValueEx(sub, "ProfileImagePath")
+            except OSError:
+                continue
+            profiles.append((sid, path))
+    return profiles
 
 
 def user_exists(name: str) -> bool:
