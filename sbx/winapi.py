@@ -253,6 +253,12 @@ advapi32.SetEntriesInAclW.argtypes = [
 ]
 advapi32.SetEntriesInAclW.restype = wintypes.DWORD
 
+advapi32.GetExplicitEntriesFromAclW.argtypes = [
+    ctypes.c_void_p, ctypes.POINTER(wintypes.ULONG),
+    ctypes.POINTER(ctypes.POINTER(EXPLICIT_ACCESS_W)),
+]
+advapi32.GetExplicitEntriesFromAclW.restype = wintypes.DWORD
+
 advapi32.SetNamedSecurityInfoW.argtypes = [
     wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD,
     ctypes.c_void_p, ctypes.c_void_p,
@@ -507,6 +513,41 @@ def lookup_account_sid(name: str) -> str:
 
 # ACL helpers
 
+def path_dacl_sids(path: str) -> list[str]:
+    """The SIDs named by a path's explicit DACL entries.
+
+    Lets a test check which accounts a backing path grants without
+    impersonating anything, which is what mount ACLs are actually about.
+    """
+    dacl = ctypes.c_void_p()
+    sd = ctypes.c_void_p()
+    err = advapi32.GetNamedSecurityInfoW(
+        path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        None, None, ctypes.byref(dacl), None, ctypes.byref(sd),
+    )
+    if err != 0:
+        raise OSError(f"GetNamedSecurityInfoW failed: error {err}")
+
+    count = wintypes.ULONG()
+    entries = ctypes.POINTER(EXPLICIT_ACCESS_W)()
+    err = advapi32.GetExplicitEntriesFromAclW(
+        dacl, ctypes.byref(count), ctypes.byref(entries)
+    )
+    if err != 0:
+        kernel32.LocalFree(sd)
+        raise OSError(f"GetExplicitEntriesFromAclW failed: error {err}")
+
+    try:
+        return [
+            sid_to_string(entries[i].Trustee.ptstrName)
+            for i in range(count.value)
+            if entries[i].Trustee.TrusteeForm == TRUSTEE_IS_SID
+        ]
+    finally:
+        kernel32.LocalFree(entries)
+        kernel32.LocalFree(sd)
+
+
 def grant_sid_access(
     path: str, sid_ptr: int, access_mask: int = FILE_ALL_ACCESS
 ) -> None:
@@ -655,6 +696,10 @@ def get_token_restricted_sids(token_handle: int) -> list[str]:
         raise ctypes.WinError(ctypes.get_last_error())
 
     count = wintypes.DWORD.from_buffer_copy(buf).value
+    if count == 0:
+        # The ordinary case now that tokens carry no restricted SIDs: the
+        # buffer holds the count alone, too small for the struct below.
+        return []
 
     class _TOKEN_GROUPS(ctypes.Structure):
         _fields_ = [
@@ -1896,47 +1941,4 @@ def get_tcp_pid(
     return None
 
 
-# ── Token DACL helpers ─────────────────────────────────────
 
-advapi32.SetTokenInformation.argtypes = [
-    wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
-]
-advapi32.SetTokenInformation.restype = wintypes.BOOL
-
-advapi32.SetKernelObjectSecurity.argtypes = [
-    wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p,
-]
-advapi32.SetKernelObjectSecurity.restype = wintypes.BOOL
-
-
-def set_token_null_default_dacl(token_handle: int) -> None:
-    """Set the token's default DACL to NULL so objects created by the
-    process are accessible to it.  Cygwin-based shells (git-bash) create
-    named pipes for signal handling during init; without this the
-    restricted SIDs aren't in the default DACL and creation fails."""
-    dacl_ptr = ctypes.c_void_p(0)
-    ok = advapi32.SetTokenInformation(
-        token_handle, TokenDefaultDacl,
-        ctypes.byref(dacl_ptr), ctypes.sizeof(dacl_ptr),
-    )
-    if not ok:
-        raise ctypes.WinError(ctypes.get_last_error())
-
-
-def set_kernel_object_null_dacl(handle: int) -> None:
-    """Set a NULL DACL on a kernel object (e.g. a token handle) so the
-    process running under restricted SIDs can query it.  Cygwin calls
-    NtQueryInformationToken on its own process token during init;
-    without this the restricted token's object DACL blocks the query."""
-    sd = (ctypes.c_byte * 64)()
-    ok = advapi32.InitializeSecurityDescriptor(sd, SECURITY_DESCRIPTOR_REVISION)
-    if not ok:
-        raise ctypes.WinError(ctypes.get_last_error())
-    ok = advapi32.SetSecurityDescriptorDacl(sd, True, None, False)
-    if not ok:
-        raise ctypes.WinError(ctypes.get_last_error())
-    ok = advapi32.SetKernelObjectSecurity(
-        handle, DACL_SECURITY_INFORMATION, sd,
-    )
-    if not ok:
-        raise ctypes.WinError(ctypes.get_last_error())

@@ -40,6 +40,10 @@ def test_create_bind_links(tmp_path, user_sid):
 
 @pytest.mark.elevation
 def test_acls_set(tmp_path, user_sid):
+    """The grant is checked on the backing path's DACL rather than by
+    impersonating: it is the ACE that carries the isolation, and the token
+    no longer carries anything that distinguishes one sandbox from
+    another."""
     source = tmp_path / "backing"
     source.mkdir()
     sid_str = generate_sid()
@@ -50,19 +54,8 @@ def test_acls_set(tmp_path, user_sid):
 
     create("test-sbx", specs, workspace_root=ws, meta_root=meta, user_sid=user_sid)
     try:
-        token = winapi.create_sandbox_token_from_sid(sid_str)
-    except AttributeError:
-        from sbx.tokens import create_sandbox_token
-        token = create_sandbox_token(sid_str)
-
-    try:
-        winapi.impersonate_token(token)
-        try:
-            assert source.exists()
-        finally:
-            winapi.revert_to_self()
+        assert sid_str in winapi.path_dacl_sids(str(source))
     finally:
-        winapi.close_handle(token)
         destroy("test-sbx", workspace_root=ws, meta_root=meta, user_sid=user_sid)
 
 
@@ -95,19 +88,10 @@ def test_destroy_cleans_acls(tmp_path, user_sid):
     specs = [MountSpec(source=source, target="code", sandbox_sid=sid_str)]
 
     create("test-sbx", specs, workspace_root=ws, meta_root=meta, user_sid=user_sid)
-    destroy("test-sbx", workspace_root=ws, meta_root=meta, user_sid=user_sid)
+    assert sid_str in winapi.path_dacl_sids(str(source))
 
-    from sbx.tokens import create_sandbox_token
-    token = create_sandbox_token(sid_str)
-    try:
-        winapi.impersonate_token(token)
-        try:
-            with pytest.raises(PermissionError):
-                (source / "testfile.txt").write_text("should fail")
-        finally:
-            winapi.revert_to_self()
-    finally:
-        winapi.close_handle(token)
+    destroy("test-sbx", workspace_root=ws, meta_root=meta, user_sid=user_sid)
+    assert sid_str not in winapi.path_dacl_sids(str(source))
 
 
 @pytest.mark.elevation
