@@ -18,7 +18,12 @@ from sbx.config import (
 )
 from sbx.elevation import run_elevated
 from sbx.errors import SandboxError
-from sbx.identity import sandbox_name, suffixed_name
+from sbx.identity import (
+    account_exists,
+    leftover_sandbox_names,
+    sandbox_name,
+    suffixed_name,
+)
 from sbx.mounts import MountSpec
 from sbx.process import (
     SHELL_EXECUTABLES,
@@ -97,6 +102,18 @@ class Engine:
                 name, existing.project_path,
                 self.suggest_name(project_path, name),
             )
+
+        if account_exists(name):
+            # A leftover from a destroy that died midway. Removed rather
+            # than reused, so it cannot carry old group membership or ACLs
+            # into the new sandbox — and its mounts go first, because
+            # deleting the profile would otherwise follow a still-mapped
+            # bind link into the backing files.
+            log.warning(
+                "a sandbox named %s was left behind by an earlier destroy; "
+                "removing it before creating this one", name,
+            )
+            self._remove_sandbox(name)
 
         account = run_elevated("create_account", {"name": name})["account"]
 
@@ -252,8 +269,7 @@ class Engine:
 
         # Mounts first: their ACEs name the account, and the bind links
         # live in the profile the account deletion takes away.
-        run_elevated("destroy_mounts", {"sandbox_name": record.name})
-        run_elevated("delete_account", {"name": record.name})
+        self._remove_sandbox(record.name)
         self.store.remove(project_path)
         log.info("destroyed sandbox %s", record.name)
 
@@ -264,10 +280,29 @@ class Engine:
             except Exception as e:
                 log.warning("failed to destroy %s: %s", record.name, e)
 
+        # Whatever a failed destroy left behind, which no store record
+        # points at any more.
+        for name in leftover_sandbox_names():
+            log.warning("sweeping leftover sandbox %s", name)
+            try:
+                self._remove_sandbox(name)
+            except Exception as e:
+                log.warning("could not sweep %s: %s", name, e)
+
         result = run_elevated("uninstall_cleanup")
         for leftover in result.get("swept", []):
-            log.warning("swept leftover %s", leftover)
+            log.warning("swept leftover profile %s", leftover)
         log.info("uninstalled sbx")
+
+    def _remove_sandbox(self, name: str) -> None:
+        """Take a sandbox's mounts away, then its account and profile.
+
+        Always in that order. DeleteProfileW deletes the profile directory
+        recursively, so a bind link still mapped inside it would send that
+        delete straight into the backing files.
+        """
+        run_elevated("destroy_mounts", {"sandbox_name": name})
+        run_elevated("delete_account", {"name": name})
 
     def _live_state(self, record: SandboxRecord) -> SandboxState:
         """What the sandbox's state actually is.

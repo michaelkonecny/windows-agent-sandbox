@@ -149,13 +149,14 @@ def _op_destroy_mounts(**kwargs) -> dict:
 
 @register("uninstall_cleanup")
 def _op_uninstall_cleanup(**kwargs) -> dict:
-    from sbx.identity import delete_sandbox_group, sweep_leftovers
+    from sbx.identity import delete_sandbox_group, sweep_leftover_profiles
     from sbx.network import uninstall_wfp_rules
 
     uninstall_wfp_rules()
-    # Before the group goes: a leftover account is still a member, and
-    # removing the group first would only hide it.
-    swept = sweep_leftovers()
+    # Accounts are swept by the engine, which can take each one's mounts
+    # away first. What is left here is profiles whose account has already
+    # gone, and so have no mounts anyone still records.
+    swept = sweep_leftover_profiles()
     delete_sandbox_group()
     return {"uninstalled": True, "swept": swept}
 
