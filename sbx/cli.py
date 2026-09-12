@@ -8,8 +8,8 @@ from pathlib import Path
 import click
 
 from sbx.config import CONFIG_DIR, CONFIG_FILE
-from sbx.engine import Engine
-from sbx.errors import SandboxError
+from sbx.engine import Engine, NameCollision
+from sbx.errors import IdentityError, SandboxError
 
 log = logging.getLogger(__name__)
 
@@ -206,6 +206,55 @@ def _interactive_session(handle) -> None:
         handle.close()
 
 
+def _prompt_for_name(message: str, suggestion: str) -> str:
+    """Report a rejected name and read another, with one already typed in.
+
+    The suggestion is written into the console's input buffer as key
+    events, so it appears at the cursor and the console's own line editing
+    handles backspace, arrows and Enter.  Enter accepts it; editing it
+    first is just typing.
+
+    With no console there is nothing to prompt on, and the suggestion is
+    not taken: the name becomes an account, a profile and a set of ACLs,
+    so one is never allocated that the user did not choose.
+    """
+    from sbx import winapi
+
+    try:
+        conin = winapi.open_file(
+            "CONIN$", winapi.GENERIC_READ | winapi.GENERIC_WRITE, share=3
+        )
+    except OSError:
+        raise click.ClickException(
+            f"{message}\npass --name to choose another"
+        )
+
+    click.echo(message, err=True)
+    click.echo("choose another name: ", nl=False, err=True)
+    try:
+        winapi.write_console_input(conin, suggestion)
+    finally:
+        winapi.close_handle(conin)
+    return input()
+
+
+def _create_with_another_name(engine, config_path: str, collision):
+    """Keep asking until a name is accepted.
+
+    A reply is validated like any other name, so an edit cannot produce an
+    invalid or still-colliding one; a rejected edit asks again.
+    """
+    message, suggestion = str(collision), collision.suggestion
+    while True:
+        name = _prompt_for_name(message, suggestion)
+        try:
+            return engine.create(config_path, name)
+        except NameCollision as again:
+            message, suggestion = str(again), again.suggestion
+        except IdentityError as invalid:
+            message = str(invalid)
+
+
 def _setup_logging(verbose: bool = False, debug: bool = False) -> None:
     level = logging.DEBUG if debug else (logging.INFO if verbose else logging.WARNING)
     logging.basicConfig(
@@ -251,7 +300,11 @@ def init(ctx: click.Context, project_path: str) -> None:
 @click.option("--name", "-n", default=None, help="Sandbox name.")
 @click.pass_context
 def create(ctx: click.Context, config_path: str, name: str | None) -> None:
-    record = _engine(ctx).create(config_path, name)
+    engine = _engine(ctx)
+    try:
+        record = engine.create(config_path, name)
+    except NameCollision as collision:
+        record = _create_with_another_name(engine, config_path, collision)
     click.echo(f"sandbox created: {record.name} ({record.account})")
 
 
