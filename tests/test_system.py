@@ -275,14 +275,34 @@ def test_git_bash_under_conpty(sandboxes_ready):
     shell, and gets the same isolation.
     """
     project = make_project(shell="git-bash")
+    other = make_project()
     create_sandbox(project)
+    create_sandbox(other)
     try:
         with host_terminal() as term:
             term.send_line(sbx("start", str(project)))
             term.expect(r"\$", timeout=PROMPT_TIMEOUT)
             term.send_line("echo SHELL_IS=$0")
             term.expect(r"SHELL_IS=\S*bash", timeout=STEP_TIMEOUT)
+
+            term.send_line("ls --color=auto")
+            term.send_line("echo LISTED=$?")
+            term.expect(r"LISTED=\d", timeout=STEP_TIMEOUT)
+
+            # The whole point of the iteration: git-bash stopped being a
+            # special case, so it gets the isolation every other shell
+            # gets. Under the old carve-out it could read this.
+            term.send_line(f"ls /c/Users/{sandbox_account(other)}/repo")
+            term.expect(r"(?i)permission denied|no such file",
+                        timeout=STEP_TIMEOUT)
+            assert "HOSTFILE_CONTENT" not in term.read_all()
+
+            # Its own mount is reachable as ~/repo, which is what the
+            # sandbox home being the account's own home buys.
+            term.send_line("cat ~/repo/work/from_host.txt")
+            term.expect(r"HOSTFILE_CONTENT", timeout=STEP_TIMEOUT)
     finally:
+        teardown_sandbox(other)
         teardown_sandbox(project)
 
 
@@ -607,6 +627,229 @@ def test_full_round_trip():
         assert not (mount_root / "repo").exists()
     finally:
         teardown_sandbox(project)
+
+
+# ── Account lifecycle ────────────────────────────────────────
+
+
+def profile_dir(project: Path) -> Path:
+    return Path(sandbox_home(project))
+
+
+def diverted_profile_dir(project: Path) -> Path:
+    """Where Windows puts the profile when a directory is already sitting
+    at the unsuffixed path — the failure the create ordering avoids."""
+    return Path(f"{sandbox_home(project)}.{os.environ['COMPUTERNAME']}")
+
+
+def test_create_makes_a_hidden_account_with_a_profile(sandboxes_ready):
+    """Verifies Sandbox lifecycle → Create."""
+    project = make_project()
+    create_sandbox(project)
+    try:
+        account = sandbox_account(project)
+
+        assert account in winapi.list_users()
+        members = [
+            m.rsplit(chr(92), 1)[-1]
+            for m in winapi.local_group_members("sbx-sandboxes")
+        ]
+        assert account in members, members
+        # Hidden so a machine with several sandboxes does not grow a
+        # sign-in screen full of them. It changes nothing about rights.
+        assert winapi.account_is_hidden(account)
+
+        # The unsuffixed path: the suffixed form would mean a directory
+        # existed before the first logon, and the mounts would then be
+        # somewhere ~ never points at.
+        assert profile_dir(project).exists()
+        assert not diverted_profile_dir(project).exists()
+    finally:
+        teardown_sandbox(project)
+
+
+def test_destroy_takes_the_account_and_its_profile(sandboxes_ready):
+    """Verifies Sandbox lifecycle → Destroy."""
+    from sbx.engine import Engine
+
+    project = make_project()
+    create_sandbox(project)
+    account = sandbox_account(project)
+    assert winapi.user_exists(account)
+
+    Engine().destroy(str(project))
+    shutil.rmtree(project, ignore_errors=True)
+
+    assert not winapi.user_exists(account)
+    assert not profile_dir(project).exists()
+    assert not winapi.account_is_hidden(account)
+
+
+def test_a_leftover_account_is_reclaimed(sandboxes_ready):
+    """Verifies Edge cases.
+
+    The stale account is removed and recreated rather than reused, so it
+    cannot carry old ACLs or group membership into the new sandbox.
+    """
+    from sbx.store import Store
+
+    project = make_project()
+    create_sandbox(project)
+    try:
+        account = sandbox_account(project)
+        # Only the store record goes, as a destroy that died midway would
+        # leave things.
+        Store().remove(project.resolve())
+        assert winapi.user_exists(account), "nothing was left to reclaim"
+
+        create_sandbox(project)
+
+        assert winapi.user_exists(account)
+        assert profile_dir(project).exists()
+        with host_terminal() as term:
+            enter_sandbox(term, project)
+            term.send_line(rf"type {sandbox_mount(project)}\work\from_host.txt")
+            term.expect(r"HOSTFILE_CONTENT", timeout=STEP_TIMEOUT)
+    finally:
+        teardown_sandbox(project)
+
+
+# ── Naming ───────────────────────────────────────────────────
+
+
+def named_project(directory: str) -> Path:
+    """A project whose directory name is what the sandbox name derives
+    from, rather than the usual already-legal uuid."""
+    project = Path(tempfile.gettempdir()) / directory
+    shutil.rmtree(project, ignore_errors=True)
+    (project / ".sandbox").mkdir(parents=True)
+    (project / "work").mkdir()
+    (project / "work" / "from_host.txt").write_text("HOSTFILE_CONTENT")
+    (project / ".sandbox" / "config.json").write_text(
+        json.dumps({
+            "mounts": [{"source": ".", "target": "repo"}],
+            "shell": "cmd",
+            "network": "none",
+        }, indent=2),
+        encoding="utf-8",
+    )
+    return project
+
+
+def destroy_quietly(project: Path) -> None:
+    from sbx.engine import Engine
+
+    try:
+        Engine().destroy(str(project))
+    except Exception:
+        pass
+    shutil.rmtree(project, ignore_errors=True)
+
+
+def test_the_name_defaults_to_the_project_directory(sandboxes_ready):
+    """Verifies Sandbox name.
+
+    Truncated to 12, not cut at a segment boundary: `windows-agen` is ugly
+    but distinctive, where stopping at a boundary would give the generic
+    and misleading `windows`.
+    """
+    project = named_project("windows-agent-sandbox")
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "sbx", "create",
+             str(project / ".sandbox" / "config.json")],
+            cwd=str(REPO_ROOT), capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "windows-agen" in result.stdout, result.stdout
+        assert winapi.user_exists("sbx-windows-agen")
+    finally:
+        destroy_quietly(project)
+
+
+def test_a_name_collision_offers_an_editable_suggestion(sandboxes_ready):
+    """Verifies Sandbox name.
+
+    The suggestion arrives already typed at the cursor, so Enter accepts
+    it and editing it first is just typing.
+    """
+    base = f"c{uuid.uuid4().hex[:4]}"
+    first = named_project(base)
+    second = named_project(f"{base}-other")
+    try:
+        create_sandbox(first)
+
+        with host_terminal() as term:
+            term.send_line(sbx(
+                "create", str(second / ".sandbox" / "config.json"),
+                "--name", base,
+            ))
+            term.expect(r"choose another name:", timeout=PROMPT_TIMEOUT)
+            # The conflicting project, and the suggestion already typed.
+            assert str(first) in term.read_all()
+            term.expect(rf"{base}2", timeout=STEP_TIMEOUT)
+
+            term.write("\r")
+            term.expect(rf"sandbox created: {base}2", timeout=PROMPT_TIMEOUT)
+
+        assert winapi.user_exists(f"sbx-{base}2")
+    finally:
+        destroy_quietly(second)
+        destroy_quietly(first)
+
+
+def test_an_edited_suggestion_is_used_instead(sandboxes_ready):
+    base = f"c{uuid.uuid4().hex[:4]}"
+    chosen = f"e{uuid.uuid4().hex[:4]}"
+    first = named_project(base)
+    second = named_project(f"{base}-other")
+    try:
+        create_sandbox(first)
+
+        with host_terminal() as term:
+            term.send_line(sbx(
+                "create", str(second / ".sandbox" / "config.json"),
+                "--name", base,
+            ))
+            term.expect(r"choose another name:", timeout=PROMPT_TIMEOUT)
+            term.expect(rf"{base}2", timeout=STEP_TIMEOUT)
+
+            # Backspace over the suggestion, exactly as a user would: it
+            # is the console's own line editing handling this.
+            term.write("\b" * len(f"{base}2"))
+            term.send_line(chosen)
+            term.expect(rf"sandbox created: {chosen}", timeout=PROMPT_TIMEOUT)
+
+        assert winapi.user_exists(f"sbx-{chosen}")
+        assert not winapi.user_exists(f"sbx-{base}2")
+    finally:
+        destroy_quietly(second)
+        destroy_quietly(first)
+
+
+def test_without_a_console_a_collision_is_not_resolved_silently(
+    sandboxes_ready,
+):
+    """A name the user did not choose must never become an account."""
+    base = f"c{uuid.uuid4().hex[:4]}"
+    first = named_project(base)
+    second = named_project(f"{base}-other")
+    try:
+        create_sandbox(first)
+
+        result = subprocess.run(
+            [sys.executable, "-m", "sbx", "create",
+             str(second / ".sandbox" / "config.json"), "--name", base],
+            cwd=str(REPO_ROOT), capture_output=True, text=True,
+            creationflags=subprocess.DETACHED_PROCESS,
+        )
+
+        assert result.returncode != 0
+        assert "already used by" in result.stdout + result.stderr
+        assert not winapi.user_exists(f"sbx-{base}2")
+    finally:
+        destroy_quietly(second)
+        destroy_quietly(first)
 
 
 # ── Not covered here ─────────────────────────────────────────
