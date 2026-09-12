@@ -30,26 +30,59 @@ def _rule_exists(display_name: str) -> bool:
     return result.stdout.strip() not in ("", "0")
 
 
+def _rule_local_user(display_name: str) -> str:
+    """The SDDL string a rule is scoped to."""
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"Get-NetFirewallRule -DisplayName '{display_name}'"
+         f" | Get-NetFirewallSecurityFilter"
+         f" | Select-Object -ExpandProperty LocalUser"],
+        capture_output=True, text=True,
+    )
+    return result.stdout.strip()
+
+
 # ── WFP rule tests (require elevation) ────────────────────
 
 
+@pytest.fixture
+def group_sid():
+    """The sandbox group's SID, which the rules are scoped to.
+
+    One SID for every sandbox, so the rules are installed once and never
+    rewritten as sandboxes come and go.
+    """
+    from sbx import identity
+
+    identity.create_sandbox_group()
+    return identity.sandbox_group_sid()
+
+
 @pytest.mark.elevation
-def test_wfp_install():
-    """Test 52: WFP rules install successfully."""
-    sid = "S-1-5-21-0-0-0-0"
-    install_wfp_rules(sid, 8443)
-
-    assert _rule_exists(WFP_BLOCK_RULE)
-    assert _rule_exists(WFP_ALLOW_RULE)
-
-    uninstall_wfp_rules()
+def test_wfp_install(group_sid):
+    install_wfp_rules(group_sid, 8443)
+    try:
+        assert _rule_exists(WFP_BLOCK_RULE)
+        assert _rule_exists(WFP_ALLOW_RULE)
+    finally:
+        uninstall_wfp_rules()
 
 
 @pytest.mark.elevation
-def test_wfp_uninstall():
-    """Test 53: WFP rules uninstall cleanly."""
-    sid = "S-1-5-21-0-0-0-0"
-    install_wfp_rules(sid, 8443)
+def test_wfp_rules_name_the_sandbox_group(group_sid):
+    """Scoped to the group, not to one account: nothing about the rules
+    changes when a sandbox appears or goes away."""
+    install_wfp_rules(group_sid, 8443)
+    try:
+        assert group_sid in _rule_local_user(WFP_BLOCK_RULE)
+        assert group_sid in _rule_local_user(WFP_ALLOW_RULE)
+    finally:
+        uninstall_wfp_rules()
+
+
+@pytest.mark.elevation
+def test_wfp_uninstall(group_sid):
+    install_wfp_rules(group_sid, 8443)
     uninstall_wfp_rules()
 
     assert not _rule_exists(WFP_BLOCK_RULE)
@@ -57,15 +90,13 @@ def test_wfp_uninstall():
 
 
 @pytest.mark.elevation
-def test_wfp_reinstall_idempotent():
-    """Test 54: Reinstalling WFP rules is idempotent."""
-    sid = "S-1-5-21-0-0-0-0"
-    install_wfp_rules(sid, 8443)
-    install_wfp_rules(sid, 9443)
-
-    assert _rule_exists(WFP_ALLOW_RULE)
-
-    uninstall_wfp_rules()
+def test_wfp_reinstall_idempotent(group_sid):
+    install_wfp_rules(group_sid, 8443)
+    install_wfp_rules(group_sid, 9443)
+    try:
+        assert _rule_exists(WFP_ALLOW_RULE)
+    finally:
+        uninstall_wfp_rules()
 
 
 # ── Proxy lifecycle tests ─────────────────────────────────
