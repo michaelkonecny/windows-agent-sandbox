@@ -8,24 +8,30 @@ from pathlib import Path
 
 from sbx import winapi
 from sbx.errors import MountError
-from sbx.identity import SANDBOX_USER
+from sbx.identity import account_name
 
 log = logging.getLogger(__name__)
 
-SANDBOX_USER_HOME = Path("C:/Users/sbx-user")
+# Where Windows keeps local profiles, and so where a sandbox's home is.
+USERS_ROOT = Path("C:/Users")
 
 
 @dataclass
 class MountSpec:
-    source: Path
-    target: str
-    sandbox_sid: str
+    source: Path    # absolute backing path
+    target: str     # relative path under the sandbox's home
+    account: str    # the account to grant on the backing path
 
 
-def _workspace(
-    sandbox_name: str, workspace_root: Path | None = None
-) -> Path:
-    return (workspace_root or SANDBOX_USER_HOME) / sandbox_name
+def _home(sandbox_name: str, home_root: Path | None = None) -> Path:
+    r"""A sandbox's home directory, where its mount targets appear.
+
+    Targets sit directly in it: the account is already per-sandbox, so a
+    further subdirectory would only push the mounts out of ~.  The
+    directory must already exist — create logs the account on once first,
+    or Windows diverts the real profile to sbx-<name>.<COMPUTERNAME>.
+    """
+    return (home_root or USERS_ROOT) / account_name(sandbox_name)
 
 
 def _meta_dir(meta_root: Path | None = None) -> Path:
@@ -34,32 +40,16 @@ def _meta_dir(meta_root: Path | None = None) -> Path:
     )
 
 
-def _meta_path(
-    sandbox_name: str, meta_root: Path | None = None
-) -> Path:
+def _meta_path(sandbox_name: str, meta_root: Path | None = None) -> Path:
     return _meta_dir(meta_root) / f"{sandbox_name}.json"
 
 
 def _save_meta(
-    sandbox_name: str,
-    specs: list[MountSpec],
-    meta_root: Path | None = None,
+    sandbox_name: str, entries: list[dict], meta_root: Path | None = None
 ) -> None:
     meta = _meta_path(sandbox_name, meta_root)
     meta.parent.mkdir(parents=True, exist_ok=True)
-    meta.write_text(
-        json.dumps(
-            [
-                {
-                    "source": str(s.source),
-                    "target": s.target,
-                    "sandbox_sid": s.sandbox_sid,
-                }
-                for s in specs
-            ]
-        ),
-        encoding="utf-8",
-    )
+    meta.write_text(json.dumps(entries), encoding="utf-8")
 
 
 def _load_meta(
@@ -71,18 +61,26 @@ def _load_meta(
     return json.loads(meta.read_text(encoding="utf-8"))
 
 
+def _account_sid(account: str) -> str:
+    try:
+        return winapi.lookup_account_sid(account)
+    except OSError as e:
+        raise MountError(f"account {account} not found: {e}")
+
+
 def create(
     sandbox_name: str,
     specs: list[MountSpec],
-    workspace_root: Path | None = None,
+    home_root: Path | None = None,
     meta_root: Path | None = None,
-    user_sid: str | None = None,
 ) -> None:
-    ws = _workspace(sandbox_name, workspace_root)
-    sandbox_user_sid = _sandbox_user_sid(user_sid)
+    """Create the bind links and grant the sandbox's account on the
+    backing paths.  Requires elevation."""
+    home = _home(sandbox_name, home_root)
+    entries: list[dict] = []
 
     for spec in specs:
-        target_path = ws / spec.target
+        target_path = home / spec.target
         target_path.mkdir(parents=True, exist_ok=True)
 
         # A mapping here means a previous destroy did not finish. Clear it
@@ -104,150 +102,97 @@ def create(
             )
         log.info("bind link %s -> %s", target_path, spec.source)
 
-        # Two ACEs, because a fully restricted token is checked twice and
-        # has to pass both: the sandbox user satisfies the ordinary check,
-        # the per-sandbox synthetic SID satisfies the restricted one.
-        # Granting only the synthetic SID leaves the backing path
-        # unreachable; granting only sbx-user would drop the isolation
-        # between sandboxes, since they all run as that one account.
-        for sid_string in (spec.sandbox_sid, sandbox_user_sid):
-            sid_ptr = winapi.string_to_sid(sid_string)
-            try:
-                winapi.grant_sid_access(str(spec.source), sid_ptr)
-            except OSError as e:
-                winapi.remove_bind_link(str(target_path))
-                raise MountError(f"failed to set ACL on {spec.source}: {e}")
-            finally:
-                winapi.kernel32.LocalFree(sid_ptr)
-            log.info("granted SID %s access to %s", sid_string, spec.source)
+        # One ACE, for the sandbox's own account.  Nothing here is shared
+        # between sandboxes, so nothing has to be reference-counted:
+        # sandbox A's account appears on none of B's backing paths, which
+        # is the whole of the isolation.
+        sid_string = _account_sid(spec.account)
+        sid_ptr = winapi.string_to_sid(sid_string)
+        try:
+            winapi.grant_sid_access(str(spec.source), sid_ptr)
+        except OSError as e:
+            winapi.remove_bind_link(str(target_path))
+            raise MountError(f"failed to set ACL on {spec.source}: {e}")
+        finally:
+            winapi.kernel32.LocalFree(sid_ptr)
+        log.info("granted %s access to %s", spec.account, spec.source)
 
-    _save_meta(sandbox_name, specs, meta_root)
+        entries.append({
+            "source": str(spec.source),
+            "target": spec.target,
+            "account": spec.account,
+            # Recorded so teardown can revoke without resolving a name
+            # that may by then be gone.
+            "sid": sid_string,
+        })
+
+    _save_meta(sandbox_name, entries, meta_root)
 
 
 def destroy(
     sandbox_name: str,
-    workspace_root: Path | None = None,
+    home_root: Path | None = None,
     meta_root: Path | None = None,
-    user_sid: str | None = None,
 ) -> None:
+    """Remove the bind links and revoke the ACEs.  Requires elevation."""
     info = _load_meta(sandbox_name, meta_root)
-    ws = _workspace(sandbox_name, workspace_root)
+    home = _home(sandbox_name, home_root)
 
-    if info:
-        still_in_use = _sources_used_by_others(sandbox_name, meta_root)
-        # Resolved once, and tolerantly: the account may already be gone
-        # (an uninstall, or a half-finished one), and teardown has to
-        # finish regardless — otherwise bind links and the metadata file
-        # outlive the sandbox.
+    for entry in info or []:
+        target_path = home / entry["target"]
         try:
-            shared_sid = _sandbox_user_sid(user_sid)
+            winapi.remove_bind_link(str(target_path))
         except OSError as e:
-            log.warning("cannot resolve %s, leaving its ACEs: %s",
-                        SANDBOX_USER, e)
-            shared_sid = None
+            log.warning("failed to remove bind link %s: %s", target_path, e)
 
-        for entry in info:
-            target_path = ws / entry["target"]
-            try:
-                winapi.remove_bind_link(str(target_path))
-            except OSError as e:
-                log.warning("failed to remove bind link %s: %s", target_path, e)
-
-            revoke = [entry["sandbox_sid"]]
-            if _normalise(entry["source"]) not in still_in_use:
-                if shared_sid:
-                    revoke.append(shared_sid)
-            else:
-                log.info(
-                    "keeping %s access to %s — another sandbox mounts it",
-                    SANDBOX_USER, entry["source"],
-                )
-
-            for sid_string in revoke:
-                sid_ptr = winapi.string_to_sid(sid_string)
-                try:
-                    winapi.remove_sid_access(str(entry["source"]), sid_ptr)
-                except OSError as e:
-                    log.warning(
-                        "failed to remove ACL from %s: %s", entry["source"], e
-                    )
-                finally:
-                    winapi.kernel32.LocalFree(sid_ptr)
-
-    if ws.exists():
+        sid_ptr = winapi.string_to_sid(entry["sid"])
         try:
-            _rmtree(ws)
+            winapi.remove_sid_access(str(entry["source"]), sid_ptr)
         except OSError as e:
-            log.warning("failed to remove workspace %s: %s", ws, e)
+            log.warning(
+                "failed to remove ACL from %s: %s", entry["source"], e
+            )
+        finally:
+            winapi.kernel32.LocalFree(sid_ptr)
+
+        _remove_target_dir(home, target_path)
 
     meta = _meta_path(sandbox_name, meta_root)
     if meta.exists():
         meta.unlink()
 
 
+def _remove_target_dir(home: Path, target_path: Path) -> None:
+    """Take away the empty directory create made, and any empty parents.
+
+    Only ever rmdir, never a recursive delete: if the bind link above is
+    somehow still live, a recursive delete would reach through it and take
+    the backing files with it.  The home itself is left alone — it is the
+    account's profile, and DeleteProfileW owns that.
+    """
+    path = target_path
+    while path != home and path.is_relative_to(home):
+        try:
+            path.rmdir()
+        except OSError as e:
+            log.warning("left %s in place: %s", path, e)
+            return
+        path = path.parent
+
+
 def verify(
     sandbox_name: str,
-    workspace_root: Path | None = None,
+    home_root: Path | None = None,
     meta_root: Path | None = None,
 ) -> list[str]:
+    """Check the bind links are intact.  Empty list means they are."""
     info = _load_meta(sandbox_name, meta_root)
     if not info:
         return ["no mount metadata found"]
 
-    issues: list[str] = []
-    ws = _workspace(sandbox_name, workspace_root)
-    for entry in info:
-        target_path = ws / entry["target"]
-        if not target_path.exists():
-            issues.append(f"bind link missing: {target_path}")
-    return issues
-
-
-def _sandbox_user_sid(user_sid: str | None = None) -> str:
-    """The SID that satisfies the ordinary access check on a backing path.
-
-    Resolved from the account name unless a caller supplies one, which
-    keeps mount handling testable without depending on the machine
-    actually having the account.
-    """
-    return user_sid or winapi.lookup_account_sid(SANDBOX_USER)
-
-
-def _normalise(source: str) -> str:
-    """A comparable spelling of a backing path.
-
-    Windows paths are case-insensitive and admit several spellings of the
-    same directory. Comparing them raw would miss a match and revoke the
-    shared ACE out from under another sandbox, which would silently cost
-    it access to its own mount.
-    """
-    return os.path.normcase(os.path.abspath(source))
-
-
-def _sources_used_by_others(
-    sandbox_name: str, meta_root: Path | None = None
-) -> set[str]:
-    """Backing paths still mounted by some other sandbox.
-
-    The sandbox user's ACE is shared, so it can only be revoked once no
-    other sandbox is relying on it.
-    """
-    sources: set[str] = set()
-    meta_dir = _meta_dir(meta_root)
-    if not meta_dir.exists():
-        return sources
-
-    for meta in meta_dir.glob("*.json"):
-        if meta.stem == sandbox_name:
-            continue
-        try:
-            entries = json.loads(meta.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        sources.update(_normalise(entry["source"]) for entry in entries)
-    return sources
-
-
-def _rmtree(path: Path) -> None:
-    import shutil
-    shutil.rmtree(path, ignore_errors=True)
+    home = _home(sandbox_name, home_root)
+    return [
+        f"bind link missing: {home / entry['target']}"
+        for entry in info
+        if not (home / entry["target"]).exists()
+    ]

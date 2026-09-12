@@ -129,7 +129,7 @@ def _op_create_mounts(**kwargs) -> dict:
         MountSpec(
             source=Path(s["source"]),
             target=s["target"],
-            sandbox_sid=s["sandbox_sid"],
+            account=s["account"],
         )
         for s in kwargs["specs"]
     ]

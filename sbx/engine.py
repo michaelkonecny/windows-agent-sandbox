@@ -18,7 +18,7 @@ from sbx.config import (
 )
 from sbx.elevation import run_elevated
 from sbx.errors import SandboxError
-from sbx.identity import generate_sid
+from sbx.identity import account_name, generate_sid
 from sbx.mounts import MountSpec
 from sbx.process import (
     SHELL_EXECUTABLES,
@@ -75,14 +75,16 @@ class Engine:
 
         sid = self._unused_sid()
 
+        account = account_name(name)
         specs = [
-            MountSpec(source=m.source, target=m.target, sandbox_sid=sid)
+            MountSpec(source=m.source, target=m.target, account=account)
             for m in cfg.mounts
         ]
         run_elevated("create_mounts", {
             "sandbox_name": name,
             "specs": [
-                {"source": str(s.source), "target": s.target, "sandbox_sid": s.sandbox_sid}
+                {"source": str(s.source), "target": s.target,
+                 "account": s.account}
                 for s in specs
             ],
         })
