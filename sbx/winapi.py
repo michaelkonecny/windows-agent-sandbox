@@ -1398,6 +1398,12 @@ kernel32.ReadConsoleInputW.argtypes = [
 ]
 kernel32.ReadConsoleInputW.restype = wintypes.BOOL
 
+kernel32.WriteConsoleInputW.argtypes = [
+    wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD),
+]
+kernel32.WriteConsoleInputW.restype = wintypes.BOOL
+
 kernel32.CreateProcessW.argtypes = [
     wintypes.LPCWSTR, wintypes.LPWSTR,
     ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL,
@@ -1681,6 +1687,48 @@ def get_console_output_cp() -> int:
 def set_console_output_cp(codepage: int) -> None:
     if not kernel32.SetConsoleOutputCP(codepage):
         raise ctypes.WinError(ctypes.get_last_error())
+
+
+def encode_console_prefill(text: str) -> list[INPUT_RECORD]:
+    """Key events that make `text` appear as though typed at the cursor.
+
+    One key-down record per character, each carrying the character in
+    UnicodeChar.  No Enter is appended: accepting a prefilled suggestion
+    is exactly that keypress, and it is the user's to make.
+    """
+    records = []
+    for character in text:
+        key = KEY_EVENT_RECORD()
+        key.bKeyDown = True
+        key.wRepeatCount = 1
+        key.UnicodeChar = character
+
+        record = INPUT_RECORD()
+        record.EventType = KEY_EVENT
+        record.Event.KeyEvent = key
+        records.append(record)
+    return records
+
+
+def write_console_input(handle: int, text: str) -> int:
+    """Push `text` into a console's input buffer as if typed.
+
+    The console's own line editing then handles the rest — backspace,
+    arrow keys and Enter all behave as the user expects, and the reply
+    comes back as an ordinary line.
+    """
+    records = encode_console_prefill(text)
+    if not records:
+        return 0
+
+    buf = (INPUT_RECORD * len(records))(*records)
+    written = wintypes.DWORD()
+    ok = kernel32.WriteConsoleInputW(
+        handle, buf, len(records), ctypes.byref(written)
+    )
+    if not ok:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return written.value
 
 
 def read_console_input(handle: int, max_records: int = 32) -> list[INPUT_RECORD]:
