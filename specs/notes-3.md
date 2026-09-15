@@ -18,7 +18,7 @@ Read in this order:
 - Two things found, not planned for — one a data-loss bug, one a spec
   promise nothing implemented. Both are fixed.
 - Deviations from the plan — five, each small.
-- Open decisions — three that need your call.
+- Open decisions — two that need your call.
 
 ## Two things found, not planned for
 
@@ -74,27 +74,27 @@ modules.
 
 ## Deviations from the plan
 
-- **Step 2 widened slightly.** `install_user`/`uninstall_user` had to go
+- Step 2 widened slightly — `install_user`/`uninstall_user` had to go
   when the credential store became per-sandbox, so their callers
   (`engine.install`, the elevation op) moved to `create_sandbox_group` in
   step 2 rather than step 5. Leaving them importing a deleted function
   was not an option.
-- **Step 3 touched the mount tests.** `test_mounts` checked its ACE by
+- Step 3 touched the mount tests: `test_mounts` checked its ACE by
   impersonating a synthetic-SID token, which step 3 removed. They read
   the backing path's DACL instead, via a new `winapi.path_dacl_sids` —
   which is what the ACE was always about, and what step 4's tests then
   built on.
-- **`get_token_restricted_sids` needed fixing to return nothing.** With an
+- `get_token_restricted_sids` needed fixing to return nothing. With an
   empty list the buffer holds the count alone, too small for the
   `TOKEN_GROUPS` struct, so it raised `ValueError`. The empty list is now
   the ordinary case.
-- **Profile deletion waits.** A logon leaves the profile hive loaded for a
+- Profile deletion waits. A logon leaves the profile hive loaded for a
   few seconds after the process exits, and `DeleteProfileW` fails with a
   sharing violation until it unloads. Waiting it out beats warning past
   it: a profile directory left at `C:\Users\sbx-<name>` makes the next
   logon for that name divert to `sbx-<name>.<COMPUTERNAME>`, silently,
   taking the mounts with it.
-- **The sandbox home lives in `identity`, not `mounts`.** `process` needs
+- The sandbox home lives in `identity`, not `mounts`: `process` needs
   it too, and `process → mounts` is not an edge the architecture has.
   `identity.account_home` serves both.
 
@@ -126,16 +126,22 @@ Worth knowing: until that record went, `sbx list` raised `KeyError:
 store should report an unreadable record rather than raising is a
 question for whenever the format next changes.
 
+## Settled since
+
+- `install_wfp_rules` takes its arguments. `plan.md` and
+  `architecture.md` disagreed on the signature; the plan's
+  `install_wfp_rules(group_sid, proxy_port)` is what shipped and what the
+  architecture now records. Passing both keeps `network` a leaf over
+  `winapi`: resolving the group's SID itself would mean depending on
+  `identity`, and the port is the engine's to choose anyway. The engine
+  gets the SID from `identity.sandbox_group_sid()`.
+
 ## Open decisions
 
-- **`install_wfp_rules`'s signature.** `plan.md` step 7 specifies
-  `install_wfp_rules(group_sid, port)`; `architecture.md`'s contract says
-  `install_wfp_rules()`. The plan's form shipped. The function still has
-  no caller, so nothing depends on the answer yet.
-- **Whether `sbx install` should install the WFP rules at all.** Unchanged
+- Whether `sbx install` should install the WFP rules at all. Unchanged
   from `notes-2.md`, and deliberately not done here: it installs
   machine-wide firewall rules.
-- **Whether a sandbox needs a writable temp directory of its own.** `TEMP`
+- Whether a sandbox needs a writable temp directory of its own. `TEMP`
   still points into the host user's profile, which the sandbox cannot
   write. Tools that need scratch space will notice. Entangled with the
   older question about system paths being writable.
