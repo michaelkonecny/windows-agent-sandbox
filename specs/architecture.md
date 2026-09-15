@@ -103,6 +103,7 @@ Role: manage WFP rules and the proxy lifecycle.
 - Holds: WFP rule installation/removal (scoped to the sandbox group's SID, block all egress except loopback to proxy port), proxy start/stop, Job Object→policy registration/deregistration with the proxy.
 - Note: rules go in via PowerShell `New-NetFirewallRule -LocalUser` (an SDDL string), not the ctypes WFP APIs; `netsh` offers no per-user scoping.
 - Notes: WFP rules are static — installed once during `install`, removed during `uninstall`. They never change per sandbox. Per-sandbox network policy is purely a proxy concern. The proxy is started lazily on first `start` if not already running.
+- Notes: the allow rule names the proxy port, so that port is fixed rather than ephemeral — an ephemeral one would stop matching after any proxy restart, silently, in the direction that leaves every sandbox with no network. Default and override live with the proxy, which is what binds it; see Proxy port in the project spec.
 - Depends on: winapi (WFP APIs), proxy (lifecycle management).
 
 ### process
@@ -129,7 +130,7 @@ Role: enforce per-sandbox network policy via TLS SNI inspection.
 - Holds: async TCP server on loopback, CONNECT tunnel handling, TLS ClientHello parsing for SNI extraction, domain allowlist matching, sandbox identification via Job Object membership, policy table (Job Object → allowed domains | "all" | "none").
 - Notes: Python asyncio. Runs as a separate long-lived process. Default policy is deny-all — a connection from an unknown process or one not in any registered Job Object is rejected. Engine communicates policy updates to the proxy over a local TCP socket.
 - PID→sandbox resolution: the proxy receives a connection, looks up the source PID via `GetExtendedTcpTable`, then checks which registered Job Object that PID belongs to (via `IsProcessInJob`). This handles the full process tree — the shell, its children (e.g. `claude`), and their children all inherit Job Object membership from the runner.
-- Lifecycle: PID file + idle timeout. Proxy writes `%LOCALAPPDATA%\sbx\proxy.pid` (PID + port). On `sbx start`, engine checks if proxy is alive (PID file + process existence), starts it if not, registers the sandbox's Job Object handle. On `sbx stop`, deregisters. Proxy self-terminates after 60s with no registered sandboxes. Engine crash → proxy idles out. Proxy crash → WFP blocks everything (fail-safe), next start detects stale PID file and starts fresh.
+- Lifecycle: PID file + idle timeout. Proxy writes `%LOCALAPPDATA%\sbx\proxy.pid` (PID + port). It binds the configured proxy port and fails if it cannot, rather than falling back to another — the firewall's allow rule names that port. The control port stays ephemeral and is deliberately outside the allow rule, since it takes register/deregister/stop unauthenticated. On `sbx start`, engine checks if proxy is alive (PID file + process existence), starts it if not, registers the sandbox's Job Object handle. On `sbx stop`, deregisters. Proxy self-terminates after 60s with no registered sandboxes. Engine crash → proxy idles out. Proxy crash → WFP blocks everything (fail-safe), next start detects stale PID file and starts fresh.
 - Depends on: winapi (`GetExtendedTcpTable`, `IsProcessInJob`).
 
 ### engine
@@ -364,6 +365,14 @@ class Network:
     def uninstall_wfp_rules() -> None
         """Remove WFP rules. Requires elevation."""
 
+    def proxy_port() -> int
+        """The configured proxy port, or the default. What the engine passes to
+        install_wfp_rules and what the proxy binds."""
+
+    def port_is_free(port: int) -> bool
+        """Whether the proxy could bind this port. Install checks before baking
+        it into a firewall rule."""
+
     def ensure_proxy_running() -> None
         """Start the proxy if not already alive."""
 
@@ -431,7 +440,7 @@ class IdentityError(SandboxError): ...
 
 Two layers:
 - Per-project: `.sandbox/config.json` — sandbox definition (mounts, shell, network).
-- Global: `%LOCALAPPDATA%\sbx\` — store, credentials, proxy state. Not user-editable except through the CLI.
+- Global: `%LOCALAPPDATA%\sbx\` — store, credentials, proxy state, and `settings.json` (the proxy port). Machine-wide rather than per project, since one proxy serves every sandbox. Not user-editable except through the CLI: `sbx install --proxy-port <n>`.
 
 ### Logging
 

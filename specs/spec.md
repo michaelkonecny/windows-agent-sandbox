@@ -27,7 +27,7 @@ Two layers:
 
 ## Sandbox lifecycle
 
-1. Install (one-time) — engine creates the local group `sbx-sandboxes`, which every sandbox account joins and which the WFP rules are scoped to. Requires elevation. Intended to configure those WFP rules too; it does not yet, so the network backstop described under Network mechanism is not in place (see Follow-ups). No system-path ACLs are needed — see Tokens.
+1. Install (one-time) — engine creates the local group `sbx-sandboxes`, which every sandbox account joins and which the WFP rules are scoped to, and installs those rules against the proxy port. Requires elevation. Refuses if the proxy port is already in use, rather than choosing another: the port is baked into a firewall rule, so a silently different one would leave every sandbox blocked with the rule still looking correct. No system-path ACLs are needed — see Tokens.
 2. Init — `sbx init` scaffolds a `.sandbox/config.json` with defaults. User edits it.
 3. Create — engine creates the sandbox's local account, adds it to the sandbox group, hides it from the sign-in screen, logs the account on once to materialise its profile, then sets up bind links and ACLs granting that account on the mounts' backing paths, and stores sandbox metadata. Requires elevation.
 4. Start — engine re-invokes itself as the sandbox's own account (via `CreateProcessWithLogonW`), strips privileges from that account's token with `DISABLE_MAX_PRIVILEGE`, and launches an interactive shell under it inside a ConPTY. The shell appears embedded in the host terminal with full cursor, colour, and interactive program support. The user launches agents or other tools from within this shell. Does not require elevation. See Shell integration mechanism.
@@ -132,7 +132,7 @@ See Network mechanism for implementation details.
 ### CLI (engine)
 
 ```
-sbx install                 # one-time setup (elevated)
+sbx install [--proxy-port n]  # one-time setup (elevated)
 sbx init                    # scaffolds .sandbox/config.json in current directory
 sbx create [--name alias]   # sets up sandbox from .sandbox/config.json (elevated)
 sbx start [name]            # opens interactive shell inside sandbox
@@ -239,8 +239,20 @@ Single user, WFP backstop, proxy-based policy. Fail-safe by design — three lay
 1. WFP — static rules scoped to the sandbox group's SID block all egress except loopback to the proxy port. Scoped to the group rather than to each account, so the rules are installed once at install time and never change as sandboxes come and go. This is the backstop — if the proxy is down or the agent ignores `HTTPS_PROXY`, traffic is blocked.
 2. Proxy — a local proxy on loopback that enforces per-sandbox domain filtering via TLS SNI inspection. Defaults to deny-all when no policy is configured.
 
-   Not what it does yet: the proxy decides on the `CONNECT` host and never inspects the SNI, so a client that connects to an allowed host and then presents a different name in its ClientHello is not caught. `parse_sni` exists and is tested but has no caller in the request path. That matters more while the WFP layer is also missing — see Follow-ups.
+   Not what it does yet: the proxy decides on the `CONNECT` host and never inspects the SNI, so a client that connects to an allowed host and then presents a different name in its ClientHello is not caught. `parse_sni` exists and is tested but has no caller in the request path — see Follow-ups.
 3. Environment — `HTTPS_PROXY` env var set in the sandbox process, pointing to the proxy.
+
+#### Proxy port
+
+One port, shared by every sandbox, fixed rather than chosen afresh each time the proxy starts. The allow rule names it, so an ephemeral port would stop matching after any proxy restart — and it would fail silently in the safe direction, leaving every sandbox with no network while the firewall rule still read correctly.
+
+- Default `8899`. Deliberately below `49152`, where Windows' dynamic port range starts, so the OS can never hand it to something else. That is also why no port reservation is needed: `netsh` exclusions only keep a port out of *dynamic* allocation, and a port below the range is never dynamically allocated anyway. Neither mechanism stops a process that deliberately binds the port.
+- Changed with `sbx install --proxy-port <n>`, stored in `%LOCALAPPDATA%\sbx\settings.json`. Machine-wide, not per project: one proxy serves every sandbox.
+- Install refuses a port already in use. The proxy refuses to start on any other port, so a port taken later means no proxy — which WFP turns into no network, not into unfiltered network.
+
+The proxy's control port is separate and stays ephemeral. It is deliberately *not* in the allow rule: it accepts register/deregister/stop with no authentication, so a sandbox able to reach it could grant itself an unrestricted policy or stop the proxy outright.
+
+Per-sandbox ports were considered and rejected. The proxy tells sandboxes apart by asking which Job Object a connection's PID belongs to, not by which port it arrived on, so separate ports would separate nothing that job membership does not already separate. They would cost the sandbox group its reason to exist, turn one lazily-started listener into one per sandbox, and give a failed destroy a port and a firewall rule to leak on top of the account and profile.
 
 #### Per preset
 
@@ -252,7 +264,7 @@ Single user, WFP backstop, proxy-based policy. Fail-safe by design — three lay
 
 - Proxy default policy: deny all. Explicit opt-in required per preset.
 - No `network` key in config: treated as `none`.
-- Proxy crash or unavailability: WFP blocks everything — sandbox falls back to no network automatically.
+- Proxy crash or unavailability: WFP blocks everything — sandbox falls back to no network automatically. The same holds if the proxy never starts because its port was taken.
 
 #### Per-sandbox policy routing
 
@@ -378,9 +390,6 @@ Test requirements:
 
 ## Follow-ups
 
-- Wire WFP rule installation into `sbx install`. Until then layer 1 of the
-  network design — the kernel-level backstop — does not exist at runtime, and
-  the presets rest on the proxy and `HTTPS_PROXY` alone.
 - Address sandboxes by their `--name` alias, not only by project path.
 - Custom network presets (user-defined domain allowlists in config).
 - TUI detailed design and interaction spec.
