@@ -300,6 +300,11 @@ class Identity:
         """Create the local group every sandbox account joins, which the WFP
         rules are scoped to. Install-time, idempotent. Requires elevation."""
 
+    def sandbox_group_sid() -> str
+        """The sandbox group's SID. What the engine passes to
+        network.install_wfp_rules, so that network need not know about
+        accounts."""
+
     def account_exists(name: str) -> bool
         """Whether a sandbox of this name already has an account, which means
         a destroy died midway and left one behind."""
@@ -348,8 +353,13 @@ class Mounts:
 
 ```python
 class Network:
-    def install_wfp_rules() -> None
-        """Install static WFP deny rules scoped to the sandbox group. Requires elevation."""
+    def install_wfp_rules(group_sid: str, proxy_port: int) -> None
+        """Install static WFP deny rules scoped to the sandbox group: block all
+        egress for its members except loopback to proxy_port. Requires elevation.
+
+        Both arguments are the caller's to supply, which keeps network a leaf
+        over winapi. Resolving the group's SID itself would mean depending on
+        identity, and the port is the engine's to choose anyway."""
 
     def uninstall_wfp_rules() -> None
         """Remove WFP rules. Requires elevation."""
