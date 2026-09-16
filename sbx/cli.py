@@ -279,10 +279,17 @@ def _engine(ctx: click.Context) -> Engine:
 
 
 @main.command()
+@click.option(
+    "--proxy-port", type=int, default=None,
+    help="Port the proxy binds and the firewall rule allows.",
+)
 @click.pass_context
-def install(ctx: click.Context) -> None:
-    result = _engine(ctx).install()
-    click.echo("sbx installed.")
+def install(ctx: click.Context, proxy_port: int | None) -> None:
+    try:
+        result = _engine(ctx).install(proxy_port)
+    except SandboxError as e:
+        raise click.ClickException(str(e))
+    click.echo(f"sbx installed. proxy port {result['proxy_port']}.")
     for w in result.get("warnings", []):
         click.echo(f"  warning: {w}", err=True)
 

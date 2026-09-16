@@ -62,8 +62,28 @@ class Engine:
         self.store = store or Store()
         self._handles: dict[str, StartHandle] = {}
 
-    def install(self) -> dict:
-        run_elevated("create_sandbox_group")
+    def install(self, proxy_port: int | None = None) -> dict:
+        from sbx.network import (
+            port_is_free,
+            proxy_port as configured_proxy_port,
+            set_proxy_port,
+        )
+
+        if proxy_port is not None:
+            set_proxy_port(proxy_port)
+        port = configured_proxy_port()
+
+        # Checked before it goes into a firewall rule, and refused rather
+        # than worked around: silently choosing another port would leave
+        # every sandbox blocked with the rule still reading correctly.
+        if not port_is_free(port):
+            raise SandboxError(
+                f"proxy port {port} is already in use; free it or choose "
+                f"another with --proxy-port"
+            )
+
+        run_elevated("install_infrastructure", {"proxy_port": port})
+
         warnings = []
         for kind in ShellKind:
             path = SHELL_EXECUTABLES.get(kind)
@@ -74,7 +94,7 @@ class Engine:
         if warnings:
             for w in warnings:
                 log.warning(w)
-        return {"warnings": warnings}
+        return {"warnings": warnings, "proxy_port": port}
 
     def init(self, project_path: str | Path) -> Path:
         return scaffold_config(Path(project_path))

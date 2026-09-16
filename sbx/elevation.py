@@ -102,11 +102,18 @@ def _op_fail(**kwargs) -> dict:
     raise ElevationError("intentional failure")
 
 
-@register("create_sandbox_group")
-def _op_create_sandbox_group(**kwargs) -> dict:
-    from sbx.identity import create_sandbox_group
+@register("install_infrastructure")
+def _op_install_infrastructure(**kwargs) -> dict:
+    """The machine-wide half of install: the group, then the rules.
+
+    The group first — the rules are scoped to its SID, so it has to exist
+    before they can name it.
+    """
+    from sbx.identity import create_sandbox_group, sandbox_group_sid
+    from sbx.network import install_wfp_rules
 
     create_sandbox_group()
+    install_wfp_rules(sandbox_group_sid(), kwargs["proxy_port"])
     return {"created": True}
 
 
