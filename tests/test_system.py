@@ -629,6 +629,54 @@ def test_full_round_trip():
         teardown_sandbox(project)
 
 
+# ── Network isolation ────────────────────────────────────────
+
+
+def wfp_rules_installed() -> bool:
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "(Get-NetFirewallRule -DisplayName 'sbx-block-egress'"
+         " -ErrorAction SilentlyContinue | Measure-Object).Count"],
+        capture_output=True, text=True,
+    )
+    return result.stdout.strip() not in ("", "0")
+
+
+def host_has_internet() -> bool:
+    """Without this the egress test passes for the wrong reason: on an
+    offline machine everything is blocked, rules or no rules."""
+    import urllib.error
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen("https://example.com", timeout=10):
+            return True
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def test_preset_none_has_no_egress(sandbox):
+    """Verifies Network mechanism → Per preset (none).
+
+    The kernel-level backstop, and the only network layer that does not
+    depend on the sandbox cooperating: nothing is told to use a proxy
+    here, and the traffic still does not leave.
+    """
+    if not wfp_rules_installed():
+        pytest.skip("WFP rules are not installed; run `sbx install` first")
+    if not host_has_internet():
+        pytest.skip("the host itself has no internet, so a block proves nothing")
+
+    with host_terminal() as term:
+        enter_sandbox(term, sandbox)
+        term.send_line(
+            'powershell -NoProfile -Command "try { Invoke-WebRequest '
+            "-Uri 'https://example.com' -UseBasicParsing -TimeoutSec 15 "
+            "| Out-Null; 'EGRESS=REACHED' } catch { 'EGRESS=BLOCKED' }\""
+        )
+        term.expect(r"EGRESS=BLOCKED", timeout=45.0)
+
+
 # ── Account lifecycle ────────────────────────────────────────
 
 
@@ -854,9 +902,10 @@ def test_without_a_console_a_collision_is_not_resolved_silently(
 
 # ── Not covered here ─────────────────────────────────────────
 #
-# Network isolation (presets none/claude-api-only/all, the WFP backstop,
-# DNS blocking, proxy-crash fallback) needs a verified proxy and WFP rule
-# set, which specs/plan.md places outside this iteration.
+# The remaining network scenarios (claude-api-only, all, DNS blocking,
+# proxy-crash fallback) need a proxy that enforces on the SNI, which it
+# does not yet. Preset none is covered above: it needs only the WFP
+# backstop, which install now puts in place.
 #
 # The remaining privilege scenarios (taskkill against a host PID,
 # `net user /add`, registry writes) and deep process-tree tracking are
