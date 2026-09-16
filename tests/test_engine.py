@@ -285,8 +285,59 @@ def test_status_running(engine, config_path, tmp_project):
     assert info["pids"] == [1234, 5678]
 
 
-def test_install_warns_missing_shells(engine):
-    """Test 65: Install reports warnings for shells not found."""
+def test_install_installs_the_wfp_rules(engine, monkeypatch):
+    """Layer 1 of the network design only exists once install puts it
+    there, and it is install rather than create: the rules are scoped to
+    the group and identical for every sandbox."""
+    monkeypatch.setattr("sbx.network.proxy_port", lambda: 8899)
+    monkeypatch.setattr("sbx.network.port_is_free", lambda port: True)
+    calls = []
+
+    def run(operation, args=None):
+        calls.append((operation, args))
+        return {}
+
+    with mock.patch("sbx.engine.run_elevated", side_effect=run):
+        result = engine.install()
+
+    assert calls == [("install_infrastructure", {"proxy_port": 8899})]
+    assert result["proxy_port"] == 8899
+
+
+def test_install_refuses_a_port_already_in_use(engine, monkeypatch):
+    """Rather than quietly choosing another: the port is baked into a
+    firewall rule, so a different one would leave every sandbox blocked
+    with the rule still reading correctly."""
+    monkeypatch.setattr("sbx.network.proxy_port", lambda: 8899)
+    monkeypatch.setattr("sbx.network.port_is_free", lambda port: False)
+
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        with pytest.raises(SandboxError, match="already in use"):
+            engine.install()
+
+    assert elevated.call_count == 0, "it installed rules against a dead port"
+
+
+def test_install_records_an_overridden_port(engine, monkeypatch):
+    recorded = []
+    monkeypatch.setattr("sbx.network.set_proxy_port", recorded.append)
+    monkeypatch.setattr("sbx.network.proxy_port", lambda: 9100)
+    monkeypatch.setattr("sbx.network.port_is_free", lambda port: True)
+
+    with mock.patch("sbx.engine.run_elevated", return_value={}):
+        result = engine.install(9100)
+
+    assert recorded == [9100]
+    assert result["proxy_port"] == 9100
+
+
+def test_install_warns_missing_shells(engine, monkeypatch):
+    """Install reports warnings for shells not found.
+
+    The port is stubbed so this stays a test about shells: otherwise it
+    fails on any machine already using the default port.
+    """
+    monkeypatch.setattr("sbx.network.port_is_free", lambda port: True)
     with mock.patch("sbx.engine.run_elevated", side_effect=_elevated()):
         with mock.patch("shutil.which", return_value=None):
             result = engine.install()
