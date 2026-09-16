@@ -15,10 +15,11 @@ inherited from `notes-2.md` (Ctrl+C, system paths writable), unchanged.
 
 Read in this order:
 
+- The WFP backstop — wired up, and what hid it working.
 - Two things found, not planned for — one a data-loss bug, one a spec
   promise nothing implemented. Both are fixed.
 - Deviations from the plan — five, each small.
-- Open decisions — two that need your call.
+- Open decisions — one that needs your call.
 
 ## Two things found, not planned for
 
@@ -126,6 +127,46 @@ Worth knowing: until that record went, `sbx list` raised `KeyError:
 store should report an unreadable record rather than raising is a
 question for whenever the format next changes.
 
+## The WFP backstop, wired up after the fact
+
+Layer 1 of the network design now exists at runtime. `sbx install` creates
+the group and installs the rules against a fixed proxy port.
+
+- The port had to stop being ephemeral first. `ProxyServer.start()` bound
+  port 0 and read the result back out of `getsockname()`, so the allow
+  rule would have stopped matching after any proxy restart — silently, in
+  the direction that leaves every sandbox with no network while the rule
+  still reads correctly. Default 8899, below where Windows' dynamic range
+  starts (49152), so the OS can never hand it out.
+- No netsh reservation. `add excludedportrange` only keeps a port out of
+  *dynamic* allocation, which a port below the range already is, and
+  neither mechanism stops a process that deliberately binds it.
+- Per-sandbox ports were considered and rejected — see Proxy port in the
+  spec. The proxy tells sandboxes apart by Job Object membership, not by
+  the port a connection arrived on.
+- Measured on a machine with internet: rules absent, a sandbox reaches
+  `example.com`; rules present, it gets `WebException :: Unable to connect
+  to the remote server`. So a group SID in the `-LocalUser` SDDL does
+  match, which was the part worth checking rather than assuming.
+
+### The test suite was disarming the backstop
+
+Worth its own heading, because it hid the above for an hour.
+
+- Symptom: a sandbox reached the internet with the rules apparently
+  installed. They were not — the suite had removed them minutes earlier.
+- Cause: the WFP tests installed and uninstalled under the *production*
+  rule names. Running the suite on a machine where sbx was installed
+  removed the backstop and left it removed. Harmless while nothing
+  installed the rules; not harmless now.
+- Fix: the WFP tests use rule names of their own, with a bystander rule as
+  the regression guard.
+- Second lesson, from the probe rather than the code: the first probe
+  wrapped the request in `catch { 'BLOCKED' }`, which cannot tell a
+  firewall block from PowerShell failing for its own reasons, and
+  confidently reported three blocks that were not. Report the actual
+  exception when measuring.
+
 ## Settled since
 
 - `install_wfp_rules` takes its arguments. `plan.md` and
@@ -138,9 +179,6 @@ question for whenever the format next changes.
 
 ## Open decisions
 
-- Whether `sbx install` should install the WFP rules at all. Unchanged
-  from `notes-2.md`, and deliberately not done here: it installs
-  machine-wide firewall rules.
 - Whether a sandbox needs a writable temp directory of its own. `TEMP`
   still points into the host user's profile, which the sandbox cannot
   write. Tools that need scratch space will notice. Entangled with the
