@@ -23,6 +23,80 @@ ANTHROPIC_DOMAINS = [
 PID_FILE = Path(os.environ.get("LOCALAPPDATA", "")) / "sbx" / "proxy.pid"
 IDLE_TIMEOUT = 60
 
+SETTINGS_FILE = (
+    Path(os.environ.get("LOCALAPPDATA", "")) / "sbx" / "settings.json"
+)
+
+# Where Windows' dynamic port range starts on a default install. A port
+# below it can never be handed out by the OS, which is why the default
+# sits there and why no netsh reservation is needed: exclusions only keep
+# a port out of dynamic allocation, and neither stops a deliberate bind.
+DYNAMIC_PORT_RANGE_START = 49152
+
+# Fixed rather than ephemeral: the WFP allow rule names this port, so one
+# chosen afresh at each proxy start would stop matching after any restart
+# — silently, and in the direction that leaves every sandbox with no
+# network while the rule still reads correctly.
+DEFAULT_PROXY_PORT = 8899
+
+
+def _read_settings() -> dict:
+    try:
+        settings = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def proxy_port() -> int:
+    """The port the proxy binds and the WFP allow rule names.
+
+    Falls back to the default rather than refusing on a damaged settings
+    file: the default is what install used unless it was told otherwise.
+    """
+    port = _read_settings().get("proxy_port")
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return DEFAULT_PROXY_PORT
+    return port if 1 <= port <= 65535 else DEFAULT_PROXY_PORT
+
+
+def set_proxy_port(port: int) -> None:
+    """Record the port install will bake into the firewall rule."""
+    if not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ProxyError(f"{port} is not a usable TCP port")
+    if port >= DYNAMIC_PORT_RANGE_START:
+        # Not refused — it is the user's machine — but it is the one
+        # choice Windows can hand to some other process on its own.
+        log.warning(
+            "port %d is inside Windows' dynamic port range (%d and above), "
+            "so the OS may hand it to another process; below %d it cannot",
+            port, DYNAMIC_PORT_RANGE_START, DYNAMIC_PORT_RANGE_START,
+        )
+
+    settings = _read_settings()
+    settings["proxy_port"] = port
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(settings), encoding="utf-8")
+
+
+def port_is_free(port: int) -> bool:
+    """Whether the proxy could bind this port right now.
+
+    Install checks before baking the port into a firewall rule. The probe
+    socket is closed again, so the check cannot make the port look taken
+    to the proxy it is about to allow.
+    """
+    import socket
+
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
 
 @dataclass
 class NetworkPolicy:
@@ -426,5 +500,15 @@ def run_proxy_main() -> None:
             ),
         ],
     )
+    port = proxy_port()
     server = ProxyServer()
-    asyncio.run(server.run())
+    try:
+        # The configured port, not an ephemeral one, and no fallback: the
+        # firewall's allow rule names this port. A proxy on any other one
+        # would be unreachable from every sandbox anyway, so failing here
+        # is the honest outcome — and WFP turns it into no network rather
+        # than unfiltered network.
+        asyncio.run(server.run(proxy_port=port))
+    except OSError as e:
+        log.error("cannot bind proxy port %d: %s", port, e)
+        raise
