@@ -9,10 +9,9 @@ from unittest import mock
 
 import pytest
 
+from sbx import network
 from sbx.config import NetworkPreset
 from sbx.network import (
-    WFP_ALLOW_RULE,
-    WFP_BLOCK_RULE,
     _is_process_alive,
     install_wfp_rules,
     uninstall_wfp_rules,
@@ -46,6 +45,24 @@ def _rule_local_user(display_name: str) -> str:
 
 
 @pytest.fixture
+def test_rule_names(monkeypatch):
+    """Rule names of this test's own, so the machine's real ones survive.
+
+    install_wfp_rules removes the rules it is about to replace, and
+    uninstall removes them outright — so without this, running the suite
+    on a machine where sbx is installed would silently disarm the
+    backstop and leave it disarmed.
+    """
+    names = ("sbx-test-block-egress", "sbx-test-allow-proxy")
+    monkeypatch.setattr(network, "WFP_BLOCK_RULE", names[0])
+    monkeypatch.setattr(network, "WFP_ALLOW_RULE", names[1])
+    try:
+        yield names
+    finally:
+        uninstall_wfp_rules()
+
+
+@pytest.fixture
 def group_sid():
     """The sandbox group's SID, which the rules are scoped to.
 
@@ -59,44 +76,80 @@ def group_sid():
 
 
 @pytest.mark.elevation
-def test_wfp_install(group_sid):
+def test_wfp_install(group_sid, test_rule_names):
+    block_rule, allow_rule = test_rule_names
     install_wfp_rules(group_sid, 8443)
     try:
-        assert _rule_exists(WFP_BLOCK_RULE)
-        assert _rule_exists(WFP_ALLOW_RULE)
+        assert _rule_exists(block_rule)
+        assert _rule_exists(allow_rule)
     finally:
         uninstall_wfp_rules()
 
 
 @pytest.mark.elevation
-def test_wfp_rules_name_the_sandbox_group(group_sid):
+def test_wfp_rules_name_the_sandbox_group(group_sid, test_rule_names):
     """Scoped to the group, not to one account: nothing about the rules
     changes when a sandbox appears or goes away."""
+    block_rule, allow_rule = test_rule_names
     install_wfp_rules(group_sid, 8443)
     try:
-        assert group_sid in _rule_local_user(WFP_BLOCK_RULE)
-        assert group_sid in _rule_local_user(WFP_ALLOW_RULE)
+        assert group_sid in _rule_local_user(block_rule)
+        assert group_sid in _rule_local_user(allow_rule)
     finally:
         uninstall_wfp_rules()
 
 
 @pytest.mark.elevation
-def test_wfp_uninstall(group_sid):
+def test_wfp_uninstall(group_sid, test_rule_names):
+    block_rule, allow_rule = test_rule_names
     install_wfp_rules(group_sid, 8443)
     uninstall_wfp_rules()
 
-    assert not _rule_exists(WFP_BLOCK_RULE)
-    assert not _rule_exists(WFP_ALLOW_RULE)
+    assert not _rule_exists(block_rule)
+    assert not _rule_exists(allow_rule)
 
 
 @pytest.mark.elevation
-def test_wfp_reinstall_idempotent(group_sid):
+def test_wfp_reinstall_idempotent(group_sid, test_rule_names):
+    block_rule, allow_rule = test_rule_names
     install_wfp_rules(group_sid, 8443)
     install_wfp_rules(group_sid, 9443)
     try:
-        assert _rule_exists(WFP_ALLOW_RULE)
+        assert _rule_exists(allow_rule)
     finally:
         uninstall_wfp_rules()
+
+
+@pytest.mark.elevation
+def test_the_wfp_tests_leave_an_existing_installation_alone(
+    group_sid, test_rule_names
+):
+    """The regression guard for a real one: these tests used to remove the
+    machine's installed rules and leave them removed, silently disarming
+    the backstop on any machine where sbx was installed.
+    """
+    bystander = "sbx-bystander-rule"
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"New-NetFirewallRule -DisplayName '{bystander}'"
+         f" -Direction Outbound -Action Block"
+         f" -LocalUser 'D:(A;;CC;;;{group_sid})' -Enabled True"],
+        capture_output=True, text=True, check=True,
+    )
+    try:
+        install_wfp_rules(group_sid, 8443)
+        uninstall_wfp_rules()
+
+        assert _rule_exists(bystander), (
+            "the WFP tests removed a rule they do not own"
+        )
+    finally:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"Remove-NetFirewallRule -DisplayName '{bystander}'"
+             f" -ErrorAction SilentlyContinue"],
+            capture_output=True, text=True,
+        )
 
 
 # ── Proxy lifecycle tests ─────────────────────────────────
