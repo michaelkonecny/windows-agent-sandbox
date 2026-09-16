@@ -9,7 +9,16 @@ from pathlib import Path
 
 from sbx.config import NetworkPreset
 from sbx.errors import NetworkError
-from sbx.proxy import ProxyControl, ProxyServer, read_pid_file
+# Re-exported so the engine reaches the proxy's settings through network,
+# which is the edge the architecture has.
+from sbx.proxy import (
+    ProxyControl,
+    ProxyServer,
+    port_is_free,
+    proxy_port,
+    read_pid_file,
+    set_proxy_port,
+)
 
 log = logging.getLogger(__name__)
 
