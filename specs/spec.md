@@ -75,7 +75,7 @@ Shell availability is checked at install time. Install reports any missing shell
 
 ### Network presets
 
-- `none` (default) — all egress blocked. No network access.
+- `none` (default) — no TCP or UDP from the sandbox's own processes. Traffic Windows sends on their behalf still leaves — see Known limitations.
 - `claude-api-only` — allowlists `api.anthropic.com` and related Anthropic domains.
 - `all` — no restrictions.
 
@@ -93,11 +93,11 @@ See Filesystem mechanism for implementation details.
 
 Fail-safe by design — three layers all default to "no network":
 
-1. WFP blocks all egress for the sandbox user except loopback to the proxy port.
+1. WFP blocks all egress sent as the sandbox user except loopback to the proxy port.
 2. A local proxy enforces per-sandbox domain filtering. Defaults to deny-all.
 3. `HTTPS_PROXY` env var set per sandbox process.
 
-If the proxy crashes or the agent ignores the proxy, WFP blocks everything. Multiple sandboxes with different network presets run concurrently — the proxy differentiates by PID.
+If the proxy crashes or the agent ignores the proxy, WFP blocks all direct TCP/UDP. Multiple sandboxes with different network presets run concurrently — the proxy differentiates by PID.
 
 See Network mechanism for implementation details.
 
@@ -206,13 +206,13 @@ Single user, WFP backstop, proxy-based policy. Fail-safe by design — three lay
 
 #### Layers
 
-1. WFP — static rules scoped to `sbx-user`'s SID block all egress except loopback to the proxy port. The proxy listens on a fixed loopback port (47480) so the rule, installed once at install time, can name it. Always on, never changes per sandbox. This is the backstop — if the proxy is down or the agent ignores `HTTPS_PROXY`, traffic is blocked.
+1. WFP — static rules scoped to `sbx-user`'s SID block all egress sent as `sbx-user` except loopback to the proxy port. The proxy listens on a fixed loopback port (47480) so the rule, installed once at install time, can name it. Always on, never changes per sandbox. This is the backstop — if the proxy is down or the agent ignores `HTTPS_PROXY`, traffic is blocked.
 2. Proxy — a local proxy on loopback that enforces per-sandbox domain filtering via TLS SNI inspection. Defaults to deny-all when no policy is configured.
 3. Environment — `HTTPS_PROXY` env var set in the sandbox process, pointing to the proxy.
 
 #### Per preset
 
-- `none` — no `HTTPS_PROXY` set. WFP blocks all direct egress. Even if the agent somehow connects to the proxy port, the proxy's default deny-all policy rejects it.
+- `none` — no `HTTPS_PROXY` set. WFP blocks all direct TCP/UDP egress. Even if the agent somehow connects to the proxy port, the proxy's default deny-all policy rejects it.
 - `claude-api-only` — proxy configured to allowlist `api.anthropic.com` (and related Anthropic domains). `HTTPS_PROXY` set.
 - `all` — proxy configured to forward everything. `HTTPS_PROXY` set.
 
@@ -220,7 +220,7 @@ Single user, WFP backstop, proxy-based policy. Fail-safe by design — three lay
 
 - Proxy default policy: deny all. Explicit opt-in required per preset.
 - No `network` key in config: treated as `none`.
-- Proxy crash or unavailability: WFP blocks everything — sandbox falls back to no network automatically.
+- Proxy crash or unavailability: WFP blocks all direct TCP/UDP — sandbox falls back to no network automatically.
 
 #### Per-sandbox policy routing
 
@@ -294,6 +294,7 @@ Discoveries that affect the engine implementation:
 Accepted trade-offs, not bugs.
 
 - No Windows-native TLS inside a sandbox — Schannel refuses to acquire client credentials for any token with RestrictedSids (`SEC_E_NO_CREDENTIALS`). Tools on the Windows TLS stack can't make HTTPS connections from a sandbox: System32 `curl.exe`, PowerShell `Invoke-WebRequest` / `Invoke-RestMethod`, .NET `HttpClient`, WinHTTP / WinINet. Tools bundling their own TLS work: Node (so Claude Code), Python, Git for Windows (OpenSSL backend), Git's `curl`. Accepted because restricted tokens are the isolation mechanism and the target agents use OpenSSL-based stacks. Found empirically on Windows 11 22621 (see notes.md); no Microsoft documentation of this behaviour was found.
+- Egress not sent as `sbx-user` escapes WFP, whatever the preset — the rules match only traffic carrying `sbx-user`'s identity. Two paths confirmed: ICMP echo (`ping` gets replies), and DNS resolved by the Dnscache service (`Resolve-DnsName`, `getaddrinfo`), which also allows low-bandwidth exfiltration via lookups. Direct UDP (`nslookup <name> 8.8.8.8`) is blocked. Accepted under the threat model (see Non-goals). Found empirically on Windows 11 22621; that both go out under a system identity is inferred, not documented.
 
 ## Non-goals
 
