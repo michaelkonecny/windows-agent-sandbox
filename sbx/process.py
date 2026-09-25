@@ -80,8 +80,9 @@ def _pipe_names(sandbox_name: str, nonce: str) -> tuple[str, str]:
     )
 
 
-def _job_name(sandbox_name: str) -> str:
-    return f"{JOB_PREFIX}{sandbox_name}"
+def _job_name(sandbox_name: str, nonce: str) -> str:
+    """One Job Object per session: the nonce tells a sandbox's sessions apart."""
+    return f"{JOB_PREFIX}{sandbox_name}-{nonce}"
 
 
 def resolve_shell(shell: ShellKind) -> str:
@@ -135,6 +136,7 @@ class StartHandle:
     pipe_in: int
     pipe_out: int
     job_name: str
+    session: str               # the session id: its nonce
 
     def close_input(self) -> None:
         """Signal EOF to the shell's stdin."""
@@ -252,14 +254,15 @@ def start_sandbox(
         runner_pid=pid,
         pipe_in=pipe_in,
         pipe_out=pipe_out,
-        job_name=_job_name(sandbox_name),
+        job_name=_job_name(sandbox_name, nonce),
+        session=nonce,
     )
 
 
-def sandbox_pids(sandbox_name: str) -> list[int]:
-    """PIDs currently in the sandbox's Job Object (empty if it has none)."""
+def session_pids(job_name: str) -> list[int]:
+    """PIDs currently in a session's Job Object (empty if it is gone)."""
     try:
-        job = winapi.open_job_object(_job_name(sandbox_name), winapi.JOB_OBJECT_QUERY)
+        job = winapi.open_job_object(job_name, winapi.JOB_OBJECT_QUERY)
     except OSError:
         return []
     try:
@@ -268,19 +271,19 @@ def sandbox_pids(sandbox_name: str) -> list[int]:
         winapi.close_handle(job)
 
 
-def stop_sandbox(sandbox_name: str) -> None:
-    name = _job_name(sandbox_name)
+def stop_job(job_name: str) -> None:
+    """Terminate a session's Job Object: its shell and every child."""
     try:
-        job = winapi.open_job_object(name, winapi.JOB_OBJECT_TERMINATE)
+        job = winapi.open_job_object(job_name, winapi.JOB_OBJECT_TERMINATE)
     except OSError as e:
-        raise ProcessError(f"cannot open Job Object {name}: {e}")
+        raise ProcessError(f"cannot open Job Object {job_name}: {e}")
     try:
         winapi.terminate_job_object(job)
     except OSError as e:
         raise ProcessError(f"cannot terminate Job Object: {e}")
     finally:
         winapi.close_handle(job)
-    log.info("terminated sandbox %s", sandbox_name)
+    log.info("terminated %s", job_name)
 
 
 def execute_runner(
@@ -383,7 +386,7 @@ def _execute_runner_inner(
          f"shell={shell_path} size={size[0]}x{size[1]}")
 
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name, nonce)
-    job_name_str = _job_name(sandbox_name)
+    job_name_str = _job_name(sandbox_name, nonce)
 
     pipe_in = winapi.open_file(pipe_in_name, winapi.GENERIC_READ)
     pipe_out = winapi.open_file(pipe_out_name, winapi.GENERIC_WRITE)

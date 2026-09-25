@@ -11,8 +11,7 @@ from sbx.identity import generate_sid, get_credentials
 from sbx.process import (
     StartHandle,
     start_sandbox,
-    stop_sandbox,
-    _job_name,
+    stop_job,
 )
 
 
@@ -87,7 +86,7 @@ def test_runner_launches_as_sbx_user(
         output = _read_output(handle, timeout=5)
         assert b"sbx-user" in output.lower()
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -97,14 +96,14 @@ def test_named_job_object(sandbox_name, sandbox_sid, credentials_path):
     handle = _start(sandbox_name, sandbox_sid, credentials_path)
     try:
         time.sleep(2)
-        job_name = _job_name(sandbox_name)
+        job_name = handle.job_name
         job = winapi.open_job_object(
             job_name,
             winapi.JOB_OBJECT_QUERY | winapi.JOB_OBJECT_TERMINATE,
         )
         winapi.close_handle(job)
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -120,7 +119,7 @@ def test_shell_inherits_job_object(
         output = _read_output(handle, timeout=5)
         assert b"JOB_CHECK_MARKER" in output
 
-        job_name = _job_name(sandbox_name)
+        job_name = handle.job_name
         job = winapi.open_job_object(
             job_name,
             winapi.JOB_OBJECT_QUERY | winapi.JOB_OBJECT_TERMINATE,
@@ -131,7 +130,7 @@ def test_shell_inherits_job_object(
         finally:
             winapi.close_handle(job)
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -147,7 +146,7 @@ def test_child_inherits_job_object(
         output = _read_output(handle, timeout=5)
         assert b"CHILD_MARKER" in output
 
-        job_name = _job_name(sandbox_name)
+        job_name = handle.job_name
         job = winapi.open_job_object(
             job_name,
             winapi.JOB_OBJECT_QUERY | winapi.JOB_OBJECT_TERMINATE,
@@ -158,7 +157,7 @@ def test_child_inherits_job_object(
         finally:
             winapi.close_handle(job)
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -172,7 +171,7 @@ def test_conpty_relay(sandbox_name, sandbox_sid, credentials_path):
         output = _read_output(handle, timeout=5)
         assert b"RELAY_TEST_OUTPUT" in output
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -182,13 +181,13 @@ def test_stop_terminates_job(sandbox_name, sandbox_sid, credentials_path):
     handle = _start(sandbox_name, sandbox_sid, credentials_path)
     _read_output(handle, timeout=5)
 
-    stop_sandbox(sandbox_name)
+    stop_job(handle.job_name)
     exit_code = winapi.wait_for_process(handle.runner_process)
     handle.close()
 
     with pytest.raises(OSError):
         winapi.open_job_object(
-            _job_name(sandbox_name), winapi.JOB_OBJECT_QUERY,
+            handle.job_name, winapi.JOB_OBJECT_QUERY,
         )
 
 
@@ -205,7 +204,7 @@ def test_https_proxy_set(sandbox_name, sandbox_sid, credentials_path):
         output = _read_output(handle, timeout=5)
         assert b"http://127.0.0.1:8080" in output
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -222,7 +221,7 @@ def test_https_proxy_not_set(sandbox_name, sandbox_sid, credentials_path):
         output = _read_output(handle, timeout=5)
         assert b"[%HTTPS_PROXY%]" in output
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -246,7 +245,7 @@ def test_git_bash_under_restricted_token(
         output = _read_output(handle, timeout=8)
         assert b"GIT_BASH_OK" in output, output
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -274,7 +273,7 @@ def test_git_bash_via_shell_kind(
         assert b"SHELL_KIND_OK" in output
 
         job = winapi.open_job_object(
-            _job_name(sandbox_name), winapi.JOB_OBJECT_QUERY,
+            handle.job_name, winapi.JOB_OBJECT_QUERY,
         )
         try:
             pids = _get_job_pids(job)
@@ -282,7 +281,7 @@ def test_git_bash_via_shell_kind(
         finally:
             winapi.close_handle(job)
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -334,7 +333,7 @@ def test_default_credentials_path(sandbox_name, sandbox_sid):
         output = _read_output(handle, timeout=5)
         assert b"DEFAULT_CREDS_OK" in output
     finally:
-        stop_sandbox(sandbox_name)
+        stop_job(handle.job_name)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -366,3 +365,34 @@ def _get_job_pids(job: int) -> list[int]:
         raise ctypes.WinError(ctypes.get_last_error())
     return [info.ProcessIdList[i] for i in range(info.NumberOfProcessIdsInList)]
 
+
+
+@pytest.mark.integration
+def test_two_sessions_of_one_sandbox(sandbox_name, sandbox_sid, credentials_path):
+    """Test 126: two sessions → two Job Objects and pipe pairs, no clash;
+    closing one leaves the other's shell running."""
+    first = _start(sandbox_name, sandbox_sid, credentials_path)
+    second = _start(sandbox_name, sandbox_sid, credentials_path)
+    try:
+        assert first.job_name != second.job_name
+        assert first.session != second.session
+        _read_output(first, timeout=5)
+        _read_output(second, timeout=5)
+
+        stop_job(first.job_name)
+        winapi.wait_for_process(first.runner_process)
+
+        _send_command(second, "echo SECOND_ALIVE")
+        output = b""
+        deadline = time.monotonic() + 5
+        while b"SECOND_ALIVE" not in output and time.monotonic() < deadline:
+            output += _read_output(second, timeout=1)
+        assert b"SECOND_ALIVE" in output
+    finally:
+        for handle in (first, second):
+            try:
+                stop_job(handle.job_name)
+            except Exception:
+                pass
+            winapi.wait_for_process(handle.runner_process)
+            handle.close()

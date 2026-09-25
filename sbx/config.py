@@ -107,7 +107,7 @@ def _parse_mounts(
             source_path = Path(source_str).resolve()
 
         if not source_path.exists():
-            raise ConfigError(f"mount source does not exist: {source_path}")
+            raise ConfigError(f"mount '{target}': source does not exist: {source_path}")
 
         if target in targets_seen:
             raise ConfigError(f"duplicate mount target: {target}")

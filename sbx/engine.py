@@ -4,6 +4,7 @@ import logging
 import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 from sbx.config import (
     CONFIG_DIR,
@@ -15,12 +16,13 @@ from sbx.config import (
     load_config,
     scaffold_config,
 )
+from sbx import mounts, winapi
 from sbx.elevation import run_elevated
 from sbx.errors import SandboxError
-from sbx.identity import generate_sid
+from sbx.identity import generate_sid, is_installed
 from sbx.mounts import MountSpec
 from sbx.process import SHELL_EXECUTABLES, StartHandle, resolve_shell
-from sbx.store import SandboxRecord, SandboxState, Store
+from sbx.store import SandboxRecord, SandboxState, Session, Store
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +30,7 @@ log = logging.getLogger(__name__)
 class Engine:
     def __init__(self, store: Store | None = None) -> None:
         self.store = store or Store()
-        self._handles: dict[str, StartHandle] = {}
+        self._handles: dict[str, StartHandle] = {}  # by session id
 
     def install(self) -> dict:
         run_elevated("install")
@@ -98,8 +100,7 @@ class Engine:
             state=SandboxState.created,
             synthetic_sid=sid,
             config_path=config_path,
-            pids=[],
-            job_handle=None,
+            sessions=[],
             created_at=datetime.now(),
         )
         self.store.add(record)
@@ -107,28 +108,58 @@ class Engine:
         return record
 
     def start(
-        self, sandbox: str | Path, size: tuple[int, int] | None = None,
+        self,
+        sandbox: str | Path,
+        on_attach: Callable[[], None] | None = None,
+        size: tuple[int, int] | None = None,
     ) -> StartHandle:
-        """size: the host terminal's (cols, rows); None for the default."""
+        """Open a new session. A sandbox that isn't running is brought up to
+        date first (see spec, Start reconciliation); one that is gets
+        `on_attach` called instead. Never creates a sandbox.
+        size: the host terminal's (cols, rows); None for the default."""
+        from sbx import process
         from sbx.network import register_sandbox
-        from sbx.process import start_sandbox
 
-        record = self._resolve(sandbox)
-        project_path = record.project_path
+        try:
+            record = self._resolve(sandbox)
+        except SandboxError as e:
+            raise SandboxError(f"{e} — create one with: sbx create")
+        if not is_installed():
+            raise SandboxError("sbx is not installed — run: sbx install")
+        record = self._prune(record)
 
         cfg = load_config(record.config_path, project_root=record.project_path)
         shell_path = resolve_shell(cfg.shell)
+        specs = [
+            MountSpec(source=m.source, target=m.target, sandbox_sid=record.synthetic_sid)
+            for m in cfg.mounts
+        ]
+        if record.state == SandboxState.running:
+            if on_attach is not None:
+                on_attach()
+            # Changing mounts under a live session would pull files out from under it.
+            if mounts.differs(record.name, specs):
+                log.warning(
+                    "config mounts changed — they apply once all sessions of %s end",
+                    record.name,
+                )
+        else:
+            fix = mounts.inspect(record.name, specs)
+            if not fix.empty():
+                run_elevated("repair_mounts", {
+                    "sandbox_name": record.name, "repair": fix.to_dict(),
+                })
 
         proxy_port = None
         if cfg.network != NetworkPreset.none:
             from sbx.network import ensure_proxy_running
-            ctl = ensure_proxy_running()
             from sbx.proxy import read_pid_file
+            ensure_proxy_running()
             info = read_pid_file()
             if info:
                 proxy_port = info.get("proxy_port")
 
-        handle = start_sandbox(
+        handle = process.start_sandbox(
             sandbox_name=record.name,
             sandbox_sid=record.synthetic_sid,
             shell=shell_path,
@@ -140,61 +171,67 @@ class Engine:
         if cfg.network != NetworkPreset.none:
             register_sandbox(handle.job_name, cfg.network)
 
-        self.store.update(
-            project_path,
-            state=SandboxState.running,
-            pids=[handle.runner_pid],
+        self.store.add_session(
+            record.project_path,
+            Session(id=handle.session, runner_pid=handle.runner_pid, job_name=handle.job_name),
         )
-        self._handles[record.name] = handle
-        log.info("started sandbox %s", record.name)
+        self._handles[handle.session] = handle
+        log.info("started sandbox %s, session %s", record.name, handle.session)
         return handle
 
-    def stop(self, sandbox: str | Path) -> None:
+    def _prune(self, record: SandboxRecord) -> SandboxRecord:
+        """Drop sessions whose runner is gone (host CLI killed, reboot)."""
         from sbx.network import deregister_sandbox
-        from sbx.process import _job_name, stop_sandbox
+
+        for session in record.sessions:
+            if not winapi.process_alive(session.runner_pid):
+                deregister_sandbox(session.job_name)
+                self.store.remove_session(record.project_path, session.id)
+        record = self.store.get(record.project_path)
+        if record.state == SandboxState.running and not record.sessions:
+            self.store.update(record.project_path, state=SandboxState.stopped)
+            record = self.store.get(record.project_path)
+        return record
+
+    def stop(self, sandbox: str | Path) -> None:
+        """Terminate every session of the sandbox."""
+        from sbx import process
+        from sbx.network import deregister_sandbox
 
         record = self._resolve(sandbox)
-        project_path = record.project_path
+        for session in record.sessions:
+            handle = self._handles.pop(session.id, None)
+            if handle is not None:
+                handle.close()
+            try:
+                deregister_sandbox(session.job_name)
+            except Exception:
+                pass
+            try:
+                process.stop_job(session.job_name)
+            except Exception as e:
+                log.warning("stop_job failed: %s", e)
 
-        if record.name in self._handles:
-            self._handles[record.name].close()
-            del self._handles[record.name]
-
-        try:
-            deregister_sandbox(_job_name(record.name))
-        except Exception:
-            pass
-
-        try:
-            stop_sandbox(record.name)
-        except Exception as e:
-            log.warning("stop_sandbox failed: %s", e)
-
-        self.store.update(
-            project_path,
-            state=SandboxState.stopped,
-            pids=[],
-        )
+        self.store.update(record.project_path, state=SandboxState.stopped, sessions=[])
         log.info("stopped sandbox %s", record.name)
 
-    def session_ended(self, sandbox: str | Path) -> None:
-        """Record that the shell of a started sandbox has exited."""
+    def session_ended(self, sandbox: str | Path, session: str) -> None:
+        """Record that one session's shell has exited."""
         from sbx.network import deregister_sandbox
-        from sbx.process import _job_name
 
         try:
             record = self._resolve(sandbox)
         except SandboxError:
             return
-        if record.state != SandboxState.running:
+        ended = next((s for s in record.sessions if s.id == session), None)
+        if ended is None:
             return
-        project_path = record.project_path
-        self._handles.pop(record.name, None)
+        self._handles.pop(session, None)
         try:
-            deregister_sandbox(_job_name(record.name))
+            deregister_sandbox(ended.job_name)
         except Exception as e:
             log.warning("deregister failed: %s", e)
-        self.store.update(project_path, state=SandboxState.stopped, pids=[])
+        self.store.remove_session(record.project_path, session)
 
     def destroy(self, sandbox: str | Path) -> None:
         record = self._resolve(sandbox)
@@ -249,8 +286,12 @@ class Engine:
             "config_path": str(record.config_path),
             "created_at": record.created_at.isoformat(),
         }
-        if record.state == SandboxState.running:
-            from sbx.process import sandbox_pids
-            live = [p for p in sandbox_pids(record.name) if p not in record.pids]
-            result["pids"] = record.pids + live
+        if record.sessions:
+            from sbx import process
+            result["sessions"] = {
+                s.id: [s.runner_pid] + [
+                    p for p in process.session_pids(s.job_name) if p != s.runner_pid
+                ]
+                for s in record.sessions
+            }
         return result
