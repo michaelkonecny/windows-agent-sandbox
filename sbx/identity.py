@@ -63,6 +63,12 @@ def get_credentials(path: Path | None = None) -> tuple[str, str]:
     return data["username"], data["password"]
 
 
+def is_installed(credentials_path: Path | None = None) -> bool:
+    """`sbx install` has run: sbx-user exists and its credentials are stored."""
+    creds_path = credentials_path or _credentials_path()
+    return creds_path.exists() and winapi.user_exists(SANDBOX_USER)
+
+
 def install_user(credentials_path: Path | None = None) -> str:
     password = secrets.token_urlsafe(32)
     try:
