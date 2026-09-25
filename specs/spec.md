@@ -124,13 +124,15 @@ sbx uninstall               # removes all sandbox infrastructure (elevated)
 
 `[name]` — optional sandbox name (alias), project path, or the sandbox's config file path. Defaults to the current directory.
 
-`sbx create` takes a project folder. Passing a file there is a one-line error that points to `--config`. Name defaults to the folder name; `--name` overrides.
-
 `sbx start` never creates a sandbox. On a project folder with no sandbox it gives a one-line error pointing to `sbx create`.
 
 `sbx start` on a running sandbox prints `sandbox already running. attaching to it..`, waits 1 s, then opens another session — a new runner and shell in the same sandbox (same synthetic SID, mounts, network preset). Sessions are independent: exiting one leaves the others running.
 
 An unknown name or path is reported as a one-line error with a non-zero exit code — never a Python traceback. So is a sandbox that fails to start after the runner launched (e.g. the shell can't be created): `sbx start` names the runner log, `C:\Users\Public\sbx-runner.log`, instead of returning silently.
+
+`sbx create` takes a project folder. Passing a file there is a one-line error that points to `--config`. Name defaults to the folder name; `--name` overrides.
+
+`create` is distinct from `start`, because create stores extra data about the container (name) and creates the new windows user, for all of which there needs to be a siblink cleanup command (`destroy`).
 
 #### Start reconciliation
 
