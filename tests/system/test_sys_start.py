@@ -49,13 +49,23 @@ def _create(project, mounts: list[dict], network: str = "none") -> None:
     sbx("create", str(project.path), check=True)
 
 
-def _group_sid() -> str:
-    return hostwin.account_sid("sbx-users")
+def _has_group_ace(path: Path) -> bool:
+    """icacls names the sbx-users group rather than printing its SID."""
+    return hostwin.acl_mentions(str(path), "sbx-users")
+
+
+def _owner(pid: int) -> str:
+    try:
+        return hostwin.process_owner(pid).lower()
+    except OSError:
+        return "?"  # an elevated process may refuse the query; it isn't the runner
 
 
 class ElevationWatch:
-    """Records python children of a process while it runs — the elevation
-    helper (UAC `runas`) is started as a child of `sbx start`."""
+    """Records python children of a process while it runs that aren't the
+    runner. Both the elevation helper (UAC `runas`) and the runner
+    (`CreateProcessWithLogonW`) get `sbx start` as parent; only the runner
+    runs as sbx-user."""
 
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -67,7 +77,8 @@ class ElevationWatch:
     def _poll(self) -> None:
         while not self._stop.is_set():
             self.seen |= {p for p, exe in hostwin.children(self.pid)
-                          if exe.lower().startswith("python")}
+                          if exe.lower().startswith("python") and p not in self.seen
+                          and _owner(p) != "sbx-user"}
             time.sleep(0.02)
 
     def stop(self) -> set[int]:
@@ -133,7 +144,7 @@ def test_112_mount_source_changed(fresh):
     res.expect("new", "OK")
     res.expect("old", "DENIED")
     assert not hostwin.acl_mentions(str(old), sid), "old source kept the sandbox SID"
-    assert not hostwin.acl_mentions(str(old), _group_sid()), "old source kept the group ACE"
+    assert not _has_group_ace(old), "old source kept the group ACE"
 
 
 def test_113_source_recreated(fresh):
@@ -153,7 +164,7 @@ def test_113_source_recreated(fresh):
     res.expect("read", "OK")
     res.expect("write", "OK")
     assert hostwin.acl_mentions(str(data), sid), "sandbox SID not re-granted"
-    assert hostwin.acl_mentions(str(data), _group_sid()), "group ACE not re-granted"
+    assert _has_group_ace(data), "group ACE not re-granted"
 
 
 def test_114_bind_link_lost(fresh):

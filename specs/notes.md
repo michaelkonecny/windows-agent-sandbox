@@ -73,6 +73,20 @@ Deviations from `plan.md` and follow-ups noticed during implementation.
   every sandbox's RestrictedSids. The runner now locks its process, thread,
   token and default DACL to SYSTEM + host user (test 99).
 
+- Phase 7 (start reconciliation, sessions) — `plan.md` is gitignored, so
+  its Phase 7 section lives only in the local copy.
+- `mounts.differs` — added for the attach warning (config vs metadata only,
+  no ACE or link checks); now in the architecture's mounts contract.
+- Missing mount source — the config error now names the mount target as
+  well as the path (`mount 'data': source does not exist: ...`), so a
+  start refused for it names the mount (test 116).
+- `sbx status` — the flat `pids:` line is gone; each session prints
+  `session <id>: [runner PID, job members...]`. The system helpers parse it.
+- Store records written before sessions (`pids` / `job_handle`) load with no
+  sessions; start prunes their stale `running` state.
+- `process.stop_sandbox(name)` / `sandbox_pids(name)` became `stop_job(job)`
+  / `session_pids(job)` — a sandbox no longer has one Job Object.
+
 ## Accepted limitations
 
 - No Windows-native TLS in sandboxes (see spec, Known limitations) —
@@ -122,6 +136,13 @@ Conclusion: `BfSetupFilter` mappings (flags 0) don't survive a reboot. Liveness 
   hardened and checked host-side only (test 99), never probed from inside a
   sandbox. Worth an independent review.
 
+- Concurrent `sbx` writes — the store takes a non-blocking lock, so two
+  starts writing at the same instant (attach racing the first session's
+  bookkeeping) fail with "store is locked" instead of waiting. Rare;
+  pre-existing. A short retry loop in `Store._locked` would fix it.
+- LIMITED scheduled tasks right after a reboot — during the poc3 spike one
+  sat in `Queued` for minutes after boot; later it ran normally. The system
+  suite's de-elevation relaunch uses the same mechanism.
 - TUI — deferred per spec, not implemented.
 - Custom network presets — deferred per spec.
 - Log capture and forwarding — deferred per spec.

@@ -355,6 +355,9 @@ class Mounts:
     def repair(sandbox_name: str, repair: MountRepair) -> None
         """Apply a MountRepair; rewrite metadata. Requires elevation."""
 
+    def differs(sandbox_name: str, specs: list[MountSpec]) -> bool
+        """Config mounts differ from stored metadata (the attach warning). Unprivileged."""
+
 class MountRepair:
     add: list[MountSpec]       # in config, not in metadata
     remove: list[MountSpec]    # in metadata, not in config
