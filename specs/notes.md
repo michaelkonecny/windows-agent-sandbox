@@ -84,6 +84,9 @@ Deviations from `plan.md` and follow-ups noticed during implementation.
   `session <id>: [runner PID, job members...]`. The system helpers parse it.
 - Store records written before sessions (`pids` / `job_handle`) load with no
   sessions; start prunes their stale `running` state.
+- `setup_test_env` (integration-test shortcut) now also creates the
+  `sbx-users` group — start's mount checks look it up, and after a system
+  run's uninstall the group is gone.
 - `process.stop_sandbox(name)` / `sandbox_pids(name)` became `stop_job(job)`
   / `session_pids(job)` — a sandbox no longer has one Job Object.
 
