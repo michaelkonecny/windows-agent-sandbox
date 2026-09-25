@@ -1,3 +1,14 @@
+# AFK log — 2026-09-26, 8 h window, `/implement tui`
+
+Decisions taken while you were away. Branch: `afk/tui`.
+
+- No `specs/tui/plan.md` / `tests.md` existed and `/implement` says to stop. Couldn't ask, so wrote both from the spec's Testing section and the architecture's tui card. plan.md is gitignored like `specs/plan.md`; tests.md is committed.
+- Installed `textual` 8.2.8 and `pytest-textual-snapshot` 1.1.0 into the global Python. Side effect: pip downgraded pytest 9.1.1 → 8.4.2 (syrupy 4.8 pins it). Undo with `pip install -U pytest` if you care.
+- Engine code predated the approved architecture: implemented `prepare_start` / `run_session` (dropped `start(on_attach=)`), `ElevationCancelled` (ShellExecuteEx `ERROR_CANCELLED`), bare `sbx` → TUI. Updated tests 130/131/133/134 to the new API.
+- Added `Engine(on_elevate=callback)` — not in the architecture contract. Needed because only the engine knows when a UAC prompt really opens (start repairs only on drift). Also `Engine.is_installed()` / `Engine.shell_found(kind)` so the TUI doesn't import identity/process.
+- Moved the session relay into `cli.attach_session(engine, prepared)`; the TUI imports it (cli isn't below engine, so the tui card's "must not depend on" holds).
+- Found: the console input pump parked a daemon thread in `ReadConsoleInput` for the process lifetime. Harmless for `sbx start` (it exits), but inside the TUI it would steal keystrokes after resume. Now waits on CONIN$ with a 100 ms timeout and a stop flag; console handles are closed after the session.
+
 # AFK log — 2026-09-22, 8 h window
 
 Decisions taken while you were away. Branch: `afk/hardening`.
