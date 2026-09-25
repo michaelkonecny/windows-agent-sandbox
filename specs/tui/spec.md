@@ -12,7 +12,7 @@ The above logo should appear on the top on all screens. It's very nice.
 
 - Launch: `sbx` with no arguments opens the TUI.
 - Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
-- Admin prompts (install, uninstall, create, destroy, start with mount repair):
+- Admin prompts (install, uninstall, register, unregister, start with mount repair):
   - Label each such action "(asks for admin)". Start only knows once its check has run — show "Repairing mounts — asks for admin" then.
   - Show a "Waiting for admin approval…" overlay while the UAC prompt is open; keep the screen responsive.
   - On decline, stay on the same screen with "Cancelled — needs admin approval". Nothing changed; pressing the action again retries.
@@ -50,7 +50,7 @@ The above logo should appear on the top on all screens. It's very nice.
 │   [ sandbox 2  ]                                               │
 │   [+ New sandbox ]                                             │
 │                                                                │
-│   Enter to start  s for settings  Del to destroy               │
+│   Enter to start  s for settings  Del to unregister            │
 │                                                                │
 │   , for sbx tool-wide settings                                 │
 └────────────────────────────────────────────────────────────────┘
@@ -168,7 +168,7 @@ Folder already has a sandbox:
 │  Folder  C:\code\my-project                                    │
 │  Config  C:\code\my-project\.sandbox\config.json               │
 │                                                                │
-│  Enter to create   Esc to go back                              │
+│  Enter to register   Esc to go back                            │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -182,7 +182,7 @@ Name taken:
 │                                                                │
 │  ! A sandbox named my-project already exists                   │
 │                                                                │
-│  Enter to create   Esc to go back              │
+│  Enter to register   Esc to go back                            │
 └────────────────────────────────────────────────────────────────┘
 ```
 
