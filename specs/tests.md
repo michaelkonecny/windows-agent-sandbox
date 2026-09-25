@@ -134,6 +134,7 @@ Harness:
 16. Update individual fields on an existing record.
 17. Remove a record — subsequent get returns None.
 18. Two concurrent writers — file lock prevents corruption (one wins, other retries or errors).
+135. A record stored with state `created` (written before the register rename) loads as `registered`.
 
 ## identity
 
