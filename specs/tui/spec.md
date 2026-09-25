@@ -61,7 +61,7 @@ Logic:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 1/3 Project folder                              │
+│  New sandbox — Project folder                              1/3 │
 │                                                                │
 │  Folder  [C:\code\my-project_____________________________]     │
 │                                                                │
@@ -73,7 +73,7 @@ Folder already has a sandbox:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 1/3 Project folder                              │
+│  New sandbox — Project folder                              1/3 │
 │                                                                │
 │  Folder  [C:\code\my-project_____________________________]     │
 │                                                                │
@@ -87,7 +87,7 @@ Folder already has a sandbox:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 2/3 Config                                      │
+│  New sandbox — Provide config                              2/3 │
 │                                                                │
 │  No .sandbox/config.json in C:\code\my-project                 │
 │                                                                │
@@ -102,7 +102,7 @@ Folder already has a sandbox:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 2/3 Config                                      │
+│  New sandbox — Provide config                              2/3 │
 │                                                                │
 │  Found C:\code\my-project\.sandbox\config.json                 │
 │                                                                │
@@ -117,7 +117,7 @@ Folder already has a sandbox:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 2/3 Config                                      │
+│  New sandbox — Provide config                              2/3 │
 │                                                                │
 │  Config  [C:\configs\my-project.json_____________________]     │
 │                                                                │
@@ -129,7 +129,7 @@ Folder already has a sandbox:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 3/3 Name                                        │
+│  New sandbox — Name                                        3/3 │
 │                                                                │
 │  Name  [my-project_______________________________________]     │
 │                                                                │
@@ -144,7 +144,7 @@ Name taken:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — 3/3 Name                                        │
+│  New sandbox — Name                                        3/3 │
 │                                                                │
 │  Name  [my-project_______________________________________]     │
 │                                                                │
