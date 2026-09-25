@@ -119,7 +119,7 @@ Role: launch and manage sandboxed shell processes via the command runner pattern
 Role: run privileged operations via a UAC-elevated subprocess.
 
 - Holds: `ShellExecuteEx` with `runas` verb to re-invoke the engine with an internal elevation subcommand, argument serialization, result communication via temp file, error propagation.
-- Notes: each elevation is a separate UAC prompt. The elevated subprocess performs one operation (`install`, `create_mounts`, `repair_mounts`, `destroy_mounts`, `uninstall_cleanup`) and exits. No persistent elevated process.
+- Notes: each elevation is a separate UAC prompt. Launch the helper hidden (`SW_HIDE`) — no console window over the caller's terminal. UAC declined (`ERROR_CANCELLED`, 1223) raises `ElevationCancelled`. The elevated subprocess performs one operation (`install`, `create_mounts`, `repair_mounts`, `destroy_mounts`, `uninstall_cleanup`) and exits. No persistent elevated process.
 - Depends on: winapi (`ShellExecuteEx`).
 
 ### proxy
@@ -134,10 +134,11 @@ Role: enforce per-sandbox network policy via TLS SNI inspection.
 
 ### engine
 
-Role: orchestration facade — the single API that CLI and (future) TUI call.
+Role: orchestration facade — the single API that CLI and TUI call.
 
 - Holds: lifecycle commands (install, init, create, start, stop, destroy, uninstall, list, status), start reconciliation, session bookkeeping (add a session on start; `session_ended`: deregister it from the proxy, remove it, mark stopped when none are left; prune dead sessions), sequencing of sub-operations, error handling and rollback on partial failure.
 - Notes: stateless between calls — all state lives in the store. Each command is a sequence of calls to core modules. Engine decides which operations need elevation and routes them through the elevation module.
+- Elevation ordering: write store records only after the elevated step succeeds — a declined or failed create leaves nothing behind.
 - Start sequence: resolve the record (none → error pointing to `sbx create`); check install (`identity`); prune dead sessions. Not running → load config, refuse on a missing mount source or shell, `mounts.inspect`, one `repair_mounts` elevation if anything drifted. Running → call `on_attach`, skip repair, warn when the config's mounts differ from the metadata. Then ensure the proxy, launch the session, register it, add it to the record.
 - Depends on: config, store, identity, mounts, network, process, elevation.
 
@@ -146,17 +147,27 @@ Role: orchestration facade — the single API that CLI and (future) TUI call.
 Role: command-line interface — parses args and calls the engine.
 
 - Holds: argument parsing (click or argparse), output formatting, exit codes.
-- Notes: thin layer — no business logic. Maps 1:1 to engine commands. Owns the attach notice: its `on_attach` prints `sandbox already running. attaching to it..` to stderr and sleeps 1 s.
+- Notes: thin layer — no business logic. Maps 1:1 to engine commands. Owns the attach notice: its `on_attach` prints `sandbox already running. attaching to it..` to stderr and sleeps 1 s. Bare `sbx` (no subcommand) launches the tui.
 - Depends on: engine.
+
+### tui
+
+Role: fullscreen terminal UI — the screens in `specs/tui/spec.md`, on top of the engine.
+
+- Holds: Textual app, screens (welcome, main, new-sandbox wizard, sandbox settings, tool-wide settings), key bindings.
+- Notes: hands the terminal to a session by wrapping the engine's start in `App.suspend()`; resumes when the shell exits. Runs blocking engine calls (anything that may elevate) in a thread worker behind a "Waiting for admin approval…" overlay — the engine call blocks until UAC is answered. Owns its own `on_attach`.
+- Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` (SVG screenshot compare) for layout, both against a fake engine — no UAC, no real sandboxes.
+- Depends on: engine.
+- Must not depend on: any module below engine.
 
 ## Connections
 
 ```
-                         ┌───────────┐
-                         │    cli    │
-                         └─────┬─────┘
-                               │
-  ┌────────┐  ┌───────┐  ┌────▼────┐
+                         ┌───────────┐   ┌───────────┐
+                         │    cli    │   │    tui    │
+                         └─────┬─────┘   └─────┬─────┘
+                               │  ┌────────────┘
+  ┌────────┐  ┌───────┐  ┌────▼──▼─┐
   │ config ◄──┤ store ◄──┤ engine  ├──────────────────┐
   └────────┘  └───▲───┘  └┬──┬──┬──┘                  │
                   │        │  │  │                     │
@@ -183,7 +194,7 @@ Role: command-line interface — parses args and calls the engine.
 
 Hub: engine — every user-facing operation flows through it.
 
-Entry points: cli (V1), tui (future).
+Entry points: cli, tui.
 
 Universal leaves: winapi (all Win32 calls), config (pure parsing), store (pure persistence).
 
@@ -416,6 +427,7 @@ Raise exceptions for failures. Each module defines its own exception subclass in
 class SandboxError(Exception): ...
 class ConfigError(SandboxError): ...
 class ElevationError(SandboxError): ...
+class ElevationCancelled(ElevationError): ...   # user declined UAC; nothing changed
 class MountError(SandboxError): ...
 class TokenError(SandboxError): ...
 class NetworkError(SandboxError): ...
@@ -450,11 +462,11 @@ All paths are `pathlib.Path` objects internally. SIDs are strings (`S-1-...`) ex
 - Environment — nothing inherited from the host; the shell gets `sbx-user`'s `CreateEnvironmentBlock` plus `HTTPS_PROXY`.
 - Attach — `sbx start` on a running sandbox opens a new session, not a shared or taken-over one. Each session is independent; no multi-client relay.
 - Attach notice in the CLI — the engine has no UI, so it signals attaching through the `on_attach` callback.
+- TUI framework — Textual. Ready-made widgets for the sketched screens, headless flow tests (Pilot) and layout snapshot tests; `App.suspend()` hands the terminal to a session. Sacrificed: a heavier dependency than prompt_toolkit.
 - Packaging — develop as a pip-installable package (`python -m sbx`), decide final packaging later. The process module holds the re-invocation command line in a single configurable point so swapping to a PyInstaller exe is a one-line change.
 
 ## Open decisions
 
 - Bind-link liveness check for `mounts.inspect` — unprivileged, cheap. Pending the spike (`poc/poc3_bindlink_reboot.py`; see spec, Assumptions to validate).
 
-- TUI framework — Textual or similar. Deferred per spec.
 - ConPTY window resize propagation — the engine CLI needs to detect its own console resize events and forward them to the pseudo-console via `ResizePseudoConsole`. Straightforward but needs testing across shell types.

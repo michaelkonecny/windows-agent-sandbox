@@ -302,7 +302,7 @@ Discoveries that affect the engine implementation:
 ### Tech stack
 
 - Python — engine library, CLI, and TUI.
-- Textual — TUI framework. Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` for layout, against a fake engine.
+- TUI framework — see architecture.md.
 - Windows APIs via ctypes — bind filter (`BfSetupFilter`/`BfRemoveMapping`), user account management (`NetUserAdd`/`NetUserDel`), NTFS ACLs (`SetEntriesInAcl`/`SetNamedSecurityInfo`), restricted tokens (`CreateRestrictedToken`), WFP rules.
 - Local proxy — implementation TBD (could be a lightweight Python HTTPS proxy or an existing tool like `mitmproxy` in transparent mode).
 

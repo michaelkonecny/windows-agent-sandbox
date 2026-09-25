@@ -13,10 +13,13 @@ The above logo should appear on the top on all screens. It's very nice.
 
 # Behaviour
 
-- Framework: Textual. Hand-over to the shell uses `App.suspend()`.
-- Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` for layout, against a fake engine — no UAC, no real sandboxes.
 - Launch: `sbx` with no arguments opens the TUI.
 - Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
+- Admin prompts (install, uninstall, create, destroy, start with mount repair):
+  - Label each such action "(asks for admin)". Start only knows once its check has run — show "Repairing mounts — asks for admin" then.
+  - Show a "Waiting for admin approval…" overlay while the UAC prompt is open; keep the screen responsive.
+  - On decline, stay on the same screen with "Cancelled — needs admin approval". Nothing changed; pressing the action again retries.
+  - Wait indefinitely on an unanswered prompt — the TUI can't cancel UAC.
 
 # Screens
 
