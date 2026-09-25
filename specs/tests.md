@@ -216,21 +216,21 @@ Harness:
 127. Start with no record for the folder → `SandboxError` naming `sbx create`; nothing elevated, nothing launched.
 128. Start before install → `SandboxError` naming `sbx install`; nothing elevated, nothing launched.
 129. Start with `inspect` empty → `run_elevated` not called; with drift → called exactly once, with `repair_mounts`.
-130. Start on a running sandbox → `on_attach` called once before launch, `inspect`/`repair` not called, record holds two sessions.
-131. Start on a running sandbox whose config mounts differ → a warning logged, mounts untouched.
+130. `prepare_start` on a running sandbox → `attaching` true, `inspect`/`repair` not called, nothing launched; `run_session` then → record holds two sessions.
+131. `prepare_start` on a running sandbox whose config mounts differ → `mounts_differ` true, a warning logged, mounts untouched.
 132. `session_ended` for one of two sessions → state stays `running`, that session removed and deregistered; for the last → `stopped`.
 133. Record says `running` but its runner PIDs are dead → start prunes them, treats the sandbox as not running and reconciles.
 62. Destroy a running sandbox — stops it first, then destroys.
 63. List returns all sandboxes with correct states.
 64. Status on a running sandbox includes live PIDs per session.
 65. [integration] Install reports warnings for shells not found on the system (non-fatal).
-68. [integration] Engine.start returns a handle that provides an interactive shell — send a command via pipe, receive output back.
+68. [integration] `Engine.run_session` returns a handle that provides an interactive shell — send a command via pipe, receive output back.
 
 ## cli
 
 66. Each subcommand (`install`, `init`, `create`, `start`, `stop`, `destroy`, `uninstall`, `list`, `status`) maps to the correct engine method and returns exit code 0 on success.
 67. Engine error → non-zero exit code and human-readable message on stderr.
-134. `start`'s `on_attach` prints `sandbox already running. attaching to it..` to stderr, then sleeps 1 s (sleep mocked, called with 1).
+134. `sbx start` with `attaching` true prints `sandbox already running. attaching to it..` to stderr, sleeps 1 s (sleep mocked, called with 1), then calls `run_session`.
 108. [integration] Runner fails before the shell runs (shell executable can't be launched) → the runner exits with its dedicated failure code, not a shell's; `sbx start` prints one line `error: ...` naming the runner log, exit code 1, no traceback.
 73. [integration] `sbx start` with piped (non-console) stdin — relays stdin to the shell, returns when the shell exits (after `exit` or stdin EOF), exit code = shell's exit code. Prerequisite for system tests.
 

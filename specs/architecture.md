@@ -139,7 +139,9 @@ Role: orchestration facade — the single API that CLI and TUI call.
 - Holds: lifecycle commands (install, init, create, start, stop, destroy, uninstall, list, status), start reconciliation, session bookkeeping (add a session on start; `session_ended`: deregister it from the proxy, remove it, mark stopped when none are left; prune dead sessions), sequencing of sub-operations, error handling and rollback on partial failure.
 - Notes: stateless between calls — all state lives in the store. Each command is a sequence of calls to core modules. Engine decides which operations need elevation and routes them through the elevation module.
 - Elevation ordering: write store records only after the elevated step succeeds — a declined or failed create leaves nothing behind.
-- Start sequence: resolve the record (none → error pointing to `sbx create`); check install (`identity`); prune dead sessions. Not running → load config, refuse on a missing mount source or shell, `mounts.inspect`, one `repair_mounts` elevation if anything drifted. Running → call `on_attach`, skip repair, warn when the config's mounts differ from the metadata. Then ensure the proxy, launch the session, register it, add it to the record.
+- Start sequence, split in two calls so a UI can show errors and the UAC overlay before handing over the terminal:
+  - `prepare_start`: resolve the record (none → error pointing to `sbx create`); check install (`identity`); prune dead sessions. Not running → load config, refuse on a missing mount source or shell, `mounts.inspect`, one `repair_mounts` elevation if anything drifted. Running → mark `attaching`, skip repair, flag when the config's mounts differ from the metadata.
+  - `run_session`: ensure the proxy, launch the session, register it, add it to the record.
 - Depends on: config, store, identity, mounts, network, process, elevation.
 
 ### cli
@@ -147,7 +149,7 @@ Role: orchestration facade — the single API that CLI and TUI call.
 Role: command-line interface — parses args and calls the engine.
 
 - Holds: argument parsing (click or argparse), output formatting, exit codes.
-- Notes: thin layer — no business logic. Maps 1:1 to engine commands. Owns the attach notice: its `on_attach` prints `sandbox already running. attaching to it..` to stderr and sleeps 1 s. Bare `sbx` (no subcommand) launches the tui.
+- Notes: thin layer — no business logic. Maps 1:1 to engine commands. `sbx start` calls `prepare_start` then `run_session`. Owns the attach notice: when `attaching`, prints `sandbox already running. attaching to it..` to stderr and sleeps 1 s between the two calls. Bare `sbx` (no subcommand) launches the tui.
 - Depends on: engine.
 
 ### tui
@@ -155,7 +157,7 @@ Role: command-line interface — parses args and calls the engine.
 Role: fullscreen terminal UI — the screens in `specs/tui/spec.md`, on top of the engine.
 
 - Holds: Textual app, screens (welcome, main, new-sandbox wizard, sandbox settings, tool-wide settings), key bindings.
-- Notes: hands the terminal to a session by wrapping the engine's start in `App.suspend()`; resumes when the shell exits. Runs blocking engine calls (anything that may elevate) in a thread worker behind a "Waiting for admin approval…" overlay — the engine call blocks until UAC is answered. Owns its own `on_attach`.
+- Notes: start = `prepare_start` with the TUI up (errors and UAC overlay visible), then `run_session` inside `App.suspend()`; resumes when the shell exits. Runs blocking engine calls (anything that may elevate) in a thread worker behind a "Waiting for admin approval…" overlay — the engine call blocks until UAC is answered. Owns its own attach notice (1 s overlay).
 - Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` (SVG screenshot compare) for layout, both against a fake engine — no UAC, no real sandboxes.
 - Depends on: engine.
 - Must not depend on: any module below engine.
@@ -232,16 +234,19 @@ class Engine:
                name: str | None = None) -> CreateResult
         """config_path defaults to <project_path>/.sandbox/config.json."""
     def destroy(sandbox: str) -> None          # name or project path
-    def start(sandbox: str,                    # name or project path; never creates
-              on_attach: Callable[[], None] | None = None,
-              size: tuple[int, int] | None = None) -> StartHandle
-        """Reconcile if not running, else call on_attach; then open a new session."""
+    def prepare_start(sandbox: str) -> PreparedStart   # name or project path; never creates
+        """Checks; reconcile (may elevate) if not running. Raises on refusal. Launches nothing."""
+    def run_session(prepared: PreparedStart,
+                    size: tuple[int, int] | None = None) -> StartHandle
+        """Open a new session in the prepared sandbox."""
     def stop(sandbox: str) -> None             # all sessions
     def list() -> list[SandboxInfo]
     def status(sandbox: str) -> SandboxStatus  # name or project path
     def session_ended(sandbox: str, session: str) -> None
         """That session's shell exited; stopped once no sessions remain."""
 ```
+
+`PreparedStart` — frozen dataclass: the resolved record, `attaching: bool`, `mounts_differ: bool` (only meaningful when attaching).
 
 `StartHandle` — opaque handle the CLI uses to relay I/O and wait for shell exit. Holds the session id (its nonce), the runner process handle and the relay streams.
 
@@ -461,7 +466,8 @@ All paths are `pathlib.Path` objects internally. SIDs are strings (`S-1-...`) ex
 - Proxy port — fixed (47480), so the install-time firewall rule can name it. Control port stays dynamic, authenticated by a per-run secret.
 - Environment — nothing inherited from the host; the shell gets `sbx-user`'s `CreateEnvironmentBlock` plus `HTTPS_PROXY`.
 - Attach — `sbx start` on a running sandbox opens a new session, not a shared or taken-over one. Each session is independent; no multi-client relay.
-- Attach notice in the CLI — the engine has no UI, so it signals attaching through the `on_attach` callback.
+- Attach notice — the engine has no UI, so `prepare_start` returns `attaching`; each frontend shows its own notice before `run_session`.
+- Start split — `prepare_start` + `run_session`, not one call with a before-launch callback: the TUI must show errors and the UAC overlay before `App.suspend()`, and entering a context manager from a callback is awkward.
 - TUI framework — Textual. Ready-made widgets for the sketched screens, headless flow tests (Pilot) and layout snapshot tests; `App.suspend()` hands the terminal to a session. Sacrificed: a heavier dependency than prompt_toolkit.
 - Packaging — develop as a pip-installable package (`python -m sbx`), decide final packaging later. The process module holds the re-invocation command line in a single configurable point so swapping to a PyInstaller exe is a one-line change.
 
