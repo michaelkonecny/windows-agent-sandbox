@@ -20,6 +20,12 @@ The above logo should appear on the top on all screens. It's very nice.
   - Show a "Waiting for admin approval…" overlay while the UAC prompt is open; keep the screen responsive.
   - On decline, stay on the same screen with "Cancelled — needs admin approval". Nothing changed; pressing the action again retries.
   - Wait indefinitely on an unanswered prompt — the TUI can't cancel UAC.
+- Start errors:
+  - Run all start checks (and any mount repair) before handing over the terminal.
+  - Show a refusal (not installed, missing mount source, shell not found) as a modal dialog with a one-line message; Enter or Esc dismisses.
+  - Show a runner failure, after the TUI resumes, in the same dialog plus `[ View log ]` — opens the tail of `C:\Users\Public\sbx-runner.log` in a scrollable view.
+  - On attach, show "Sandbox already running — opening another session" for 1 s, plus a mounts-differ warning when the config's mounts changed, then hand over.
+  - Treat a non-zero shell exit as normal — show "Session ended (exit N)" on the main screen's status line.
 
 # Screens
 
