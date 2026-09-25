@@ -70,7 +70,7 @@ Role: load, validate, and resolve a project's `.sandbox/config.json`.
 Role: persist and query sandbox metadata across all projects.
 
 - Holds: sandbox records (name, state, synthetic SID string, config path, live sessions, creation time), CRUD operations, state transitions.
-- Notes: JSON file in `%LOCALAPPDATA%\sbx\sandboxes.json`. File-locked on write to handle concurrent CLI invocations. Each record is keyed by project path (one sandbox per project). Name is a display alias for easier lookup, defaults to the project directory name. Names must be unique across all sandboxes — `add()` rejects a duplicate name and the user must supply `--name` with a different alias. Uniqueness matters because the name determines the bind link directory (`C:\Users\sbx-user\<name>\`). State is `running` while the record holds at least one session; the engine prunes sessions whose runner is gone (host CLI killed, reboot) before reading state.
+- Notes: JSON file in `%LOCALAPPDATA%\sbx\sandboxes.json`. File-locked on write to handle concurrent CLI invocations. Each record is keyed by project path (one sandbox per project). Name is a display alias for easier lookup, defaults to the project directory name. Names must be unique across all sandboxes — `add()` rejects a duplicate name and the user must supply `--name` with a different alias. Uniqueness matters because the name determines the bind link directory (`C:\Users\sbx-user\<name>\`). State is `running` while the record holds at least one session; the engine prunes sessions whose runner is gone (host CLI killed, reboot) before reading state. A stored state of `created` (from before the register rename) reads as `registered`.
 - Depends on: nothing (reads/writes a JSON file).
 
 ### identity
