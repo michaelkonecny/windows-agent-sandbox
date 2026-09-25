@@ -40,10 +40,28 @@ Rules:
 74. [system] `sbx install` from an unprivileged shell → exit 0; `sbx-user` exists, credentials file exists, firewall rules scoped to `sbx-user` exist.
 75. [system] Second `sbx install` → exit 0; same account, no duplicate firewall rules.
 76. [system] `sbx init` + `sbx create` → `C:\Users\sbx-user\sbxsys-a\repo` lists the project's files; `sbx list` shows `sbxsys-a` as `created`.
-77. [system] `sbx start` (unprivileged) runs a probe session → shell process owned by `sbx-user`, token not elevated, shell PID in the `sbx-sbxsys-a` Job Object.
+77. [system] `sbx start` (unprivileged) runs a probe session → shell process owned by `sbx-user`, token not elevated, shell PID in a `sbx-job-sbxsys-a-<nonce>` Job Object.
 78. [system] Shell starts a long-running background child, then `sbx stop` → every PID from `sbx status` and the child are gone within 5 s; `sbx list` shows `stopped`.
 79. [system] `sbx destroy` → bind links gone, synthetic SID's ACE gone from the project dir, record gone, project files byte-identical to before create.
+110. [system] `sbx start` on a fixture folder with no sandbox → one-line `error:` naming `sbx create`, exit 1, no record added, no bind link under `C:\Users\sbx-user`.
 80. [system] `sbx uninstall` (session end) → `sbx-user` gone along with its profile, no firewall rules scoped to it, credentials file gone, proxy not running, no `sbxsys-` bind links left.
+
+### Start reconciliation
+
+Each test creates the sandbox, stops it, changes one thing host-side, then runs a probe session with `sbx start`. Host-side changes that need admin (removing a bind link) run elevated from the test via ctypes — the suite's no-prompt UAC setup covers them.
+
+111. [system] Mount added to the config after create → visible in the next session; mount removed → gone from the workspace, and its source no longer carries the sandbox SID's ACE.
+112. [system] Mount changed (same target, new source) → the target shows the new source; the old source's ACEs are gone.
+113. [system] Project dir deleted and re-created with the same files (ACEs lost) → the next session reads and writes `repo` again; both ACEs back on the dir.
+114. [system] Bind link removed host-side (`BfRemoveMapping`, stands in for a reboot) → the next session lists the project's files under `repo`.
+115. [system] Nothing changed since the last start → start completes without launching the elevation helper (no `_elevate` child of `sbx start`).
+116. [system] Mount source deleted → one-line `error:` naming the mount, exit 1, no session started.
+
+### Sessions
+
+117. [system] Attach — with a session open in one hosted console, `sbx start` in a second prints `sandbox already running. attaching to it..`, reaches `SBX>` no sooner than 1 s after the notice; both consoles run commands; `exit` in the first leaves the second working; `sbx status` lists two sessions, then one.
+118. [system] Attach with mounts changed in the config → one-line warning that they apply once all sessions end; the second session sees the old mounts; after both exit, the next start applies them.
+119. [system] Two sessions of `sbxsys-b` (`claude-api-only`) → both reach `api.anthropic.com` via the proxy; `sbx stop` → both shells and their children gone within 5 s, `sbx list` shows `stopped`.
 
 ### Filesystem isolation (per shell)
 
@@ -124,6 +142,7 @@ Harness:
 21. Credential DPAPI round-trip — encrypt then decrypt returns the original password.
 22. [elevation, integration] Create `sbx-user` account — account exists afterward; idempotent on second call.
 23. [elevation, integration] Delete `sbx-user` account — account gone afterward.
+125. `is_installed` — false with no credentials file or no `sbx-user`; true with both.
 
 ## mounts
 
@@ -132,6 +151,10 @@ Harness:
 26. [elevation, integration] Destroy removes bind links — target paths no longer exist.
 27. [elevation, integration] Destroy cleans up ACLs — the synthetic SID's ACE is removed from backing paths.
 28. [elevation, integration] Leftover bind link from a previous crash — create detects and cleans it up before proceeding.
+121. `inspect` diff — config vs stored metadata yields `add` for a new target, `remove` for a dropped one, remove + add for a changed source; identical → `empty()`.
+122. [integration] `inspect` flags `regrant` for a source missing either ACE (sandbox SID, `sbx-users`) and nothing for a source carrying both. Runs unprivileged.
+123. [elevation, integration] `inspect` flags `relink` for a removed bind link and nothing for a live one. Runs unprivileged after the elevated setup.
+124. [elevation, integration] `repair` applies every list of a `MountRepair` and rewrites the metadata — a following `inspect` is `empty()`.
 
 ## tokens
 
@@ -148,7 +171,8 @@ Harness:
 ## process
 
 35. [integration] Runner launches as `sbx-user` via `CreateProcessWithLogonW`.
-36. [integration] Runner creates a named Job Object (`sbx-job-<name>`) — Job Object exists and is accessible by the host user.
+36. [integration] Runner creates a named Job Object (`sbx-job-<name>-<nonce>`) — Job Object exists and is accessible by the host user.
+126. [integration] Two sessions of one sandbox → two Job Objects and two pipe pairs, no name clash; closing one session leaves the other's shell running.
 37. [integration] Shell launched under restricted token inherits Job Object membership.
 38. [integration] Child process spawned from the shell also inherits Job Object membership.
 39. [integration] ConPTY relays stdin/stdout between the engine CLI and the sandboxed shell — a command typed on the CLI side produces output on the CLI side.
@@ -189,9 +213,16 @@ Harness:
 59. Create with a missing config file — fails before touching system state.
 60. Create with a duplicate sandbox name — rejected.
 61. Start when configured shell is missing — refused with a message naming the shell.
+127. Start with no record for the folder → `SandboxError` naming `sbx create`; nothing elevated, nothing launched.
+128. Start before install → `SandboxError` naming `sbx install`; nothing elevated, nothing launched.
+129. Start with `inspect` empty → `run_elevated` not called; with drift → called exactly once, with `repair_mounts`.
+130. Start on a running sandbox → `on_attach` called once before launch, `inspect`/`repair` not called, record holds two sessions.
+131. Start on a running sandbox whose config mounts differ → a warning logged, mounts untouched.
+132. `session_ended` for one of two sessions → state stays `running`, that session removed and deregistered; for the last → `stopped`.
+133. Record says `running` but its runner PIDs are dead → start prunes them, treats the sandbox as not running and reconciles.
 62. Destroy a running sandbox — stops it first, then destroys.
 63. List returns all sandboxes with correct states.
-64. Status on a running sandbox includes live PIDs.
+64. Status on a running sandbox includes live PIDs per session.
 65. [integration] Install reports warnings for shells not found on the system (non-fatal).
 68. [integration] Engine.start returns a handle that provides an interactive shell — send a command via pipe, receive output back.
 
@@ -199,6 +230,7 @@ Harness:
 
 66. Each subcommand (`install`, `init`, `create`, `start`, `stop`, `destroy`, `uninstall`, `list`, `status`) maps to the correct engine method and returns exit code 0 on success.
 67. Engine error → non-zero exit code and human-readable message on stderr.
+134. `start`'s `on_attach` prints `sandbox already running. attaching to it..` to stderr, then sleeps 1 s (sleep mocked, called with 1).
 108. [integration] Runner fails before the shell runs (shell executable can't be launched) → the runner exits with its dedicated failure code, not a shell's; `sbx start` prints one line `error: ...` naming the runner log, exit code 1, no traceback.
 73. [integration] `sbx start` with piped (non-console) stdin — relays stdin to the shell, returns when the shell exits (after `exit` or stdin EOF), exit code = shell's exit code. Prerequisite for system tests.
 
