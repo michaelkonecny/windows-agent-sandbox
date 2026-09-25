@@ -10,7 +10,8 @@ The above logo should appear on the top on all screens. It's very nice.
 
 # Behaviour
 
-- Launch: `sbx` with no arguments opens the TUI.
+- Launch: `sbx` with no arguments opens the TUI. When stdin or stdout isn't a terminal, print the CLI help instead and exit 0.
+- Look: Textual's default theme; mouse enabled.
 - Exit: Ctrl+C quits from any screen. With unsaved sandbox settings, show the unsaved-changes confirm dialog first (see Confirm dialog).
 - Refresh: every 2 s, reload the sandbox list and each sandbox's state (running/stopped) — picks up changes made by the CLI or by sessions ending. Leave focus, input fields and unsaved edits alone.
 - Confirm: ask before unregister and uninstall, and before leaving sandbox settings with unsaved changes (see Confirm dialog).
@@ -23,7 +24,7 @@ The above logo should appear on the top on all screens. It's very nice.
 - Start errors:
   - Run all start checks (and any mount repair) before handing over the terminal.
   - Show a refusal (not installed, missing mount source, shell not found) as a modal dialog with a one-line message; Enter or Esc dismisses.
-  - Show a runner failure, after the TUI resumes, in the same dialog plus `[ View log ]` — opens the tail of `C:\Users\Public\sbx-runner.log` in a scrollable view.
+  - Show a runner failure, after the TUI resumes, in the same dialog plus `[ View log ]` — opens the last 200 lines of `C:\Users\Public\sbx-runner.log` in a scrollable view.
   - On attach, show "Sandbox already running — opening another session" for 1 s, plus a mounts-differ warning when the config's mounts changed, then hand over.
   - Treat a non-zero shell exit as normal — show "Session ended (exit N)" on the main screen's status line.
 
@@ -41,6 +42,8 @@ The above logo should appear on the top on all screens. It's very nice.
 └──────────────────────────────┘
 ```
 
+After install: show missing-shell warnings (if any) in a dialog, Enter or Esc dismisses; then go to the main screen.
+
 ## Main screen 
 
 ```
@@ -49,8 +52,8 @@ The above logo should appear on the top on all screens. It's very nice.
 │                                                                │
 │  Existing sandboxes                                            │
 │                                                                │
-│   [ sandbox 1  ]                                               │
-│   [ sandbox 2  ]                                               │
+│   [ sandbox 1  ]                                      running  │
+│   [ sandbox 2  ]                                      stopped  │
 │   [+ New sandbox ]                                             │
 │                                                                │
 │   Enter to start  s for settings  x to stop  Del to unregister │
@@ -92,7 +95,12 @@ Logic:
   3) provide sandbox name
      prefilled default - same logic as in CLI
 
+After register: go to the main screen with the new sandbox selected.
+
 ### 1. Pick folder
+
+- Folder input: plain text field, prefilled with the current working directory.
+- Refuse to continue on a folder that doesn't exist — show `! Folder not found`.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -120,6 +128,8 @@ Folder already has a sandbox:
 Enter to continue should be disabled (grey) here
 
 ### 2a. Config — folder has no .sandbox/config.json
+
+Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once register succeeds — Esc or a failed register leaves nothing behind.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -204,7 +214,11 @@ Config.json contents:
 Once something is changed in the config,
 the line should say `Config [modified]`.
 
-Ctrl+S saves it ([modified] goes away).
+Ctrl+S saves it ([modified] goes away). Save rewrites the JSON with 2-space indent and keeps keys the TUI doesn't know.
+
+- Shell: ←/→ cycles every shell kind; mark ones not found on this machine `(not found)`.
+- Network: ←/→ cycles the presets.
+- Mounts: add and remove only, no in-place edit. On add, refuse a source that doesn't exist or a target that is absolute or contains `..` — show the reason in the Add mount dialog.
 If user tries to go back when modified, show the unsaved-changes confirm dialog (see Confirm dialog).
 
 ```
@@ -245,7 +259,7 @@ Add mount (a, or Enter on "+ Add mount"):
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Config file missing or invalid — config section hidden until the file is restored or fixed:
+Config file missing or invalid — config section hidden until the file is restored or fixed. Invalid JSON shows `! Config invalid: <parse error>` in the same place:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
