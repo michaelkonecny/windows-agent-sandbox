@@ -819,6 +819,14 @@ def wait_for_process(handle: int, timeout_ms: int = INFINITE) -> int | None:
     return exit_code.value
 
 
+def wait_signaled(handle: int, timeout_ms: int) -> bool:
+    """Wait for any waitable handle (a console input handle: input pending)."""
+    result = kernel32.WaitForSingleObject(handle, timeout_ms)
+    if result == 0xFFFFFFFF:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return result == 0
+
+
 def close_handle(handle: int) -> None:
     if handle:
         kernel32.CloseHandle(handle)
