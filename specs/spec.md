@@ -165,8 +165,7 @@ The tool runs unprivileged. Operations that need admin (user account creation, b
 Fullscreen terminal application showing:
 - List of configured sandboxes with status (created/running/stopped).
 - Start/stop controls.
-- Live output or log tailing from running sandboxes.
-- Details to be specced in a later iteration — the engine API is the priority.
+- Details in `specs/tui/spec.md`.
 
 ## Edge cases
 
@@ -303,7 +302,7 @@ Discoveries that affect the engine implementation:
 ### Tech stack
 
 - Python — engine library, CLI, and TUI.
-- Textual or similar — TUI framework (decision deferred).
+- Textual — TUI framework. Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` for layout, against a fake engine.
 - Windows APIs via ctypes — bind filter (`BfSetupFilter`/`BfRemoveMapping`), user account management (`NetUserAdd`/`NetUserDel`), NTFS ACLs (`SetEntriesInAcl`/`SetNamedSecurityInfo`), restricted tokens (`CreateRestrictedToken`), WFP rules.
 - Local proxy — implementation TBD (could be a lightweight Python HTTPS proxy or an existing tool like `mitmproxy` in transparent mode).
 

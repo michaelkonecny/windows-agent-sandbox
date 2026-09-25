@@ -13,6 +13,8 @@ The above logo should appear on the top on all screens. It's very nice.
 
 # Behaviour
 
+- Framework: Textual. Hand-over to the shell uses `App.suspend()`.
+- Tests: Pilot (`run_test()`) for flows, `pytest-textual-snapshot` for layout, against a fake engine — no UAC, no real sandboxes.
 - Launch: `sbx` with no arguments opens the TUI.
 - Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
 
