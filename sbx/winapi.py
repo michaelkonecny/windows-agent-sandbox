@@ -448,6 +448,36 @@ def grant_sid_access(
         raise OSError(f"SetNamedSecurityInfoW failed: error {err}")
 
 
+advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [
+    ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+    ctypes.POINTER(wintypes.LPWSTR), ctypes.POINTER(wintypes.ULONG),
+]
+advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.restype = wintypes.BOOL
+
+
+def file_dacl_sddl(path: str) -> str:
+    """A file's or directory's DACL in SDDL form. Needs only READ_CONTROL."""
+    sd = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    err = advapi32.GetNamedSecurityInfoW(
+        path, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+        None, None, ctypes.byref(dacl), None, ctypes.byref(sd),
+    )
+    if err != 0:
+        raise OSError(f"GetNamedSecurityInfoW failed: error {err}")
+    text = wintypes.LPWSTR()
+    try:
+        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, ctypes.byref(text), None,
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return text.value
+    finally:
+        kernel32.LocalFree(sd)
+        if text:
+            kernel32.LocalFree(text)
+
+
 def remove_sid_access(path: str, sid_ptr: int) -> None:
     dacl = ctypes.c_void_p()
     sd = ctypes.c_void_p()
@@ -777,6 +807,7 @@ def shell_execute_elevated(file: str, params: str) -> int:
 
 
 WAIT_TIMEOUT = 0x102
+ERROR_ACCESS_DENIED = 5
 
 
 def wait_for_process(handle: int, timeout_ms: int = INFINITE) -> int | None:
@@ -1422,6 +1453,18 @@ def open_process(pid: int, access: int) -> int:
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
     return handle
+
+
+def process_alive(pid: int) -> bool:
+    """Whether a process with this PID is running. A PID we may not open
+    belongs to a live process; one that doesn't resolve is gone."""
+    handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def get_current_pid() -> int:

@@ -45,3 +45,14 @@ def test_uninstall_user():
     identity.install_user()
     identity.uninstall_user()
     assert not winapi.user_exists(identity.SANDBOX_USER)
+
+
+def test_is_installed(tmp_path, monkeypatch):
+    """Test 125: installed means sbx-user exists and its credentials are stored."""
+    creds = tmp_path / "credentials.json"
+    monkeypatch.setattr(winapi, "user_exists", lambda name: True)
+    assert not identity.is_installed(creds)          # no credentials file
+    creds.write_bytes(b"x")
+    assert identity.is_installed(creds)
+    monkeypatch.setattr(winapi, "user_exists", lambda name: False)
+    assert not identity.is_installed(creds)          # no account

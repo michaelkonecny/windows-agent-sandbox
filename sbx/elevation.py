@@ -145,6 +145,13 @@ def _op_create_mounts(**kwargs) -> dict:
     return {"created": True}
 
 
+@register("repair_mounts")
+def _op_repair_mounts(**kwargs) -> dict:
+    from sbx.mounts import MountRepair, repair
+    repair(kwargs["sandbox_name"], MountRepair.from_dict(kwargs["repair"]))
+    return {"repaired": True}
+
+
 @register("destroy_mounts")
 def _op_destroy_mounts(**kwargs) -> dict:
     from sbx.mounts import destroy as mounts_destroy
