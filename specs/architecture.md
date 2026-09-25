@@ -85,8 +85,8 @@ Role: manage the shared sandbox user account, its group, credentials, install-ti
 
 Role: set up and tear down filesystem isolation for a sandbox.
 
-- Holds: bind link creation/removal (`BfSetupFilter`/`BfRemoveMapping`), ACL management on backing paths (grant per-sandbox SID and the `sbx-users` group via `SetEntriesInAcl` + `SetNamedSecurityInfo`), ACL cleanup on destroy, reconciliation (`inspect` finds drift unprivileged, `repair` fixes it elevated).
-- Notes: two ACEs per backing path — the per-sandbox SID passes the restricted-SID check, the group passes the normal check; the account SID itself can't be used because every sandbox's RestrictedSids contain it. Destroy removes the group ACE only when no other sandbox's mount metadata names the same source. All operations except `inspect` require elevation — callers must go through the elevation module. `inspect` compares the config's mounts with the stored mount metadata, reads each source's DACL for the two ACEs, and checks each bind link is live — the virtual path's `(st_ino, st_dev)` equals the source's (see Resolved decisions). A changed mount (same target, new source) is a remove plus an add. Bind link virtual paths live under `C:\Users\sbx-user\<sandbox-name>\`. Leftover bind links from a crashed destroy are detected and cleaned up.
+- Holds: bind link creation/removal (`BfSetupFilter`/`BfRemoveMapping`), ACL management on backing paths (grant per-sandbox SID and the `sbx-users` group via `SetEntriesInAcl` + `SetNamedSecurityInfo`), ACL cleanup on unregister, reconciliation (`inspect` finds drift unprivileged, `repair` fixes it elevated).
+- Notes: two ACEs per backing path — the per-sandbox SID passes the restricted-SID check, the group passes the normal check; the account SID itself can't be used because every sandbox's RestrictedSids contain it. Unregister removes the group ACE only when no other sandbox's mount metadata names the same source. All operations except `inspect` require elevation — callers must go through the elevation module. `inspect` compares the config's mounts with the stored mount metadata, reads each source's DACL for the two ACEs, and checks each bind link is live — the virtual path's `(st_ino, st_dev)` equals the source's (see Resolved decisions). A changed mount (same target, new source) is a remove plus an add. Bind link virtual paths live under `C:\Users\sbx-user\<sandbox-name>\`. Leftover bind links from a crashed unregister are detected and cleaned up.
 - Depends on: winapi (bind filter, ACL APIs).
 
 ### tokens
@@ -136,11 +136,11 @@ Role: enforce per-sandbox network policy via TLS SNI inspection.
 
 Role: orchestration facade — the single API that CLI and TUI call.
 
-- Holds: lifecycle commands (install, init, create, start, stop, destroy, uninstall, list, status), start reconciliation, session bookkeeping (add a session on start; `session_ended`: deregister it from the proxy, remove it, mark stopped when none are left; prune dead sessions), sequencing of sub-operations, error handling and rollback on partial failure.
+- Holds: lifecycle commands (install, init, register, start, stop, unregister, uninstall, list, status), start reconciliation, session bookkeeping (add a session on start; `session_ended`: deregister it from the proxy, remove it, mark stopped when none are left; prune dead sessions), sequencing of sub-operations, error handling and rollback on partial failure.
 - Notes: stateless between calls — all state lives in the store. Each command is a sequence of calls to core modules. Engine decides which operations need elevation and routes them through the elevation module.
-- Elevation ordering: write store records only after the elevated step succeeds — a declined or failed create leaves nothing behind.
+- Elevation ordering: write store records only after the elevated step succeeds — a declined or failed register leaves nothing behind.
 - Start sequence, split in two calls so a UI can show errors and the UAC overlay before handing over the terminal:
-  - `prepare_start`: resolve the record (none → error pointing to `sbx create`); check install (`identity`); prune dead sessions. Not running → load config, refuse on a missing mount source or shell, `mounts.inspect`, one `repair_mounts` elevation if anything drifted. Running → mark `attaching`, skip repair, flag when the config's mounts differ from the metadata.
+  - `prepare_start`: resolve the record (none → error pointing to `sbx register`); check install (`identity`); prune dead sessions. Not running → load config, refuse on a missing mount source or shell, `mounts.inspect`, one `repair_mounts` elevation if anything drifted. Running → mark `attaching`, skip repair, flag when the config's mounts differ from the metadata.
   - `run_session`: ensure the proxy, launch the session, register it, add it to the record.
 - Depends on: config, store, identity, mounts, network, process, elevation.
 
@@ -202,10 +202,10 @@ Universal leaves: winapi (all Win32 calls), config (pure parsing), store (pure p
 
 Internal edges:
 - cli → engine : lifecycle commands
-- engine → config : parse config for create/start (start re-reads it every time); scaffold config for init
+- engine → config : parse config for register/start (start re-reads it every time); scaffold config for init
 - engine → store : read/write sandbox metadata
 - engine → identity : install/uninstall user; install check; create SIDs
-- engine → mounts : create/destroy bind links + ACLs; inspect/repair on start
+- engine → mounts : create/destroy bind links + ACLs on register/unregister; inspect/repair on start
 - engine → network : install/uninstall WFP; start/stop proxy policy
 - engine → process : start/stop shell processes
 - engine → elevation : delegate privileged operations
@@ -230,11 +230,11 @@ class Engine:
     def uninstall() -> None
     def init(project_path: Path) -> Path
         """Scaffold .sandbox/config.json. Returns the created path."""
-    def create(project_path: Path = ".", config_path: Path | None = None,
+    def register(project_path: Path = ".", config_path: Path | None = None,
                name: str | None = None) -> CreateResult
         """config_path defaults to <project_path>/.sandbox/config.json."""
-    def destroy(sandbox: str) -> None          # name or project path
-    def prepare_start(sandbox: str) -> PreparedStart   # name or project path; never creates
+    def unregister(sandbox: str) -> None       # name or project path
+    def prepare_start(sandbox: str) -> PreparedStart   # name or project path; never registers
         """Checks; reconcile (may elevate) if not running. Raises on refusal. Launches nothing."""
     def run_session(prepared: PreparedStart,
                     size: tuple[int, int] | None = None) -> StartHandle
@@ -261,7 +261,7 @@ class Mount:
 
 class SandboxConfig:
     """Frozen. All paths absolute. Validated at construction.
-    Name is not part of the config — it's assigned at create time."""
+    Name is not part of the config — it's assigned at register time."""
     mounts: list[Mount]        # source (abs), target (relative); targets must be unique
     shell: ShellKind           # enum: git_bash, cmd, powershell, pwsh
     network: NetworkPreset     # enum: none, claude_api_only, all
@@ -280,7 +280,7 @@ def scaffold_config(project_path: Path) -> Path
 class SandboxRecord:
     project_path: Path         # primary key — one sandbox per project
     name: str                  # display alias, default = project dir name
-    state: SandboxState        # enum: created, running, stopped
+    state: SandboxState        # enum: registered, running, stopped
     synthetic_sid: str         # S-1-... string form
     config_path: Path          # usually <project>/.sandbox/config.json
     sessions: list[Session]    # live sessions; empty unless running
@@ -429,7 +429,7 @@ Engine communicates with the proxy over a local TCP socket on loopback. `ProxyCo
 
 ### Error policy
 
-Raise exceptions for failures. Each module defines its own exception subclass inheriting from `SandboxError`. The engine catches and translates to user-facing messages. No silent fallbacks — if a bind link fails, the create operation fails loudly.
+Raise exceptions for failures. Each module defines its own exception subclass inheriting from `SandboxError`. The engine catches and translates to user-facing messages. No silent fallbacks — if a bind link fails, the register operation fails loudly.
 
 ```python
 class SandboxError(Exception): ...

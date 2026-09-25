@@ -6,9 +6,9 @@ Windows APIs (not pure logic), `[system]` = black-box test of the installed tool
 
 ## system
 
-Goal: prove the isolation guarantees in spec.md hold for what a user actually gets from `sbx install` → `sbx create` → `sbx start` — no mocks, no hand-made grants.
+Goal: prove the isolation guarantees in spec.md hold for what a user actually gets from `sbx install` → `sbx register` → `sbx start` — no mocks, no hand-made grants.
 
-Why: integration tests above check modules in isolation or via shortcuts (`run_elevated` mocked in `create`, `setup_test_env` granting `sbx-user` read on the Python dir and repo). Nothing checks the assembled system against the spec's claims.
+Why: integration tests above check modules in isolation or via shortcuts (`run_elevated` mocked in `register`, `setup_test_env` granting `sbx-user` read on the Python dir and repo). Nothing checks the assembled system against the spec's claims.
 
 Harness:
 - Location: `tests/system/`, marker `system`.
@@ -39,18 +39,18 @@ Rules:
 
 74. [system] `sbx install` from an unprivileged shell → exit 0; `sbx-user` exists, credentials file exists, firewall rules scoped to `sbx-user` exist.
 75. [system] Second `sbx install` → exit 0; same account, no duplicate firewall rules.
-76. [system] `sbx init` + `sbx create` → `C:\Users\sbx-user\sbxsys-a\repo` lists the project's files; `sbx list` shows `sbxsys-a` as `created`.
+76. [system] `sbx init` + `sbx register` → `C:\Users\sbx-user\sbxsys-a\repo` lists the project's files; `sbx list` shows `sbxsys-a` as `registered`.
 77. [system] `sbx start` (unprivileged) runs a probe session → shell process owned by `sbx-user`, token not elevated, shell PID in a `sbx-job-sbxsys-a-<nonce>` Job Object.
 78. [system] Shell starts a long-running background child, then `sbx stop` → every PID from `sbx status` and the child are gone within 5 s; `sbx list` shows `stopped`.
-79. [system] `sbx destroy` → bind links gone, synthetic SID's ACE gone from the project dir, record gone, project files byte-identical to before create.
-110. [system] `sbx start` on a fixture folder with no sandbox → one-line `error:` naming `sbx create`, exit 1, no record added, no bind link under `C:\Users\sbx-user`.
+79. [system] `sbx unregister` → bind links gone, synthetic SID's ACE gone from the project dir, record gone, project files byte-identical to before register.
+110. [system] `sbx start` on a fixture folder with no sandbox → one-line `error:` naming `sbx register`, exit 1, no record added, no bind link under `C:\Users\sbx-user`.
 80. [system] `sbx uninstall` (session end) → `sbx-user` gone along with its profile, no firewall rules scoped to it, credentials file gone, proxy not running, no `sbxsys-` bind links left.
 
 ### Start reconciliation
 
-Each test creates the sandbox, stops it, changes one thing host-side, then runs a probe session with `sbx start`. Host-side changes that need admin (removing a bind link) run elevated from the test via ctypes — the suite's no-prompt UAC setup covers them.
+Each test registers the sandbox, stops it, changes one thing host-side, then runs a probe session with `sbx start`. Host-side changes that need admin (removing a bind link) run elevated from the test via ctypes — the suite's no-prompt UAC setup covers them.
 
-111. [system] Mount added to the config after create → visible in the next session; mount removed → gone from the workspace, and its source no longer carries the sandbox SID's ACE.
+111. [system] Mount added to the config after register → visible in the next session; mount removed → gone from the workspace, and its source no longer carries the sandbox SID's ACE.
 112. [system] Mount changed (same target, new source) → the target shows the new source; the old source's ACEs are gone.
 113. [system] Project dir deleted and re-created with the same files (ACEs lost) → the next session reads and writes `repo` again; both ACEs back on the dir.
 114. [system] Bind link removed host-side (`BfRemoveMapping`, stands in for a reboot) → the next session lists the project's files under `repo`.
@@ -68,10 +68,10 @@ Each test creates the sandbox, stops it, changes one thing host-side, then runs 
 81. [system] Read own mount's `secret.txt` → OK; write `repo\probe.txt` → OK, and the file appears in the host project dir with the written content.
 82. [system] Read `C:\Windows\win.ini` → OK — system paths readable.
 83. [system] Read host secret by its real path → DENIED.
-84. [system] With `sbxsys-a` and `sbxsys-b` both created: from A, read and write under `C:\Users\sbx-user\sbxsys-b\repo` → DENIED; same via B's host backing path → DENIED.
+84. [system] With `sbxsys-a` and `sbxsys-b` both registered: from A, read and write under `C:\Users\sbx-user\sbxsys-b\repo` → DENIED; same via B's host backing path → DENIED.
 85. [system] Write to `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\ProgramData`, `C:\Users\Public` → DENIED — spec says system paths are read-only.
 86. [system] Single-file mount (`~\sbxsys-cfg.json` → `config/tool.json`) → readable in the sandbox; a sibling file next to the source in the host home → DENIED.
-87. [system] Two sandboxes mounting the same source → both read and write it; destroying one leaves the other's mount working.
+87. [system] Two sandboxes mounting the same source → both read and write it; unregistering one leaves the other's mount working.
 
 ### Network isolation (per shell)
 
@@ -97,7 +97,7 @@ Harness:
 - `expect(text)` waits for text on screen; every session and every wait is bounded (60 s per session, same rule as above).
 - Same opt-in gate, relaunch, preconditions, fixtures and `sbxsys-` names as the rest of the system suite.
 
-100. [system] Journey — in the hosted cmd type `python -m sbx init`, `create`, `start` for a fixture project → `SBX>` appears; a typed command runs and its output appears; `exit 3` → `HOST>` returns and `echo %errorlevel%` prints `3`; `destroy` → exit 0. No `Traceback` appears on screen at any point.
+100. [system] Journey — in the hosted cmd type `python -m sbx init`, `register`, `start` for a fixture project → `SBX>` appears; a typed command runs and its output appears; `exit 3` → `HOST>` returns and `echo %errorlevel%` prints `3`; `unregister` → exit 0. No `Traceback` appears on screen at any point.
 101. [system] Addressing — `sbx start` by sandbox name and by config path both reach `SBX>`; `sbx start` of an unknown name prints a one-line error (no `Traceback`) and `%errorlevel%` is non-zero.
 102. [system] Line editing (per shell) — typed characters appear before Enter; `echo abx`, Backspace, `c`, Enter → prints `abc`; Up arrow recalls the previous command; Tab completes `C:\Win` to `C:\Windows`.
 103. [system] Ctrl+C (per shell) — start `ping -t 127.0.0.1` (cmd) / `ping 127.0.0.1 -t` or `sleep 600` (others) in the sandbox, send Ctrl+C → the command stops, the sandbox prompt returns, and the next command runs; the session did not end.
@@ -182,7 +182,7 @@ Harness:
 69. [integration] Git-bash (Cygwin/MSYS2, the default shell) starts under a restricted token — send a command via pipe, receive output back. Skips if git-bash is not installed.
 70. [integration] `start_sandbox` works with the default credentials path — verifies the flow a real user hits via `sbx install` → `sbx start` (all other tests pass an explicit temp path, sidestepping this).
 71. [integration] Git-bash via `ShellKind.git_bash` through `start_sandbox` with default shell resolution — the process is assigned to the Job Object before it starts executing (created suspended, assigned, then resumed). Skips if git-bash is not installed.
-72. [integration] End-to-end CLI: subprocess calls to `sbx install` → `sbx init` → `sbx create` → `sbx start` (send command, read output) → `sbx stop` → `sbx destroy`. Exercises the same flow a user hits manually.
+72. [integration] End-to-end CLI: subprocess calls to `sbx install` → `sbx init` → `sbx register` → `sbx start` (send command, read output) → `sbx stop` → `sbx unregister`. Exercises the same flow a user hits manually.
 
 ## proxy
 
@@ -207,20 +207,20 @@ Harness:
 
 ## engine
 
-57. [elevation, integration] Full lifecycle: install → init → create → start → stop → destroy → uninstall — each step transitions state correctly.
-58. Init scaffolds config in target directory, create reads it back successfully.
-109. `create` addressing — `sbx create <folder>` reads `<folder>\.sandbox\config.json`, and no argument means the current folder; `--config <file>` overrides the file while `.` in mounts still means the folder; a file passed as the folder → one-line `error:` naming `--config`, exit 1.
-59. Create with a missing config file — fails before touching system state.
-60. Create with a duplicate sandbox name — rejected.
+57. [elevation, integration] Full lifecycle: install → init → register → start → stop → unregister → uninstall — each step transitions state correctly.
+58. Init scaffolds config in target directory, register reads it back successfully.
+109. `register` addressing — `sbx register <folder>` reads `<folder>\.sandbox\config.json`, and no argument means the current folder; `--config <file>` overrides the file while `.` in mounts still means the folder; a file passed as the folder → one-line `error:` naming `--config`, exit 1.
+59. Register with a missing config file — fails before touching system state.
+60. Register with a duplicate sandbox name — rejected.
 61. Start when configured shell is missing — refused with a message naming the shell.
-127. Start with no record for the folder → `SandboxError` naming `sbx create`; nothing elevated, nothing launched.
+127. Start with no record for the folder → `SandboxError` naming `sbx register`; nothing elevated, nothing launched.
 128. Start before install → `SandboxError` naming `sbx install`; nothing elevated, nothing launched.
 129. Start with `inspect` empty → `run_elevated` not called; with drift → called exactly once, with `repair_mounts`.
 130. `prepare_start` on a running sandbox → `attaching` true, `inspect`/`repair` not called, nothing launched; `run_session` then → record holds two sessions.
 131. `prepare_start` on a running sandbox whose config mounts differ → `mounts_differ` true, a warning logged, mounts untouched.
 132. `session_ended` for one of two sessions → state stays `running`, that session removed and deregistered; for the last → `stopped`.
 133. Record says `running` but its runner PIDs are dead → start prunes them, treats the sandbox as not running and reconciles.
-62. Destroy a running sandbox — stops it first, then destroys.
+62. Unregister a running sandbox — stops it first, then unregisters.
 63. List returns all sandboxes with correct states.
 64. Status on a running sandbox includes live PIDs per session.
 65. [integration] Install reports warnings for shells not found on the system (non-fatal).
@@ -228,7 +228,7 @@ Harness:
 
 ## cli
 
-66. Each subcommand (`install`, `init`, `create`, `start`, `stop`, `destroy`, `uninstall`, `list`, `status`) maps to the correct engine method and returns exit code 0 on success.
+66. Each subcommand (`install`, `init`, `register`, `start`, `stop`, `unregister`, `uninstall`, `list`, `status`) maps to the correct engine method and returns exit code 0 on success.
 67. Engine error → non-zero exit code and human-readable message on stderr.
 134. `sbx start` with `attaching` true prints `sandbox already running. attaching to it..` to stderr, sleeps 1 s (sleep mocked, called with 1), then calls `run_session`.
 108. [integration] Runner fails before the shell runs (shell executable can't be launched) → the runner exits with its dedicated failure code, not a shell's; `sbx start` prints one line `error: ...` naming the runner log, exit code 1, no traceback.
