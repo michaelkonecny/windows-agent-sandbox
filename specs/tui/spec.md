@@ -11,6 +11,9 @@ The above logo should appear on the top on all screens. It's very nice.
 # Behaviour
 
 - Launch: `sbx` with no arguments opens the TUI.
+- Exit: Ctrl+C quits from any screen. With unsaved sandbox settings, show the unsaved-changes confirm dialog first (see Confirm dialog).
+- Refresh: every 2 s, reload the sandbox list and each sandbox's state (running/stopped) — picks up changes made by the CLI or by sessions ending. Leave focus, input fields and unsaved edits alone.
+- Confirm: ask before unregister and uninstall, and before leaving sandbox settings with unsaved changes (see Confirm dialog).
 - Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
 - Admin prompts (install, uninstall, register, unregister, start with mount repair):
   - Label each such action "(asks for admin)". Start only knows once its check has run — show "Repairing mounts — asks for admin" then.
@@ -202,7 +205,7 @@ Once something is changed in the config,
 the line should say `Config [modified]`.
 
 Ctrl+S saves it ([modified] goes away).
-If user tries to go back when modified, he should get an 'are you sure' prompt as in any std editor.
+If user tries to go back when modified, show the unsaved-changes confirm dialog (see Confirm dialog).
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -272,4 +275,43 @@ Config file missing or invalid — config section hidden until the file is resto
 │  Esc to go back              │
 └──────────────────────────────┘
 ```
+
+## Confirm dialog
+
+Role: one modal yes/no dialog, shared by every confirmation so they all look and behave the same.
+
+- Build: a Textual `ModalScreen` — Textual ships no ready-made confirm widget; the screen dims what's underneath and its bindings take precedence over the app's.
+- Layout: centred box, title, one- or two-line message, buttons in a row, key hints.
+- Keys: ←/→ or Tab move between buttons, Enter presses the focused one, Esc = Cancel.
+- Focus: Cancel on open — a stray Enter never destroys anything.
+- Result: returns the pressed button to the caller; nothing happens until then.
+
+```
+┌──────────────────────────────────────────────────┐
+│  Unregister my-project?                          │
+│                                                  │
+│  Removes the sandbox's mounts and ACLs.          │
+│  Project files are not touched.                  │
+│                                                  │
+│   [ Cancel ]   [ Unregister (asks for admin) ]   │
+│                                                  │
+│  Enter to choose  Esc to cancel                  │
+└──────────────────────────────────────────────────┘
+```
+
+Uses:
+
+| trigger | title | message | buttons (Cancel focused first) |
+|---|---|---|---|
+| Del on a stopped sandbox | Unregister `<name>`? | Removes the sandbox's mounts and ACLs. Project files are not touched. | Cancel, Unregister (asks for admin) |
+| Del on a running sandbox | Unregister `<name>`? | Ends its N running sessions, then removes its mounts and ACLs. | Cancel, Unregister (asks for admin) |
+| Uninstall | Uninstall sbx? | Unregisters all N sandboxes and removes the sandbox user. Project files are not touched. | Cancel, Uninstall (asks for admin) |
+| Esc or Ctrl+C in sandbox settings with unsaved changes | Unsaved changes | Save changes to `<config path>`? | Cancel, Discard, Save |
+
+- After uninstall: go to the Welcome screen.
+- After unregister: stay on the main screen, focus the next sandbox in the list.
+
+# Follow-ups
+
+- Folder/file path autocomplete in path inputs (project folder, config path, mount source) — similar to Claude Code's path completion.
 
