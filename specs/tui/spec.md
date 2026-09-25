@@ -325,6 +325,12 @@ Uses:
 - After uninstall: go to the Welcome screen.
 - After unregister: stay on the main screen, focus the next sandbox in the list.
 
+# Testing
+
+- Flows: Pilot tests against a fake engine — every key binding, screen transition, dialog and engine call above.
+- Layout: one `pytest-textual-snapshot` baseline per screen and dialog state, at 80×24. Baselines are generated during implementation and reviewed afterwards.
+- Real machine: a scripted system test drives the installed TUI through install, register, start, stop, unregister and uninstall, with real UAC prompts.
+
 # Follow-ups
 
 - Folder/file path autocomplete in path inputs (project folder, config path, mount source) — similar to Claude Code's path completion.
