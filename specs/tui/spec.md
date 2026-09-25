@@ -50,7 +50,7 @@ The above logo should appear on the top on all screens. It's very nice.
 │   [ sandbox 2  ]                                               │
 │   [+ New sandbox ]                                             │
 │                                                                │
-│   Enter to start  s for settings  Del to unregister            │
+│   Enter to start  s for settings  x to stop  Del to unregister │
 │                                                                │
 │   , for sbx tool-wide settings                                 │
 └────────────────────────────────────────────────────────────────┘
