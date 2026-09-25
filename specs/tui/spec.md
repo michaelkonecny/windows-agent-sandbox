@@ -169,6 +169,12 @@ Config.json contents:
   - these should refresh in case config path changes
   - shell, mounts, networking
 
+Once something is changed in the config,
+the line should say `Config [modified]`.
+
+Ctrl+S saves it ([modified] goes away).
+If user tries to go back when modified, he should get an 'are you sure' prompt as in any std editor.
+
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  Sandbox settings — my-project                         running │
