@@ -13,7 +13,7 @@ Two layers:
 
 ### Engine (backend)
 
-- Role: manages the full sandbox lifecycle — start (incl. set-up), stop, destroy — and all underlying Windows primitives.
+- Role: manages the full sandbox lifecycle — create, start, stop, destroy — and all underlying Windows primitives.
 - Holds: sandbox registry (which sandboxes exist, their state), config parsing, user account management, restricted token creation, synthetic SID management, bind link setup, ACL management, WFP rule management, proxy management.
 - Interface: Python library API + CLI.
 - Must not depend on: TUI or any specific frontend.
@@ -29,15 +29,11 @@ Two layers:
 
 1. Install (one-time) — engine creates the shared sandbox user account and its group `sbx-users`, locks the system-writable directories (see System paths read-only), grants the account read+execute on the Python installation and the sbx package (the runner executes them as that account), configures WFP rules. Requires elevation. Uninstall revokes the grants.
 2. Init — `sbx init` scaffolds a `.sandbox/config.json` with defaults. User edits it.
-3. Start — one command sets up, brings up to date, and opens a shell. Steps:
-   1. Set up if the sandbox doesn't exist — generate a per-sandbox synthetic SID, set up bind links and ACLs on the mount targets, store sandbox metadata.
-   2. Bring up to date if it exists and isn't running — see Start reconciliation.
-   3. Launch — re-invoke itself as the sandbox user (via `CreateProcessWithLogonW`), create a restricted token from that user's token, launch an interactive shell under it. The user launches agents or other tools from within this shell.
-
-   Requires elevation only when mounts need setting up or repairing — one UAC prompt per start at most. A start with nothing to fix runs unprivileged.
-4. Stop — engine terminates all of the sandbox's sessions.
-5. Destroy — engine removes bind links, ACLs, and sandbox metadata. Requires elevation.
-6. Uninstall — engine destroys all sandboxes, stops the proxy, removes the shared user account and group, the install-time ACLs, WFP rules. Requires elevation.
+3. Create — engine generates a per-sandbox synthetic SID, sets up bind links and ACLs on mount targets, stores sandbox metadata. Requires elevation.
+4. Start — engine brings the sandbox up to date if it isn't running (see Start reconciliation), then re-invokes itself as the sandbox user (via `CreateProcessWithLogonW`), creates a restricted token from that user's token, and launches an interactive shell under it. The user launches agents or other tools from within this shell. Requires elevation only when reconciliation has mounts to repair — one UAC prompt per start at most.
+5. Stop — engine terminates all of the sandbox's sessions.
+6. Destroy — engine removes bind links, ACLs, and sandbox metadata. Requires elevation.
+7. Uninstall — engine destroys all sandboxes, stops the proxy, removes the shared user account and group, the install-time ACLs, WFP rules. Requires elevation.
 
 ## Configuration
 
@@ -60,7 +56,7 @@ Project-local JSON config file (`.sandbox/config.json` in the project root). Dev
 ```
 
 Mount semantics:
-- `source` — absolute path on the host (or `.` for project root, `~` for host user's home). The project root is the folder given to the `sbx start` that set the sandbox up — also when `--config` points elsewhere.
+- `source` — absolute path on the host (or `.` for project root, `~` for host user's home). The project root is the folder given to `sbx create` — also when `--config` points elsewhere.
 - `target` — relative path under the sandbox workspace. `"repo"` resolves to `C:\Users\<sandbox-user>\<sandbox-name>\repo`.
 - Supports both folders and individual files.
 - Target names must be unique within a config. Duplicate targets are rejected at parse time.
@@ -112,9 +108,11 @@ See Network mechanism for implementation details.
 ```
 sbx install                 # one-time setup (elevated)
 sbx init                    # scaffolds .sandbox/config.json in current directory
-sbx start [name] [--config file] [--name alias]
-                            # opens an interactive shell inside the sandbox; sets the
-                            # sandbox up or brings it up to date first (elevated when needed)
+sbx create [path] [--config file] [--name alias]
+                            # sets up the sandbox for project folder [path] (default: current dir)
+                            # from <path>\.sandbox\config.json, or from --config (elevated)
+sbx start [name]            # opens an interactive shell inside the sandbox; brings it
+                            # up to date first (elevated when mounts need repair)
 sbx stop [name]             # terminates all of the sandbox's sessions
 sbx destroy [name]          # tears down sandbox (elevated)
 sbx list                    # shows all sandboxes and their state
@@ -126,9 +124,13 @@ sbx uninstall               # removes all sandbox infrastructure (elevated)
 
 `[name]` — optional sandbox name (alias), project path, or the sandbox's config file path. Defaults to the current directory.
 
-`sbx start` on a project folder with no sandbox sets one up from `<folder>\.sandbox\config.json`, or from `--config`. Name defaults to the folder name; `--name` overrides. A name that isn't an existing sandbox and isn't a folder → one-line error. A file passed as the folder → one-line error that points to `--config`. `--config` and `--name` only take effect at set-up.
+`sbx create` takes a project folder. Passing a file there is a one-line error that points to `--config`. Name defaults to the folder name; `--name` overrides.
 
-`sbx start` on a running sandbox prints `sandbox already running. attaching to it..`, waits 1 s, then opens another session — a new runner and shell in the same sandbox (same synthetic SID, mounts, network preset). Sessions are independent: exiting one leaves the others running. An unknown name or path is reported as a one-line error with a non-zero exit code — never a Python traceback. So is a sandbox that fails to start after the runner launched (e.g. the shell can't be created): `sbx start` names the runner log, `C:\Users\Public\sbx-runner.log`, instead of returning silently.
+`sbx start` never creates a sandbox. On a project folder with no sandbox it gives a one-line error pointing to `sbx create`.
+
+`sbx start` on a running sandbox prints `sandbox already running. attaching to it..`, waits 1 s, then opens another session — a new runner and shell in the same sandbox (same synthetic SID, mounts, network preset). Sessions are independent: exiting one leaves the others running.
+
+An unknown name or path is reported as a one-line error with a non-zero exit code — never a Python traceback. So is a sandbox that fails to start after the runner launched (e.g. the shell can't be created): `sbx start` names the runner log, `C:\Users\Public\sbx-runner.log`, instead of returning silently.
 
 #### Start reconciliation
 
@@ -166,13 +168,13 @@ Fullscreen terminal application showing:
 
 ## Edge cases
 
-- Source path in a mount doesn't exist → refuse to start, report which mount failed.
+- Source path in a mount doesn't exist → refuse to create or start, report which mount failed.
 - Bind link target already exists (e.g. leftover from a crashed destroy) → clean it up, log a warning.
 - Destroying a running sandbox → stop all its sessions first, then destroy.
 - Multiple sandboxes mounting the same source folder → allowed (different per-sandbox SIDs, independent bind links).
 - Shared user account already exists from a previous install → detect and reuse.
-- Sandbox name collision (two projects with the same directory name) → refuse set-up, user must supply `--name` with a different alias.
-- `--name` on a project folder that already has a sandbox under another name → refuse with a one-line error until decided (see Follow-ups).
+- Sandbox name collision (two projects with the same directory name) → refuse creation, user must supply `--name` with a different alias.
+- `sbx create` on a project folder that already has a sandbox (any name) → refuse with a one-line error until decided (see Follow-ups).
 - Synthetic SID collision → astronomically unlikely (randomly generated), but check and regenerate if it happens.
 
 ---
@@ -214,7 +216,7 @@ Because the token is fully restricted (not WRITE_RESTRICTED), both reads and wri
 - Mount targets appear as bind links inside the sandbox user's home directory, under a per-sandbox subdirectory (`C:\Users\sbx-user\<sandbox-name>\`).
 - Each mount's backing path gets two read+write ACEs: the per-sandbox synthetic SID (passes the restricted check) and the local group `sbx-users` (passes the normal check). Install creates the group; `sbx-user` is its only member. Another sandbox passes the group check but fails the restricted check.
 - Destroy removes the sandbox SID's ACE, and the group's ACE unless another sandbox still mounts the same source.
-- The engine manages bind links and ACLs during sandbox start (set-up and reconciliation) and destroy.
+- The engine manages bind links and ACLs during sandbox create, start (reconciliation) and destroy.
 
 #### System paths read-only
 
@@ -311,7 +313,7 @@ Discoveries that affect the engine implementation:
 - TUI detailed design and interaction spec.
 - Proxy implementation choice.
 - Whether the engine should support "hot" config changes (modify mounts on a running sandbox) or keep applying them once all sessions end.
-- `--name` on a project folder that already has a sandbox under another name — rename it, or keep refusing.
+- `sbx create --name foo` on a project folder that already has a sandbox under another name — rename it, or keep refusing.
 - Log capture and forwarding from sandbox processes.
 
 ## Known limitations
