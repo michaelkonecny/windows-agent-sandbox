@@ -236,11 +236,11 @@ def init(ctx: click.Context, project_path: str) -> None:
               help="Config file (default: <project>/.sandbox/config.json).")
 @click.option("--name", "-n", default=None, help="Sandbox name.")
 @click.pass_context
-def create(
+def register(
     ctx: click.Context, project_path: str, config_path: str | None, name: str | None,
 ) -> None:
-    record = _engine(ctx).create(project_path, config_path, name)
-    click.echo(f"sandbox created: {record.name} (SID {record.synthetic_sid})")
+    record = _engine(ctx).register(project_path, config_path, name)
+    click.echo(f"sandbox registered: {record.name} (SID {record.synthetic_sid})")
 
 
 def _attach_notice() -> None:
@@ -290,9 +290,9 @@ def stop(ctx: click.Context, sandbox: str) -> None:
 @main.command()
 @click.argument("sandbox", default=".")
 @click.pass_context
-def destroy(ctx: click.Context, sandbox: str) -> None:
-    _engine(ctx).destroy(sandbox)
-    click.echo("sandbox destroyed.")
+def unregister(ctx: click.Context, sandbox: str) -> None:
+    _engine(ctx).unregister(sandbox)
+    click.echo("sandbox unregistered.")
 
 
 @main.command()

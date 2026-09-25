@@ -221,15 +221,15 @@ def installed(world: World) -> World:
 
 def _recreate(project: Project, mounts: list[dict], network: str) -> None:
     if project.name in sbx_list():
-        sbx("destroy", str(project.path), check=True)
+        sbx("unregister", str(project.path), check=True)
     write_config(project.path, mounts, "cmd", network)
-    sbx("create", str(project.path), check=True)
+    sbx("register", str(project.path), check=True)
 
 
 @pytest.fixture(scope="session")
 def pair(installed: World) -> World:
     """sbxsys-a (network none, plus a single-file mount) and sbxsys-b
-    (claude-api-only), both freshly created."""
+    (claude-api-only), both freshly registered."""
     w = installed
     _recreate(w.a, [
         {"source": ".", "target": "repo"},

@@ -23,8 +23,8 @@ def test_subcommands_exist(runner):
     """Test 66: Each subcommand maps to correct engine method, returns exit 0."""
     result = runner.invoke(main, ["--help"])
     assert result.exit_code == 0
-    for cmd in ("install", "init", "create", "start", "stop",
-                "destroy", "uninstall", "list", "status"):
+    for cmd in ("install", "init", "register", "start", "stop",
+                "unregister", "uninstall", "list", "status"):
         assert cmd in result.output
 
 
@@ -48,14 +48,14 @@ def test_list_empty(runner, tmp_path):
 
 def test_engine_error_returns_nonzero(runner, tmp_path):
     """Test 67: Engine error → non-zero exit code and human-readable stderr."""
-    result = runner.invoke(main, ["create", str(tmp_path / "nope.json")])
+    result = runner.invoke(main, ["register", str(tmp_path / "nope.json")])
     assert result.exit_code != 0
 
 
 @pytest.mark.integration
 def test_e2e_cli_lifecycle(tmp_path):
-    """Test 72: end-to-end CLI lifecycle — init, create, start (send
-    command, read output), stop, destroy.  Exercises the same flow a
+    """Test 72: end-to-end CLI lifecycle — init, register, start (send
+    command, read output), stop, unregister.  Exercises the same flow a
     user hits manually."""
     import sys
     from sbx import winapi
@@ -96,9 +96,9 @@ def test_e2e_cli_lifecycle(tmp_path):
             "network": "none",
         }))
 
-        # create (mock elevation for mount operations)
+        # register (mock elevation for mount operations)
         with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-            res = runner.invoke(main, ["create", str(project)])
+            res = runner.invoke(main, ["register", str(project)])
         assert res.exit_code == 0, res.output
 
         # start via engine API (CLI start blocks in _interactive_session)
@@ -138,9 +138,9 @@ def test_e2e_cli_lifecycle(tmp_path):
         rec = Store(store_file).get(project)
         assert rec.state == SandboxState.stopped
 
-        # destroy (mock elevation for mount cleanup)
+        # unregister (mock elevation for mount cleanup)
         with mock.patch("sbx.engine.run_elevated", return_value={"destroyed": True}):
-            res = runner.invoke(main, ["destroy", str(project)])
+            res = runner.invoke(main, ["unregister", str(project)])
         assert res.exit_code == 0, res.output
 
         # verify sandbox removed from store
@@ -149,7 +149,7 @@ def test_e2e_cli_lifecycle(tmp_path):
 
 @pytest.fixture
 def piped_sandbox(tmp_path):
-    """A created cmd sandbox whose store and credentials live under a
+    """A registered cmd sandbox whose store and credentials live under a
     temp LOCALAPPDATA, so a `python -m sbx start` subprocess can find it."""
     import sys
     from sbx.elevation import run_elevated
@@ -181,7 +181,7 @@ def piped_sandbox(tmp_path):
     name = f"piped-{os.getpid()}"
     engine = Engine(store=Store(appdata / "sbx" / "sandboxes.json"))
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(project, name=name)
+        engine.register(project, name=name)
 
     env = dict(os.environ, LOCALAPPDATA=str(appdata), PYTHONPATH=project_dir)
     yield project, env
@@ -244,11 +244,11 @@ def test_start_reports_runner_failure(runner):
     assert "sbx-runner.log" in result.output
 
 
-def test_create_file_argument_is_one_line_error(runner, tmp_path):
-    """Test 109: `sbx create <file>` → one-line error naming --config."""
+def test_register_file_argument_is_one_line_error(runner, tmp_path):
+    """Test 109: `sbx register <file>` → one-line error naming --config."""
     f = tmp_path / "config.json"
     f.write_text("{}")
-    result = runner.invoke(main, ["create", str(f)])
+    result = runner.invoke(main, ["register", str(f)])
     assert result.exit_code == 1
     assert result.output.strip().startswith("error:")
     assert "--config" in result.output

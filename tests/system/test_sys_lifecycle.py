@@ -50,19 +50,19 @@ def test_75_install_again(installed):
     assert _sbx_rules(sid) == installed.notes["rules"], "firewall rules changed or duplicated"
 
 
-def test_76_init_create(installed):
+def test_76_init_register(installed):
     a = installed.a
     installed.notes["a_before"] = None
     res = sbx("init", str(a.path))
     assert res.returncode == 0, res.stderr
     installed.notes["a_before"] = _snapshot(a.path)
 
-    res = sbx("create", str(a.path))
+    res = sbx("register", str(a.path))
     assert res.returncode == 0, res.stderr
 
     listing = {p.name for p in (WORKSPACE / a.name / "repo").iterdir()}
     assert {"secret.txt", ".sandbox"} <= listing
-    assert sbx_list().get(a.name) == "created"
+    assert sbx_list().get(a.name) == "registered"
 
 
 def test_77_start_unprivileged(installed):
@@ -111,16 +111,16 @@ def test_78_stop_kills_tree(installed):
         s.kill()
 
 
-def test_79_destroy(installed):
+def test_79_unregister(installed):
     a = installed.a
     sid = sbx_status(a.path)["sid"]
     assert hostwin.acl_mentions(str(a.path), sid), "sandbox SID never granted on project dir"
 
-    res = sbx("destroy", str(a.path))
+    res = sbx("unregister", str(a.path))
     assert res.returncode == 0, res.stderr
 
-    assert not (WORKSPACE / a.name / "repo").exists(), "bind link survived destroy"
-    assert not hostwin.acl_mentions(str(a.path), sid), "sandbox SID ACE survived destroy"
+    assert not (WORKSPACE / a.name / "repo").exists(), "bind link survived unregister"
+    assert not hostwin.acl_mentions(str(a.path), sid), "sandbox SID ACE survived unregister"
     assert a.name not in sbx_list()
     assert _snapshot(a.path) == installed.notes["a_before"], "project files changed"
 

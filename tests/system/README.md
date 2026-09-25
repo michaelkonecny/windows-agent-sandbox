@@ -1,6 +1,6 @@
 # System tests
 
-Black-box tests of what a user gets from `sbx install` → `sbx create` → `sbx start`: every step runs through the `sbx` CLI as a subprocess, with no mocks and no hand-made grants.
+Black-box tests of what a user gets from `sbx install` → `sbx register` → `sbx start`: every step runs through the `sbx` CLI as a subprocess, with no mocks and no hand-made grants.
 
 Meant for a disposable VM. The suite:
 

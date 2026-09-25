@@ -49,7 +49,7 @@ class Engine:
     def init(self, project_path: str | Path) -> Path:
         return scaffold_config(Path(project_path))
 
-    def create(
+    def register(
         self,
         project_path: str | Path = ".",
         config_path: str | Path | None = None,
@@ -97,14 +97,14 @@ class Engine:
         record = SandboxRecord(
             project_path=project_path,
             name=name,
-            state=SandboxState.created,
+            state=SandboxState.registered,
             synthetic_sid=sid,
             config_path=config_path,
             sessions=[],
             created_at=datetime.now(),
         )
         self.store.add(record)
-        log.info("created sandbox %s (SID %s)", name, sid)
+        log.info("registered sandbox %s (SID %s)", name, sid)
         return record
 
     def start(
@@ -115,7 +115,7 @@ class Engine:
     ) -> StartHandle:
         """Open a new session. A sandbox that isn't running is brought up to
         date first (see spec, Start reconciliation); one that is gets
-        `on_attach` called instead. Never creates a sandbox.
+        `on_attach` called instead. Never registers a sandbox.
         size: the host terminal's (cols, rows); None for the default."""
         from sbx import process
         from sbx.network import register_sandbox
@@ -123,7 +123,7 @@ class Engine:
         try:
             record = self._resolve(sandbox)
         except SandboxError as e:
-            raise SandboxError(f"{e} — create one with: sbx create")
+            raise SandboxError(f"{e} — register one with: sbx register")
         if not is_installed():
             raise SandboxError("sbx is not installed — run: sbx install")
         record = self._prune(record)
@@ -233,7 +233,7 @@ class Engine:
             log.warning("deregister failed: %s", e)
         self.store.remove_session(record.project_path, session)
 
-    def destroy(self, sandbox: str | Path) -> None:
+    def unregister(self, sandbox: str | Path) -> None:
         record = self._resolve(sandbox)
         project_path = record.project_path
 
@@ -242,14 +242,14 @@ class Engine:
 
         run_elevated("destroy_mounts", {"sandbox_name": record.name})
         self.store.remove(project_path)
-        log.info("destroyed sandbox %s", record.name)
+        log.info("unregistered sandbox %s", record.name)
 
     def uninstall(self) -> None:
         for record in self.store.list():
             try:
-                self.destroy(record.project_path)
+                self.unregister(record.project_path)
             except Exception as e:
-                log.warning("failed to destroy %s: %s", record.name, e)
+                log.warning("failed to unregister %s: %s", record.name, e)
 
         from sbx.network import stop_proxy
         stop_proxy()

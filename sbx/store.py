@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 
 class SandboxState(enum.Enum):
-    created = "created"
+    registered = "registered"
     running = "running"
     stopped = "stopped"
 
@@ -56,11 +56,15 @@ def _serialize(rec: SandboxRecord) -> dict:
     }
 
 
+_LEGACY_STATES = {"created": "registered"}
+
+
 def _deserialize(d: dict) -> SandboxRecord:
     return SandboxRecord(
         project_path=Path(d["project_path"]),
         name=d["name"],
-        state=SandboxState(d["state"]),
+        # Records written before the register rename say "created".
+        state=SandboxState(_LEGACY_STATES.get(d["state"], d["state"])),
         synthetic_sid=d["synthetic_sid"],
         config_path=Path(d["config_path"]),
         # Records written before sessions existed have none.
