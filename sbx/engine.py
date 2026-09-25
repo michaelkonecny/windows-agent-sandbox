@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -18,7 +19,7 @@ from sbx.config import (
 )
 from sbx import mounts, winapi
 from sbx.elevation import run_elevated
-from sbx.errors import SandboxError
+from sbx.errors import ProcessError, SandboxError
 from sbx.identity import generate_sid, is_installed
 from sbx.mounts import MountSpec
 from sbx.process import SHELL_EXECUTABLES, StartHandle, resolve_shell
@@ -27,13 +28,46 @@ from sbx.store import SandboxRecord, SandboxState, Session, Store
 log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class PreparedStart:
+    """A sandbox checked (and reconciled) for a new session; nothing launched.
+    mounts_differ is only meaningful when attaching."""
+    record: SandboxRecord
+    attaching: bool
+    mounts_differ: bool
+    config: SandboxConfig
+    shell_path: str
+
+
 class Engine:
-    def __init__(self, store: Store | None = None) -> None:
+    def __init__(
+        self,
+        store: Store | None = None,
+        on_elevate: Callable[[str], None] | None = None,
+    ) -> None:
+        """on_elevate: called with the operation name right before each UAC
+        prompt — a UI shows its waiting overlay from it."""
         self.store = store or Store()
+        self.on_elevate = on_elevate
         self._handles: dict[str, StartHandle] = {}  # by session id
 
+    def _elevate(self, operation: str, args: dict | None = None) -> dict:
+        if self.on_elevate is not None:
+            self.on_elevate(operation)
+        return run_elevated(operation, args)
+
+    def is_installed(self) -> bool:
+        return is_installed()
+
+    def shell_found(self, kind: ShellKind) -> bool:
+        try:
+            resolve_shell(kind)
+        except ProcessError:
+            return False
+        return True
+
     def install(self) -> dict:
-        run_elevated("install")
+        self._elevate("install")
         warnings = []
         for kind in ShellKind:
             path = SHELL_EXECUTABLES.get(kind)
@@ -86,7 +120,7 @@ class Engine:
             MountSpec(source=m.source, target=m.target, sandbox_sid=sid)
             for m in cfg.mounts
         ]
-        run_elevated("create_mounts", {
+        self._elevate("create_mounts", {
             "sandbox_name": name,
             "specs": [
                 {"source": str(s.source), "target": s.target, "sandbox_sid": s.sandbox_sid}
@@ -107,19 +141,10 @@ class Engine:
         log.info("registered sandbox %s (SID %s)", name, sid)
         return record
 
-    def start(
-        self,
-        sandbox: str | Path,
-        on_attach: Callable[[], None] | None = None,
-        size: tuple[int, int] | None = None,
-    ) -> StartHandle:
-        """Open a new session. A sandbox that isn't running is brought up to
-        date first (see spec, Start reconciliation); one that is gets
-        `on_attach` called instead. Never registers a sandbox.
-        size: the host terminal's (cols, rows); None for the default."""
-        from sbx import process
-        from sbx.network import register_sandbox
-
+    def prepare_start(self, sandbox: str | Path) -> PreparedStart:
+        """Checks for a new session. A sandbox that isn't running is brought
+        up to date (see spec, Start reconciliation) — the only step that may
+        elevate. Raises on refusal. Launches nothing; never registers."""
         try:
             record = self._resolve(sandbox)
         except SandboxError as e:
@@ -134,11 +159,12 @@ class Engine:
             MountSpec(source=m.source, target=m.target, sandbox_sid=record.synthetic_sid)
             for m in cfg.mounts
         ]
-        if record.state == SandboxState.running:
-            if on_attach is not None:
-                on_attach()
+        attaching = record.state == SandboxState.running
+        differ = False
+        if attaching:
             # Changing mounts under a live session would pull files out from under it.
-            if mounts.differs(record.name, specs):
+            differ = mounts.differs(record.name, specs)
+            if differ:
                 log.warning(
                     "config mounts changed — they apply once all sessions of %s end",
                     record.name,
@@ -146,10 +172,20 @@ class Engine:
         else:
             fix = mounts.inspect(record.name, specs)
             if not fix.empty():
-                run_elevated("repair_mounts", {
+                self._elevate("repair_mounts", {
                     "sandbox_name": record.name, "repair": fix.to_dict(),
                 })
+        return PreparedStart(record, attaching, differ, cfg, shell_path)
 
+    def run_session(
+        self, prepared: PreparedStart, size: tuple[int, int] | None = None,
+    ) -> StartHandle:
+        """Open a new session in the prepared sandbox.
+        size: the host terminal's (cols, rows); None for the default."""
+        from sbx import process
+        from sbx.network import register_sandbox
+
+        record, cfg = prepared.record, prepared.config
         proxy_port = None
         if cfg.network != NetworkPreset.none:
             from sbx.network import ensure_proxy_running
@@ -162,7 +198,7 @@ class Engine:
         handle = process.start_sandbox(
             sandbox_name=record.name,
             sandbox_sid=record.synthetic_sid,
-            shell=shell_path,
+            shell=prepared.shell_path,
             network_preset=cfg.network,
             proxy_port=proxy_port,
             **({"size": size} if size else {}),
@@ -240,7 +276,7 @@ class Engine:
         if record.state == SandboxState.running:
             self.stop(record.name)
 
-        run_elevated("destroy_mounts", {"sandbox_name": record.name})
+        self._elevate("destroy_mounts", {"sandbox_name": record.name})
         self.store.remove(project_path)
         log.info("unregistered sandbox %s", record.name)
 
@@ -253,7 +289,7 @@ class Engine:
 
         from sbx.network import stop_proxy
         stop_proxy()
-        run_elevated("uninstall_cleanup")
+        self._elevate("uninstall_cleanup")
         log.info("uninstalled sbx")
 
     def _resolve(self, sandbox: str | Path) -> SandboxRecord:
