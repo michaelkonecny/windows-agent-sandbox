@@ -9,7 +9,7 @@ import pytest
 
 from sbx.config import NetworkPreset, ShellKind
 from sbx.engine import Engine
-from sbx.errors import SandboxError
+from sbx.errors import ProcessError, SandboxError
 from sbx.store import SandboxRecord, SandboxState, Session, Store
 
 
@@ -41,6 +41,10 @@ def config_path(tmp_project):
         "network": "none",
     }))
     return config_file
+
+
+def _start(engine, sandbox):
+    return engine.run_session(engine.prepare_start(sandbox))
 
 
 def _make_record(project_path, name="test", state=SandboxState.registered):
@@ -108,7 +112,7 @@ def test_start_missing_shell(engine, config_path, tmp_project):
 
     with mock.patch("sbx.process.resolve_shell", side_effect=SandboxError("shell not found: pwsh")):
         with pytest.raises(SandboxError, match="shell not found"):
-            engine.start(tmp_project)
+            engine.prepare_start(tmp_project)
 
 
 def test_unregister_running_sandbox(engine, config_path, tmp_project):
@@ -199,7 +203,7 @@ def test_interactive_shell(tmp_path):
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
         engine.register(config_file.parent.parent, name="itest")
 
-    handle = engine.start(project)
+    handle = _start(engine, project)
     try:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -331,7 +335,7 @@ def test_start_without_sandbox_points_to_register(engine, launch, tmp_project):
     """Test 127: no record for the folder → error naming sbx register."""
     with mock.patch("sbx.engine.run_elevated") as elevated:
         with pytest.raises(SandboxError, match="sbx register"):
-            engine.start(tmp_project)
+            engine.prepare_start(tmp_project)
     elevated.assert_not_called()
     assert launch.count == 0
 
@@ -341,7 +345,7 @@ def test_start_before_install_points_to_install(engine, launch, registered, monk
     monkeypatch.setattr("sbx.engine.is_installed", lambda: False)
     with mock.patch("sbx.engine.run_elevated") as elevated:
         with pytest.raises(SandboxError, match="sbx install"):
-            engine.start(registered)
+            engine.prepare_start(registered)
     elevated.assert_not_called()
     assert launch.count == 0
 
@@ -349,29 +353,30 @@ def test_start_before_install_points_to_install(engine, launch, registered, monk
 def test_start_elevates_only_on_drift(engine, launch, registered):
     """Test 129: nothing to fix → no elevation; drift → one repair_mounts."""
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(registered)
+        _start(engine, registered)
     elevated.assert_not_called()
     engine.stop(registered)
 
     launch.repair = MountRepair(relink=[MountSpec(registered, "repo", "S-1-42-1-2-3-4")])
     with mock.patch("sbx.engine.run_elevated", return_value={}) as elevated:
-        engine.start(registered)
+        prepared = engine.prepare_start(registered)
+    assert launch.count == 1  # the first start only: prepare launches nothing
+    assert not prepared.attaching
     elevated.assert_called_once()
     assert elevated.call_args.args[0] == "repair_mounts"
     assert elevated.call_args.args[1]["repair"] == launch.repair.to_dict()
 
 
 def test_start_on_running_sandbox_attaches(engine, launch, registered, monkeypatch):
-    """Test 130: on_attach once, before launch; no reconciliation; two sessions."""
-    engine.start(registered)
+    """Test 130: attaching; no reconciliation, nothing launched; run_session → two sessions."""
+    _start(engine, registered)
     events = []
     monkeypatch.setattr("sbx.mounts.inspect", lambda *a: events.append("inspect"))
-    real_start = launch.start_sandbox
-    monkeypatch.setattr("sbx.process.start_sandbox",
-                        lambda **kw: (events.append("launch"), real_start(**kw))[1])
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(registered, on_attach=lambda: events.append("attach"))
-    assert events == ["attach", "launch"]
+        prepared = engine.prepare_start(registered)
+    assert prepared.attaching and not prepared.mounts_differ
+    assert events == [] and launch.count == 1
+    engine.run_session(prepared)
     elevated.assert_not_called()
     rec = engine.store.get(registered)
     assert rec.state == SandboxState.running
@@ -379,19 +384,20 @@ def test_start_on_running_sandbox_attaches(engine, launch, registered, monkeypat
 
 
 def test_attach_warns_when_mounts_changed(engine, launch, registered, monkeypatch, caplog):
-    """Test 131: attach with changed config mounts → warning, mounts untouched."""
-    engine.start(registered)
+    """Test 131: attach with changed config mounts → mounts_differ, warning, mounts untouched."""
+    _start(engine, registered)
     monkeypatch.setattr("sbx.mounts.differs", lambda name, specs: True)
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(registered, on_attach=lambda: None)
+        prepared = engine.prepare_start(registered)
+    assert prepared.attaching and prepared.mounts_differ
     elevated.assert_not_called()
     assert any("once all sessions" in r.getMessage() for r in caplog.records)
 
 
 def test_session_ended_keeps_other_sessions(engine, launch, registered):
     """Test 132: one of two sessions ends → still running; the last → stopped."""
-    engine.start(registered)
-    engine.start(registered, on_attach=lambda: None)
+    _start(engine, registered)
+    _start(engine, registered)
     deregistered = []
     with mock.patch("sbx.network.deregister_sandbox", side_effect=deregistered.append):
         engine.session_ended(registered, "s1")
@@ -409,17 +415,44 @@ def test_start_prunes_dead_sessions(engine, launch, registered):
     inspected = []
     with mock.patch("sbx.mounts.inspect",
                     side_effect=lambda *a: inspected.append(1) or MountRepair()):
-        engine.start(registered, on_attach=lambda: pytest.fail("attached to a dead sandbox"))
+        prepared = engine.prepare_start(registered)
+    assert not prepared.attaching
+    engine.run_session(prepared)
     assert inspected == [1]
     assert [s.id for s in engine.store.get(registered).sessions] == ["s1"]
 
 
 def test_stop_ends_every_session(engine, launch, registered):
     """Stop terminates every session's Job Object and marks the sandbox stopped."""
-    engine.start(registered)
-    engine.start(registered, on_attach=lambda: None)
+    _start(engine, registered)
+    _start(engine, registered)
     with mock.patch("sbx.process.stop_job") as stop_job:
         engine.stop(registered)
     assert sorted(c.args[0] for c in stop_job.call_args_list) == ["job-1", "job-2"]
     rec = engine.store.get(registered)
     assert rec.state == SandboxState.stopped and rec.sessions == []
+
+
+def test_on_elevate_called_before_each_prompt(tmp_store, config_path, tmp_project):
+    """E5: on_elevate gets the operation name right before each run_elevated."""
+    events = []
+    engine = Engine(store=tmp_store, on_elevate=lambda op: events.append(("prompt", op)))
+    with mock.patch("sbx.engine.run_elevated",
+                    side_effect=lambda op, args=None: events.append(("run", op)) or {}):
+        engine.register(tmp_project)
+        engine.unregister(tmp_project)
+    assert events == [
+        ("prompt", "create_mounts"), ("run", "create_mounts"),
+        ("prompt", "destroy_mounts"), ("run", "destroy_mounts"),
+    ]
+
+
+def test_is_installed_and_shell_found(engine, monkeypatch):
+    """The TUI asks the engine, not identity/process, what this machine has."""
+    monkeypatch.setattr("sbx.engine.is_installed", lambda: True)
+    assert engine.is_installed()
+    monkeypatch.setattr("sbx.engine.resolve_shell",
+                        lambda kind: "cmd.exe" if kind == ShellKind.cmd else
+                        (_ for _ in ()).throw(ProcessError("shell not found")))
+    assert engine.shell_found(ShellKind.cmd)
+    assert not engine.shell_found(ShellKind.pwsh)
