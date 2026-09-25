@@ -86,7 +86,7 @@ Role: manage the shared sandbox user account, its group, credentials, install-ti
 Role: set up and tear down filesystem isolation for a sandbox.
 
 - Holds: bind link creation/removal (`BfSetupFilter`/`BfRemoveMapping`), ACL management on backing paths (grant per-sandbox SID and the `sbx-users` group via `SetEntriesInAcl` + `SetNamedSecurityInfo`), ACL cleanup on destroy, reconciliation (`inspect` finds drift unprivileged, `repair` fixes it elevated).
-- Notes: two ACEs per backing path — the per-sandbox SID passes the restricted-SID check, the group passes the normal check; the account SID itself can't be used because every sandbox's RestrictedSids contain it. Destroy removes the group ACE only when no other sandbox's mount metadata names the same source. All operations except `inspect` require elevation — callers must go through the elevation module. `inspect` compares the config's mounts with the stored mount metadata, reads each source's DACL for the two ACEs, and checks each bind link is live — liveness method pending the bind-link spike (see Open decisions). A changed mount (same target, new source) is a remove plus an add. Bind link virtual paths live under `C:\Users\sbx-user\<sandbox-name>\`. Leftover bind links from a crashed destroy are detected and cleaned up.
+- Notes: two ACEs per backing path — the per-sandbox SID passes the restricted-SID check, the group passes the normal check; the account SID itself can't be used because every sandbox's RestrictedSids contain it. Destroy removes the group ACE only when no other sandbox's mount metadata names the same source. All operations except `inspect` require elevation — callers must go through the elevation module. `inspect` compares the config's mounts with the stored mount metadata, reads each source's DACL for the two ACEs, and checks each bind link is live — the virtual path's `(st_ino, st_dev)` equals the source's (see Resolved decisions). A changed mount (same target, new source) is a remove plus an add. Bind link virtual paths live under `C:\Users\sbx-user\<sandbox-name>\`. Leftover bind links from a crashed destroy are detected and cleaned up.
 - Depends on: winapi (bind filter, ACL APIs).
 
 ### tokens
@@ -465,6 +465,7 @@ All paths are `pathlib.Path` objects internally. SIDs are strings (`S-1-...`) ex
 - One token shape for all shells — git-bash no longer runs without RestrictedSids; the logon SID and account SID in RestrictedSids make Cygwin work (see tokens).
 - Proxy port — fixed (47480), so the install-time firewall rule can name it. Control port stays dynamic, authenticated by a per-run secret.
 - Environment — nothing inherited from the host; the shell gets `sbx-user`'s `CreateEnvironmentBlock` plus `HTTPS_PROXY`.
+- Bind-link liveness — compare `os.stat` `(st_ino, st_dev)` of the virtual path and the source. Unprivileged: placeholder dirs inherit `Users` read. Bind links die on reboot (spike poc3, notes.md), so the first start after a reboot repairs every mount.
 - Attach — `sbx start` on a running sandbox opens a new session, not a shared or taken-over one. Each session is independent; no multi-client relay.
 - Attach notice — the engine has no UI, so `prepare_start` returns `attaching`; each frontend shows its own notice before `run_session`.
 - Start split — `prepare_start` + `run_session`, not one call with a before-launch callback: the TUI must show errors and the UAC overlay before `App.suspend()`, and entering a context manager from a callback is awkward.
@@ -473,6 +474,5 @@ All paths are `pathlib.Path` objects internally. SIDs are strings (`S-1-...`) ex
 
 ## Open decisions
 
-- Bind-link liveness check for `mounts.inspect` — unprivileged, cheap. Pending the spike (`poc/poc3_bindlink_reboot.py`; see spec, Assumptions to validate).
 
 - ConPTY window resize propagation — the engine CLI needs to detect its own console resize events and forward them to the pseudo-console via `ResizePseudoConsole`. Straightforward but needs testing across shell types.

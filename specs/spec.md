@@ -141,7 +141,7 @@ Checks `sbx start` runs on an existing, not-running sandbox before launching. Ma
 - Refuse, naming the mount, when a mount source doesn't exist.
 - Diff the config's mounts against the stored mount metadata; apply added, removed and changed mounts.
 - Re-grant the sandbox SID and `sbx-users` ACEs on any source missing them — deleting and re-cloning a folder drops them.
-- Re-create any bind link that isn't live — bind links don't survive a reboot (see Assumptions to validate).
+- Re-create any bind link that isn't live — bind links don't survive a reboot (see Assumptions validated).
 - Refuse when the configured shell isn't found (see Shell).
 
 Network and shell need no reconciliation — `sbx start` reads them from the config on every launch, and WFP rules are install-time and shared.
@@ -281,14 +281,11 @@ Kernel-object security — no sandbox object has a NULL DACL.
 
 ### Assumptions validated
 
-Both PoCs pass on Windows 11 build 22621. Code in `poc/`.
+All PoCs pass on Windows 11 build 22621. Code in `poc/`.
 
 - Bindlink cross-user behaviour — **confirmed**. A bind link created by an admin (via `BfSetupFilter`) is visible and functional for a different local user account. The sandbox user can read and write through the link; writes land in the backing directory.
+- Bind links don't survive a reboot — **confirmed** (`poc/poc3_bindlink_reboot.py`, see notes.md). Microsoft documents this for `CreateBindLink` (a bind link lasts "until it is deleted by calling RemoveBindLink, or until the system is shut down" — [CreateBindLink](https://learn.microsoft.com/en-us/windows/win32/api/bindlink/nf-bindlink-createbindlink)); the spike confirms it for `BfSetupFilter` with flags 0. A live link's virtual path has the backing dir's file ID (`st_ino`, `st_dev`); a dead one is the placeholder dir with its own. An unprivileged host process can stat both.
 - Restricted token + bind link interaction — **confirmed**. A fully restricted token (not WRITE_RESTRICTED) with a synthetic SID in `RestrictedSids` can read and write through bind links when the backing path has an ACE for that SID. Access to paths without a matching ACE is correctly denied.
-
-### Assumptions to validate
-
-- Bind links don't survive a reboot. Microsoft documents this for `CreateBindLink`: a bind link lasts "until it is deleted by calling RemoveBindLink, or until the system is shut down" ([CreateBindLink](https://learn.microsoft.com/en-us/windows/win32/api/bindlink/nf-bindlink-createbindlink)). Not documented for `BfSetupFilter`, which we use. A spike (`poc/poc3_bindlink_reboot.py`) settles on build 22621: (a) whether a `BfSetupFilter` mapping survives a reboot; (b) how an unprivileged process tells a mapping is live. Record findings in notes.md and here.
 
 ### API findings from PoCs
 
