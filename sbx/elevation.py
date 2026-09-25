@@ -8,9 +8,11 @@ from pathlib import Path
 from typing import Callable
 
 from sbx import winapi
-from sbx.errors import ElevationError
+from sbx.errors import ElevationCancelled, ElevationError
 
 log = logging.getLogger(__name__)
+
+ERROR_CANCELLED = 1223  # ShellExecuteEx: the user declined the UAC prompt
 
 _OPERATIONS: dict[str, Callable] = {}
 
@@ -38,7 +40,12 @@ def run_elevated(operation: str, args: dict | None = None) -> dict:
         python = sys.executable
         params = f'-m sbx _elevate "{args_path}" "{result_path}"'
 
-        handle = winapi.shell_execute_elevated(python, params)
+        try:
+            handle = winapi.shell_execute_elevated(python, params)
+        except OSError as e:
+            if e.winerror == ERROR_CANCELLED:
+                raise ElevationCancelled("cancelled — needs admin approval") from e
+            raise ElevationError(f"elevation failed: {e}") from e
         winapi.wait_for_process(handle)
         winapi.close_handle(handle)
 

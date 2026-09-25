@@ -10,6 +10,10 @@ class StoreError(SandboxError): ...
 class ElevationError(SandboxError): ...
 
 
+class ElevationCancelled(ElevationError):
+    """The user declined the UAC prompt; nothing changed."""
+
+
 class MountError(SandboxError): ...
 
 
