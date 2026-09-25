@@ -188,6 +188,10 @@ def _op_setup_test_env(**kwargs) -> dict:
     created = winapi.create_user(SANDBOX_USER, password)
     if not created:
         winapi.set_user_password(SANDBOX_USER, password)
+    # The group `install` creates: start's mount checks look it up.
+    from sbx.identity import SANDBOX_GROUP
+    winapi.create_local_group(SANDBOX_GROUP, "sbx sandbox account")
+    winapi.add_local_group_member(SANDBOX_GROUP, SANDBOX_USER)
 
     user = kwargs.get("user", SANDBOX_USER)
     for path in kwargs.get("grant_paths", []):

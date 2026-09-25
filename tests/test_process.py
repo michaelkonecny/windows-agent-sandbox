@@ -192,6 +192,37 @@ def test_stop_terminates_job(sandbox_name, sandbox_sid, credentials_path):
 
 
 @pytest.mark.integration
+def test_two_sessions_of_one_sandbox(sandbox_name, sandbox_sid, credentials_path):
+    """Test 126: two sessions → two Job Objects and pipe pairs, no clash;
+    closing one leaves the other's shell running."""
+    first = _start(sandbox_name, sandbox_sid, credentials_path)
+    second = _start(sandbox_name, sandbox_sid, credentials_path)
+    try:
+        assert first.job_name != second.job_name
+        assert first.session != second.session
+        _read_output(first, timeout=5)
+        _read_output(second, timeout=5)
+
+        stop_job(first.job_name)
+        winapi.wait_for_process(first.runner_process)
+
+        _send_command(second, "echo SECOND_ALIVE")
+        output = b""
+        deadline = time.monotonic() + 5
+        while b"SECOND_ALIVE" not in output and time.monotonic() < deadline:
+            output += _read_output(second, timeout=1)
+        assert b"SECOND_ALIVE" in output
+    finally:
+        for handle in (first, second):
+            try:
+                stop_job(handle.job_name)
+            except Exception:
+                pass
+            winapi.wait_for_process(handle.runner_process)
+            handle.close()
+
+
+@pytest.mark.integration
 def test_https_proxy_set(sandbox_name, sandbox_sid, credentials_path):
     handle = _start(
         sandbox_name, sandbox_sid, credentials_path,
@@ -366,33 +397,3 @@ def _get_job_pids(job: int) -> list[int]:
     return [info.ProcessIdList[i] for i in range(info.NumberOfProcessIdsInList)]
 
 
-
-@pytest.mark.integration
-def test_two_sessions_of_one_sandbox(sandbox_name, sandbox_sid, credentials_path):
-    """Test 126: two sessions → two Job Objects and pipe pairs, no clash;
-    closing one leaves the other's shell running."""
-    first = _start(sandbox_name, sandbox_sid, credentials_path)
-    second = _start(sandbox_name, sandbox_sid, credentials_path)
-    try:
-        assert first.job_name != second.job_name
-        assert first.session != second.session
-        _read_output(first, timeout=5)
-        _read_output(second, timeout=5)
-
-        stop_job(first.job_name)
-        winapi.wait_for_process(first.runner_process)
-
-        _send_command(second, "echo SECOND_ALIVE")
-        output = b""
-        deadline = time.monotonic() + 5
-        while b"SECOND_ALIVE" not in output and time.monotonic() < deadline:
-            output += _read_output(second, timeout=1)
-        assert b"SECOND_ALIVE" in output
-    finally:
-        for handle in (first, second):
-            try:
-                stop_job(handle.job_name)
-            except Exception:
-                pass
-            winapi.wait_for_process(handle.runner_process)
-            handle.close()
