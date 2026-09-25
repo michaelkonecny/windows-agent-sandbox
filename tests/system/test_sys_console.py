@@ -28,7 +28,7 @@ def _no_traceback(c) -> None:
 
 
 def test_100_journey(installed, console):
-    """init, create, start, work in the sandbox, exit with a code, destroy —
+    """init, register, start, work in the sandbox, exit with a code, unregister —
     all typed into cmd."""
     c = console
     project = installed.project("sbxsys-console")
@@ -36,8 +36,8 @@ def test_100_journey(installed, console):
     try:
         c.line(f"{SBX_TYPED} init {project.path}")
         c.expect("config created")
-        c.line(f"{SBX_TYPED} create {project.path}")
-        c.expect("sandbox created", 120)
+        c.line(f"{SBX_TYPED} register {project.path}")
+        c.expect("sandbox registered", 120)
         enter_sandbox(c, project.path, default_shell)
         c.line(default_shell.calc(6, 7))
         c.expect(r"^42\s*$")
@@ -45,12 +45,12 @@ def test_100_journey(installed, console):
         c.expect("HOST>", 60)
         c.line("echo rc=%errorlevel%")
         c.expect(r"rc=3\b")
-        c.line(f"{SBX_TYPED} destroy {project.path}")
-        c.expect("sandbox destroyed", 120)
+        c.line(f"{SBX_TYPED} unregister {project.path}")
+        c.expect("sandbox unregistered", 120)
         _no_traceback(c)
     finally:
         if project.name in sbx_list():
-            sbx("destroy", str(project.path))
+            sbx("unregister", str(project.path))
 
 
 def test_101_addressing(pair, console):

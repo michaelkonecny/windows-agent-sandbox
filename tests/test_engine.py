@@ -43,7 +43,7 @@ def config_path(tmp_project):
     return config_file
 
 
-def _make_record(project_path, name="test", state=SandboxState.created):
+def _make_record(project_path, name="test", state=SandboxState.registered):
     return SandboxRecord(
         project_path=Path(project_path),
         name=name,
@@ -55,30 +55,30 @@ def _make_record(project_path, name="test", state=SandboxState.created):
     )
 
 
-def test_init_and_create(engine, tmp_project):
-    """Test 58: Init scaffolds config, create reads it back."""
+def test_init_and_register(engine, tmp_project):
+    """Test 58: Init scaffolds config, register reads it back."""
     engine.init(tmp_project)
     config_file = tmp_project / ".sandbox" / "config.json"
     assert config_file.exists()
 
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        record = engine.create(config_file.parent.parent)
+        record = engine.register(config_file.parent.parent)
 
     assert record.name == tmp_project.name
-    assert record.state == SandboxState.created
+    assert record.state == SandboxState.registered
     assert record.synthetic_sid.startswith("S-1-42-")
 
 
-def test_create_invalid_config(engine, tmp_path):
-    """Test 59: Create with invalid config path fails before touching state."""
+def test_register_invalid_config(engine, tmp_path):
+    """Test 59: Register with invalid config path fails before touching state."""
     with pytest.raises(SandboxError, match="config not found"):
-        engine.create(tmp_path)  # a folder with no .sandbox/config.json
+        engine.register(tmp_path)  # a folder with no .sandbox/config.json
 
 
-def test_create_duplicate_name(engine, config_path, tmp_path):
-    """Test 60: Create with duplicate sandbox name is rejected."""
+def test_register_duplicate_name(engine, config_path, tmp_path):
+    """Test 60: Register with duplicate sandbox name is rejected."""
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent, name="dupe")
+        engine.register(config_path.parent.parent, name="dupe")
 
     config2_dir = tmp_path / "proj2" / ".sandbox"
     config2_dir.mkdir(parents=True)
@@ -92,7 +92,7 @@ def test_create_duplicate_name(engine, config_path, tmp_path):
 
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
         with pytest.raises(SandboxError, match="already exists"):
-            engine.create(config2.parent.parent, name="dupe")
+            engine.register(config2.parent.parent, name="dupe")
 
 
 def test_start_missing_shell(engine, config_path, tmp_project):
@@ -104,23 +104,23 @@ def test_start_missing_shell(engine, config_path, tmp_project):
     }))
 
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent)
+        engine.register(config_path.parent.parent)
 
     with mock.patch("sbx.process.resolve_shell", side_effect=SandboxError("shell not found: pwsh")):
         with pytest.raises(SandboxError, match="shell not found"):
             engine.start(tmp_project)
 
 
-def test_destroy_running_sandbox(engine, config_path, tmp_project):
-    """Test 62: Destroy a running sandbox stops it first."""
+def test_unregister_running_sandbox(engine, config_path, tmp_project):
+    """Test 62: Unregister a running sandbox stops it first."""
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent)
+        engine.register(config_path.parent.parent)
 
     engine.store.add_session(tmp_project, Session("s1", 9999, "job-s1"))
 
     with mock.patch.object(engine, "stop") as mock_stop:
         with mock.patch("sbx.engine.run_elevated", return_value={"destroyed": True}):
-            engine.destroy(tmp_project)
+            engine.unregister(tmp_project)
 
     mock_stop.assert_called_once()
     assert engine.store.get(tmp_project) is None
@@ -129,18 +129,18 @@ def test_destroy_running_sandbox(engine, config_path, tmp_project):
 def test_list_sandboxes(engine, config_path, tmp_project, tmp_path):
     """Test 63: List returns all sandboxes with correct states."""
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent, name="sb1")
+        engine.register(config_path.parent.parent, name="sb1")
 
     records = engine.list()
     assert len(records) == 1
     assert records[0].name == "sb1"
-    assert records[0].state == SandboxState.created
+    assert records[0].state == SandboxState.registered
 
 
 def test_status_running(engine, config_path, tmp_project):
     """Test 64: Status on a running sandbox includes live PIDs."""
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent)
+        engine.register(config_path.parent.parent)
 
     engine.store.add_session(tmp_project, Session("s1", 1234, "job-s1"))
     engine.store.add_session(tmp_project, Session("s2", 5678, "job-s2"))
@@ -197,7 +197,7 @@ def test_interactive_shell(tmp_path):
     }))
 
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_file.parent.parent, name="itest")
+        engine.register(config_file.parent.parent, name="itest")
 
     handle = engine.start(project)
     try:
@@ -230,7 +230,7 @@ def test_interactive_shell(tmp_path):
 def test_resolve_by_name_project_or_config(engine, config_path, tmp_project):
     """[name] accepts the sandbox name, the project path, or its config path."""
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
-        engine.create(config_path.parent.parent, name="alias")
+        engine.register(config_path.parent.parent, name="alias")
     for ref in ("alias", str(tmp_project), str(config_path)):
         assert engine.status(ref)["name"] == "alias", ref
 
@@ -240,28 +240,28 @@ def test_resolve_unknown(engine):
         engine.status("nope-not-a-sandbox")
 
 
-def _created_specs(elevated) -> list[dict]:
-    """The mount specs `create` sent to the elevated helper."""
+def _registered_specs(elevated) -> list[dict]:
+    """The mount specs `register` sent to the elevated helper."""
     return elevated.call_args.args[1]["specs"]
 
 
-def test_create_takes_project_folder(engine, config_path, tmp_project):
-    """Test 109: `create <folder>` reads <folder>/.sandbox/config.json."""
+def test_register_takes_project_folder(engine, config_path, tmp_project):
+    """Test 109: `register <folder>` reads <folder>/.sandbox/config.json."""
     with mock.patch("sbx.engine.run_elevated", return_value={}) as elevated:
-        record = engine.create(tmp_project)
+        record = engine.register(tmp_project)
     assert record.project_path == tmp_project
     assert record.config_path == config_path
-    assert _created_specs(elevated)[0]["source"] == str(tmp_project)
+    assert _registered_specs(elevated)[0]["source"] == str(tmp_project)
 
 
-def test_create_defaults_to_current_folder(engine, config_path, tmp_project, monkeypatch):
+def test_register_defaults_to_current_folder(engine, config_path, tmp_project, monkeypatch):
     """Test 109: no argument means the current folder."""
     monkeypatch.chdir(tmp_project)
     with mock.patch("sbx.engine.run_elevated", return_value={}):
-        assert engine.create().project_path == tmp_project
+        assert engine.register().project_path == tmp_project
 
 
-def test_create_config_override_keeps_project_root(engine, tmp_project, tmp_path):
+def test_register_config_override_keeps_project_root(engine, tmp_project, tmp_path):
     """Test 109: --config overrides the file; `.` still means the project folder."""
     other = tmp_path / "elsewhere" / "cfg.json"
     other.parent.mkdir()
@@ -269,16 +269,16 @@ def test_create_config_override_keeps_project_root(engine, tmp_project, tmp_path
         "mounts": [{"source": ".", "target": "repo"}], "shell": "cmd",
     }))
     with mock.patch("sbx.engine.run_elevated", return_value={}) as elevated:
-        record = engine.create(tmp_project, config_path=other)
+        record = engine.register(tmp_project, config_path=other)
     assert record.project_path == tmp_project
     assert record.config_path == other.resolve()
-    assert _created_specs(elevated)[0]["source"] == str(tmp_project)
+    assert _registered_specs(elevated)[0]["source"] == str(tmp_project)
 
 
-def test_create_rejects_a_file_as_project(engine, config_path):
+def test_register_rejects_a_file_as_project(engine, config_path):
     """Test 109: a file where the folder goes points the user to --config."""
     with pytest.raises(SandboxError, match="--config"):
-        engine.create(config_path)
+        engine.register(config_path)
 
 
 # --- start: reconciliation and sessions ----------------------------------
@@ -321,105 +321,105 @@ def launch(monkeypatch):
 
 
 @pytest.fixture
-def created(engine, config_path, tmp_project):
+def registered(engine, config_path, tmp_project):
     with mock.patch("sbx.engine.run_elevated", return_value={}):
-        engine.create(tmp_project)
+        engine.register(tmp_project)
     return tmp_project
 
 
-def test_start_without_sandbox_points_to_create(engine, launch, tmp_project):
-    """Test 127: no record for the folder → error naming sbx create."""
+def test_start_without_sandbox_points_to_register(engine, launch, tmp_project):
+    """Test 127: no record for the folder → error naming sbx register."""
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        with pytest.raises(SandboxError, match="sbx create"):
+        with pytest.raises(SandboxError, match="sbx register"):
             engine.start(tmp_project)
     elevated.assert_not_called()
     assert launch.count == 0
 
 
-def test_start_before_install_points_to_install(engine, launch, created, monkeypatch):
+def test_start_before_install_points_to_install(engine, launch, registered, monkeypatch):
     """Test 128: not installed → error naming sbx install."""
     monkeypatch.setattr("sbx.engine.is_installed", lambda: False)
     with mock.patch("sbx.engine.run_elevated") as elevated:
         with pytest.raises(SandboxError, match="sbx install"):
-            engine.start(created)
+            engine.start(registered)
     elevated.assert_not_called()
     assert launch.count == 0
 
 
-def test_start_elevates_only_on_drift(engine, launch, created):
+def test_start_elevates_only_on_drift(engine, launch, registered):
     """Test 129: nothing to fix → no elevation; drift → one repair_mounts."""
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(created)
+        engine.start(registered)
     elevated.assert_not_called()
-    engine.stop(created)
+    engine.stop(registered)
 
-    launch.repair = MountRepair(relink=[MountSpec(created, "repo", "S-1-42-1-2-3-4")])
+    launch.repair = MountRepair(relink=[MountSpec(registered, "repo", "S-1-42-1-2-3-4")])
     with mock.patch("sbx.engine.run_elevated", return_value={}) as elevated:
-        engine.start(created)
+        engine.start(registered)
     elevated.assert_called_once()
     assert elevated.call_args.args[0] == "repair_mounts"
     assert elevated.call_args.args[1]["repair"] == launch.repair.to_dict()
 
 
-def test_start_on_running_sandbox_attaches(engine, launch, created, monkeypatch):
+def test_start_on_running_sandbox_attaches(engine, launch, registered, monkeypatch):
     """Test 130: on_attach once, before launch; no reconciliation; two sessions."""
-    engine.start(created)
+    engine.start(registered)
     events = []
     monkeypatch.setattr("sbx.mounts.inspect", lambda *a: events.append("inspect"))
     real_start = launch.start_sandbox
     monkeypatch.setattr("sbx.process.start_sandbox",
                         lambda **kw: (events.append("launch"), real_start(**kw))[1])
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(created, on_attach=lambda: events.append("attach"))
+        engine.start(registered, on_attach=lambda: events.append("attach"))
     assert events == ["attach", "launch"]
     elevated.assert_not_called()
-    rec = engine.store.get(created)
+    rec = engine.store.get(registered)
     assert rec.state == SandboxState.running
     assert [s.id for s in rec.sessions] == ["s1", "s2"]
 
 
-def test_attach_warns_when_mounts_changed(engine, launch, created, monkeypatch, caplog):
+def test_attach_warns_when_mounts_changed(engine, launch, registered, monkeypatch, caplog):
     """Test 131: attach with changed config mounts → warning, mounts untouched."""
-    engine.start(created)
+    engine.start(registered)
     monkeypatch.setattr("sbx.mounts.differs", lambda name, specs: True)
     with mock.patch("sbx.engine.run_elevated") as elevated:
-        engine.start(created, on_attach=lambda: None)
+        engine.start(registered, on_attach=lambda: None)
     elevated.assert_not_called()
     assert any("once all sessions" in r.getMessage() for r in caplog.records)
 
 
-def test_session_ended_keeps_other_sessions(engine, launch, created):
+def test_session_ended_keeps_other_sessions(engine, launch, registered):
     """Test 132: one of two sessions ends → still running; the last → stopped."""
-    engine.start(created)
-    engine.start(created, on_attach=lambda: None)
+    engine.start(registered)
+    engine.start(registered, on_attach=lambda: None)
     deregistered = []
     with mock.patch("sbx.network.deregister_sandbox", side_effect=deregistered.append):
-        engine.session_ended(created, "s1")
-        rec = engine.store.get(created)
+        engine.session_ended(registered, "s1")
+        rec = engine.store.get(registered)
         assert rec.state == SandboxState.running
         assert [s.id for s in rec.sessions] == ["s2"]
-        engine.session_ended(created, "s2")
+        engine.session_ended(registered, "s2")
     assert deregistered == ["job-1", "job-2"]
-    assert engine.store.get(created).state == SandboxState.stopped
+    assert engine.store.get(registered).state == SandboxState.stopped
 
 
-def test_start_prunes_dead_sessions(engine, launch, created):
+def test_start_prunes_dead_sessions(engine, launch, registered):
     """Test 133: running with dead runners → pruned, reconciled, fresh start."""
-    engine.store.add_session(created, Session("dead", 4242, "job-dead"))
+    engine.store.add_session(registered, Session("dead", 4242, "job-dead"))
     inspected = []
     with mock.patch("sbx.mounts.inspect",
                     side_effect=lambda *a: inspected.append(1) or MountRepair()):
-        engine.start(created, on_attach=lambda: pytest.fail("attached to a dead sandbox"))
+        engine.start(registered, on_attach=lambda: pytest.fail("attached to a dead sandbox"))
     assert inspected == [1]
-    assert [s.id for s in engine.store.get(created).sessions] == ["s1"]
+    assert [s.id for s in engine.store.get(registered).sessions] == ["s1"]
 
 
-def test_stop_ends_every_session(engine, launch, created):
+def test_stop_ends_every_session(engine, launch, registered):
     """Stop terminates every session's Job Object and marks the sandbox stopped."""
-    engine.start(created)
-    engine.start(created, on_attach=lambda: None)
+    engine.start(registered)
+    engine.start(registered, on_attach=lambda: None)
     with mock.patch("sbx.process.stop_job") as stop_job:
-        engine.stop(created)
+        engine.stop(registered)
     assert sorted(c.args[0] for c in stop_job.call_args_list) == ["job-1", "job-2"]
-    rec = engine.store.get(created)
+    rec = engine.store.get(registered)
     assert rec.state == SandboxState.stopped and rec.sessions == []

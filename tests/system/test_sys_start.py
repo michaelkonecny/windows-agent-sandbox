@@ -36,17 +36,17 @@ def _mounts(**targets: Path) -> list[dict]:
 
 @pytest.fixture
 def fresh(installed, request):
-    """A created, stopped sandbox for one test; destroyed afterwards."""
+    """A registered, stopped sandbox for one test; unregistered afterwards."""
     project = installed.project(f"sbxsys-{request.node.name.split('_')[1]}")
     yield project
     sbx("stop", str(project.path))
     if project.name in sbx_list():
-        sbx("destroy", str(project.path))
+        sbx("unregister", str(project.path))
 
 
 def _create(project, mounts: list[dict], network: str = "none") -> None:
     write_config(project.path, mounts, CMD.name, network)
-    sbx("create", str(project.path), check=True)
+    sbx("register", str(project.path), check=True)
 
 
 def _has_group_ace(path: Path) -> bool:
@@ -108,7 +108,7 @@ def test_110_start_without_sandbox(installed):
     assert res.returncode == 1, res.stdout + res.stderr
     lines = res.stderr.strip().splitlines()
     assert len(lines) == 1 and lines[0].startswith("error:"), res.stderr
-    assert "sbx create" in lines[0]
+    assert "sbx register" in lines[0]
     assert "Traceback" not in res.stderr
     assert project.name not in sbx_list()
     assert not (WORKSPACE / project.name).exists()

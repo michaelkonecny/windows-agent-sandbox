@@ -12,7 +12,7 @@ def _make_record(project_path=None, name="test-sandbox", **kwargs):
     defaults = dict(
         project_path=project_path or Path("C:/test/project"),
         name=name,
-        state=SandboxState.created,
+        state=SandboxState.registered,
         synthetic_sid="S-1-0-42-1-2-3-4",
         config_path=Path("C:/test/project/.sandbox/config.json"),
         sessions=[],
@@ -119,3 +119,15 @@ def test_record_from_before_sessions_loads(store, store_path):
         "pids": [42], "job_handle": None, "created_at": "2026-09-01T00:00:00",
     }}))
     assert store.get(Path("C:/old")).sessions == []
+
+
+def test_record_from_before_register_rename_loads(store, store_path):
+    """Test 135: a stored state of `created` loads as `registered`."""
+    import json
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps({"C:\\old": {
+        "project_path": "C:\\old", "name": "old", "state": "created",
+        "synthetic_sid": "S-1-42-1-2-3-4", "config_path": "C:\\old\\c.json",
+        "sessions": [], "created_at": "2026-09-01T00:00:00",
+    }}))
+    assert store.get(Path("C:/old")).state == SandboxState.registered

@@ -89,12 +89,12 @@ def test_87_shared_source(installed, shell):
     c, d = w.project("sbxsys-c"), w.project("sbxsys-d")
     for p in (c, d):
         if p.name in sbx_list():
-            sbx("destroy", str(p.path), check=True)
+            sbx("unregister", str(p.path), check=True)
         write_config(p.path, [
             {"source": ".", "target": "repo"},
             {"source": str(w.shared), "target": "shared"},
         ], shell.name, "none")
-        sbx("create", str(p.path), check=True)
+        sbx("register", str(p.path), check=True)
     tag = f"{shell.name}-{uuid.uuid4().hex[:6]}"
     try:
         res = run_session(c.path, shell, [
@@ -108,7 +108,7 @@ def test_87_shared_source(installed, shell):
         res.expect("d-read", "OK")
         res.expect("d-write", "OK")
 
-        sbx("destroy", str(c.path), check=True)
+        sbx("unregister", str(c.path), check=True)
         res = run_session(d.path, shell, [
             shell.read("after-read", _in_sandbox(d.name, "shared", f"d-{tag}.txt"), f"D{tag}"),
             shell.write("after-write", _in_sandbox(d.name, "shared", f"d2-{tag}.txt"), "x"),
@@ -118,4 +118,4 @@ def test_87_shared_source(installed, shell):
     finally:
         for p in (c, d):
             if p.name in sbx_list():
-                sbx("destroy", str(p.path))
+                sbx("unregister", str(p.path))
