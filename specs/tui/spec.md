@@ -162,8 +162,9 @@ Name taken:
 ## Sandbox settings
 
 Registered settings:
-  - name
-  - config path
+  - name [unchangeable for now]
+  - project folder [unchangeable for now]
+  - config path [unchangeable for now]
 Config.json contents:
   - these should refresh in case config path changes
   - shell, mounts, networking
@@ -173,8 +174,9 @@ Config.json contents:
 │  Sandbox settings — my-project                         running │
 │                                                                │
 │  Registration                                                  │
-│    Name     [my-project_______________________________]        │
-│    Config   [C:\code\my-project\.sandbox\config.json__]        │
+│    Name     my-project                                         │
+│    Folder   C:\code\my-project                                 │
+│    Config   C:\code\my-project\.sandbox\config.json            │
 │                                                                │
 │  Config                                                        │
 │    Shell    < git-bash >                                       │
@@ -205,19 +207,20 @@ Add mount (a, or Enter on "+ Add mount"):
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Config path points at a missing or invalid file — config section hidden until fixed:
+Config file missing or invalid — config section hidden until the file is restored or fixed:
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  Sandbox settings — my-project                         stopped │
 │                                                                │
 │  Registration                                                  │
-│    Name     [my-project_______________________________]        │
-│    Config   [C:\configs\missing.json__________________]        │
+│    Name     my-project                                         │
+│    Folder   C:\code\my-project                                 │
+│    Config   C:\configs\missing.json                            │
 │                                                                │
 │  ! Config not found: C:\configs\missing.json                   │
 │                                                                │
-│  Ctrl+S save  Esc to go back                                   │
+│  Esc to go back                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
 
