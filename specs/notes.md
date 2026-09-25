@@ -84,6 +84,19 @@ Deviations from `plan.md` and follow-ups noticed during implementation.
   mattered. System tests probe connectivity with CONNECT + plain HTTP instead
   of TLS.
 
+## Spikes
+
+### Bind links across reboot (poc3)
+
+`poc/poc3_bindlink_reboot.py` — questions in spec, Assumptions to validate.
+
+Before reboot (Windows 11 22621, 2026-09-25), PoC link `C:\sbx-poc3\virtual` and the real `test-oneapi/repo` mount:
+- Live link → `os.stat(virtual)` has the backing dir's `st_ino`/`st_dev`; so does the unprivileged probe (LIMITED scheduled task).
+- Host user, unprivileged, can list `C:\Users\sbx-user\<name>\<target>` — the check needs no elevation at the real layout.
+- Marker file in the backing dir visible through the virtual path, elevated and unprivileged.
+
+After reboot: pending.
+
 ## Follow-ups
 
 - Cygwin objects name the account SID — processes and shared memory a
