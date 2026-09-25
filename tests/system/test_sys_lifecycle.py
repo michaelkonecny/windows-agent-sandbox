@@ -10,7 +10,7 @@ import pytest
 import hostwin
 from probes import Shell
 from syshelp import (
-    SBX_HOME, WORKSPACE, LiveSession, host_curl, job_name, sbx, sbx_list,
+    SBX_HOME, WORKSPACE, LiveSession, host_curl, job_names, sbx, sbx_list,
     sbx_status, wait_until,
 )
 
@@ -76,7 +76,7 @@ def test_77_start_unprivileged(installed):
         assert pids, "sbx status lists no PIDs for a running sandbox"
         runner = pids[0]
         assert hostwin.process_owner(runner).lower() == "sbx-user"
-        in_job = hostwin.job_pids(job_name(a.name))
+        in_job = hostwin.job_pids(job_names(a.path)[0])
         assert set(in_job) <= set(pids), f"status PIDs {pids} miss job PIDs {in_job}"
         parents = hostwin.parent_pids()
         shells = [p for p in pids if parents.get(p) == runner]
@@ -97,9 +97,10 @@ def test_78_stop_kills_tree(installed):
     try:
         s.send([DEFAULT_SHELL.background_child(), DEFAULT_SHELL.ready()])
         assert s.wait_probe("ready") == "OK"
-        assert wait_until(lambda: len(hostwin.job_pids(job_name(a.name))) >= 2, 5), \
+        job = job_names(a.path)[0]
+        assert wait_until(lambda: len(hostwin.job_pids(job)) >= 2, 5), \
             "background child never joined the Job Object"
-        pids = set(sbx_status(a.path)["pids"]) | set(hostwin.job_pids(job_name(a.name)))
+        pids = set(sbx_status(a.path)["pids"]) | set(hostwin.job_pids(job))
 
         res = sbx("stop", str(a.path))
         assert res.returncode == 0, res.stderr

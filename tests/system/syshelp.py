@@ -37,11 +37,13 @@ def _env(extra: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
-def sbx(*args: str, timeout: float = 120, check: bool = False) -> subprocess.CompletedProcess:
-    """Run `python -m sbx <args>` from the repo root."""
+def sbx(
+    *args: str, timeout: float = 120, check: bool = False, input: str = "",
+) -> subprocess.CompletedProcess:
+    """Run `python -m sbx <args>` from the repo root, `input` on stdin."""
     res = subprocess.run(
         [sys.executable, "-m", "sbx", *args],
-        cwd=REPO, env=_env(), capture_output=True, text=True,
+        cwd=REPO, env=_env(), capture_output=True, text=True, input=input,
         encoding="utf-8", errors="replace", timeout=timeout,
     )
     if check:
@@ -68,14 +70,22 @@ def sbx_list() -> dict[str, str]:
 
 
 def sbx_status(project: Path) -> dict[str, object]:
+    """`sbx status` as a dict. `sessions`: session id → [runner PID, job
+    members]; `pids`: the first session's list (most tests run one)."""
     out = sbx("status", str(project), check=True).stdout
     info: dict[str, object] = {}
+    sessions: dict[str, list[int]] = {}
     for line in out.splitlines():
         key, sep, value = line.strip().partition(": ")
-        if sep:
+        if not sep:
+            continue
+        if key.startswith("session "):
+            sessions[key.removeprefix("session ")] = ast.literal_eval(value)
+        else:
             info[key] = value
-    if "pids" in info:
-        info["pids"] = ast.literal_eval(str(info["pids"]))
+    info["sessions"] = sessions
+    if sessions:
+        info["pids"] = next(iter(sessions.values()))
     return info
 
 
@@ -96,8 +106,10 @@ def write_config(project: Path, mounts: list[dict], shell: str, network: str) ->
     return path
 
 
-def job_name(sandbox: str) -> str:
-    return JOB_PREFIX + sandbox
+def job_names(project: Path) -> list[str]:
+    """The Job Object name of each live session of the project's sandbox."""
+    info = sbx_status(project)
+    return [f"{JOB_PREFIX}{info['name']}-{session}" for session in info["sessions"]]
 
 
 @dataclass

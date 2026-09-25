@@ -28,7 +28,7 @@ def test_99_runner_dacls_exclude_sandbox(pair):
     reading the DACLs."""
     import hostwin
     from probes import Shell
-    from syshelp import LiveSession, job_name, sbx_status
+    from syshelp import LiveSession, job_names, sbx_status
 
     cmd = Shell("cmd")
     configure(pair.a.path, shell=cmd.name)
@@ -41,7 +41,7 @@ def test_99_runner_dacls_exclude_sandbox(pair):
         allowed = {"SY", hostwin.account_sid(os.environ["USERNAME"])}
         # Unrestricted helpers: the runner and its pseudo-console host —
         # every child of the runner that isn't in the sandbox's job.
-        in_job = set(hostwin.job_pids(job_name(pair.a.name)))
+        in_job = set(hostwin.job_pids(job_names(pair.a.path)[0]))
         helpers = [runner] + [p for p, parent in hostwin.parent_pids().items()
                               if parent == runner and p not in in_job]
         assert len(helpers) >= 2, f"no pseudo-console host found under runner {runner}"
