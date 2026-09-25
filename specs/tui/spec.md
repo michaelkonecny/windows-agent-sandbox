@@ -9,6 +9,8 @@
  ███████    ███████   ████        ███████
 ```
 
+The above logo should appear on the top on all screens. It's very nice.
+
 # Screens
 
 ## Welcome (not installed)
@@ -40,6 +42,8 @@
 │   Ctrl+, for sbx tool-wide settings                            │
 └────────────────────────────────────────────────────────────────┘
 ```
+
+
 
 ## New sandbox
 Logic:
@@ -136,7 +140,7 @@ Folder already has a sandbox:
 │  Folder  C:\code\my-project                                    │
 │  Config  C:\code\my-project\.sandbox\config.json               │
 │                                                                │
-│  Enter to create (asks for admin)  Esc to go back              │
+│  Enter to create   Esc to go back                              │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -150,46 +154,76 @@ Name taken:
 │                                                                │
 │  ! A sandbox named my-project already exists                   │
 │                                                                │
-│  Enter to create (asks for admin)  Esc to go back              │
+│  Enter to create   Esc to go back              │
+└────────────────────────────────────────────────────────────────┘
+```
+
+
+## Sandbox settings
+
+Registered settings:
+  - name
+  - config path
+Config.json contents:
+  - these should refresh in case config path changes
+  - shell, mounts, networking
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Sandbox settings — my-project                         running │
+│                                                                │
+│  Registration                                                  │
+│    Name     [my-project_______________________________]        │
+│    Config   [C:\code\my-project\.sandbox\config.json__]        │
+│                                                                │
+│  Config                                                        │
+│    Shell    < git-bash >                                       │
+│    Network  < claude-api-only >                                │
+│    Mounts                                                      │
+│      source                        target                      │
+│      .                             repo                        │
+│      ~/.config/some-tool.json      config/some-tool.json       │
+│      [+ Add mount ]                                            │
+│                                                                │
+│  ! Mount changes apply once all sessions end                   │
+│                                                                │
+│  ←/→ change  a add mount  Del remove mount                     │
+│  Ctrl+S save  Esc to go back                                   │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Add mount (a, or Enter on "+ Add mount"):
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Add mount                                                     │
+│                                                                │
+│  Source  [C:\Users\me\.gitconfig____________________]          │
+│  Target  [config/.gitconfig_________________________]          │
+│                                                                │
+│  Enter to add  Esc to cancel                                   │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Config path points at a missing or invalid file — config section hidden until fixed:
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Sandbox settings — my-project                         stopped │
+│                                                                │
+│  Registration                                                  │
+│    Name     [my-project_______________________________]        │
+│    Config   [C:\configs\missing.json__________________]        │
+│                                                                │
+│  ! Config not found: C:\configs\missing.json                   │
+│                                                                │
+│  Ctrl+S save  Esc to go back                                   │
 └────────────────────────────────────────────────────────────────┘
 ```
 
 
 
-
-## Register sandbox
-
-```
-┌──────────────────────────────┐
-│  Register sandbox            │
-│                              │
-│  Dir path  [____________]    │
-│  alias     [____________]    │
-│  config path [default]       │
-│                              │
-│  Esc to go back              │
-└──────────────────────────────┘
-```
-
-alias should be pre-filled from dir name
-  - It should mirror the logic used in the CLI.
-    Actually, the logic should live in only one place and be reused in the CLI and here.
-
-## Sandbox settings
-
-```
-┌──────────────────────────────┐
-│  Sandbox edit                │
-│                              │
-│  Shell                       │
-│  Mounts                      │
-│                              │
-│  Networking                  │
-│                              │
-└──────────────────────────────┘
-```
-
-## Settings
+## SBX tool-wide settings
 
 ```
 ┌──────────────────────────────┐
