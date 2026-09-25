@@ -14,8 +14,10 @@ Liveness methods checked, per link:
 Links checked: the PoC's own link, plus every real sandbox mount found in
 %LOCALAPPDATA%\\sbx\\mounts (created by `sbx create`).
 
-Each check runs twice: in this process, and unprivileged — via a one-shot
-LIMITED scheduled task — when this process is elevated.
+Each check runs twice: in this process, and — when this process is
+elevated — again while impersonating a filtered copy of its token
+(Administrators deny-only, LUA_TOKEN, DISABLE_MAX_PRIVILEGE). A LIMITED
+scheduled task was tried first but stayed "Queued" after the reboot.
 
 Usage (elevated for setup/cleanup):
   python poc3_bindlink_reboot.py setup     # create the PoC link, record boot time, run check
@@ -30,7 +32,6 @@ import os
 import subprocess
 import sys
 import time
-import uuid
 
 sys.path.insert(0, os.path.dirname(__file__))
 import winapi
@@ -88,37 +89,47 @@ def probe():
 
 
 def probe_unprivileged():
-    """Run probe() in a LIMITED scheduled task as the logged-on user."""
-    out = rf"{SCRATCH_DIR}\probe-{uuid.uuid4().hex[:8]}.json"
-    wrapper = rf"{SCRATCH_DIR}\probe.cmd"
-    with open(wrapper, "w") as f:
-        f.write(f'@"{sys.executable}" "{os.path.abspath(__file__)}" _probe "{out}"\r\n')
-    task = f"sbx-poc3-{uuid.uuid4().hex[:8]}"
+    """Run probe() while impersonating a filtered, non-admin copy of our token."""
+    from ctypes import wintypes as w
+
+    class SID_AND_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", w.DWORD)]
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = w.HANDLE
+    advapi32.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+    TOKEN_ALL_ACCESS, DISABLE_MAX_PRIVILEGE, LUA_TOKEN = 0xF01FF, 0x1, 0x4
+
+    token = w.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), TOKEN_ALL_ACCESS, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    admins = ctypes.c_void_p()
+    advapi32.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(admins))
+    deny = SID_AND_ATTRIBUTES(admins, 0)
+    filtered = w.HANDLE()
+    if not advapi32.CreateRestrictedToken(
+        token, LUA_TOKEN | DISABLE_MAX_PRIVILEGE, 1, ctypes.byref(deny),
+        0, None, 0, None, ctypes.byref(filtered),
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not advapi32.ImpersonateLoggedOnUser(filtered):
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        subprocess.run(
-            ["schtasks", "/create", "/tn", task, "/tr", f'"{wrapper}"',
-             "/sc", "once", "/st", "00:00", "/rl", "LIMITED", "/it", "/f"],
-            check=True, capture_output=True,
-        )
-        subprocess.run(["schtasks", "/run", "/tn", task], check=True, capture_output=True)
-        for _ in range(60):
-            if os.path.exists(out):
-                time.sleep(0.5)
-                with open(out, encoding="utf-8") as f:
-                    return json.load(f)
-            time.sleep(0.5)
-        return None
+        try:  # control: an admin-only dir must be denied, or the filter didn't take
+            os.listdir(r"C:\Windows\System32\config")
+            log("WARN", "filtered token can read an admin-only dir — not unprivileged")
+        except PermissionError:
+            pass
+        return probe()
     finally:
-        subprocess.run(["schtasks", "/delete", "/tn", task, "/f"], capture_output=True)
-        if os.path.exists(out):
-            os.remove(out)
+        advapi32.RevertToSelf()
+        kernel32.CloseHandle(filtered)
+        kernel32.CloseHandle(token)
 
 
 def report(title, results):
     print(f"\n{title}")
-    if results is None:
-        print("  (no result — unprivileged probe timed out)")
-        return
     for r in results:
         marker = f"  marker={r['marker']}" if "marker" in r else ""
         print(f"  {r['link']:32s} ino_match={r['ino']}{marker}")
@@ -136,7 +147,7 @@ def check():
                 f" -> {'REBOOTED' if rebooted else 'same boot'}")
     report(f"Probe as this process (elevated={winapi.is_elevated()}):", probe())
     if winapi.is_elevated():
-        report("Probe unprivileged (LIMITED scheduled task):", probe_unprivileged())
+        report("Probe unprivileged (filtered token, Administrators deny-only):", probe_unprivileged())
 
 
 def setup():
@@ -166,11 +177,7 @@ def cleanup():
 
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "_probe":
-        with open(sys.argv[2] + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(probe(), f)
-        os.replace(sys.argv[2] + ".tmp", sys.argv[2])  # appear whole to the poller
-    elif cmd in ("setup", "check", "cleanup"):
+    if cmd in ("setup", "check", "cleanup"):
         globals()[cmd]()
     else:
         sys.exit(__doc__)

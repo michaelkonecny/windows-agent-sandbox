@@ -95,7 +95,14 @@ Before reboot (Windows 11 22621, 2026-09-25), PoC link `C:\sbx-poc3\virtual` and
 - Host user, unprivileged, can list `C:\Users\sbx-user\<name>\<target>` — the check needs no elevation at the real layout.
 - Marker file in the backing dir visible through the virtual path, elevated and unprivileged.
 
-After reboot: pending.
+After reboot (same machine, 2026-09-25):
+- Both links dead — PoC link and the real `test-oneapi/repo` mount. The virtual path is the empty placeholder dir; marker not visible.
+- `st_ino` of the virtual path no longer matches the backing dir's — elevated, and under a filtered token (Administrators deny-only, `LUA_TOKEN`); a control read of `C:\Windows\System32\config` was denied, so the filter took.
+- Placeholder dirs inherit `Users`/`Everyone` read from `C:\Users\sbx-user\<name>`, so an unprivileged host process can stat them — dead links are detectable without elevation.
+- Not observed: a Medium-integrity process (the filtered token kept High integrity). Inferred to behave the same — the placeholder DACL grants `Users` read and no mandatory label blocks reads.
+- A LIMITED scheduled task (the system suite's de-elevation route) stayed `Queued` after the reboot and never ran; the spike switched to token impersonation.
+
+Conclusion: `BfSetupFilter` mappings (flags 0) don't survive a reboot. Liveness check: `(st_ino, st_dev)` of virtual path == backing path. Existing sandboxes on the dev VM (`test-oneapi`) are broken until start reconciliation ships — or `destroy` + `create`.
 
 ## Follow-ups
 
