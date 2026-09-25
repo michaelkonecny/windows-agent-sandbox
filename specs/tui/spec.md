@@ -11,6 +11,11 @@
 
 The above logo should appear on the top on all screens. It's very nice.
 
+# Behaviour
+
+- Launch: `sbx` with no arguments opens the TUI.
+- Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
+
 # Screens
 
 ## Welcome (not installed)
@@ -39,7 +44,22 @@ The above logo should appear on the top on all screens. It's very nice.
 │                                                                │
 │   Enter to start  s for settings  Del to destroy               │
 │                                                                │
-│   Ctrl+, for sbx tool-wide settings                            │
+│   , for sbx tool-wide settings                                 │
+└────────────────────────────────────────────────────────────────┘
+```
+
+No sandboxes:
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  SBX                                                           │
+│                                                                │
+│  Existing sandboxes                                            │
+│                                                                │
+│   [no sandboxes]                                               │
+│   [+ New sandbox ]                                             │
+│                                                                │
+│   , for sbx tool-wide settings                                 │
 └────────────────────────────────────────────────────────────────┘
 ```
 
