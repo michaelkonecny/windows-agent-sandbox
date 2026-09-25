@@ -22,14 +22,21 @@ class SandboxState(enum.Enum):
 
 
 @dataclass
+class Session:
+    """One runner + shell pair, from one `sbx start`."""
+    id: str                    # the session's nonce
+    runner_pid: int
+    job_name: str
+
+
+@dataclass
 class SandboxRecord:
     project_path: Path
     name: str
     state: SandboxState
     synthetic_sid: str
     config_path: Path
-    pids: list[int]
-    job_handle: int | None
+    sessions: list[Session]    # live sessions; empty unless running
     created_at: datetime
 
 
@@ -44,8 +51,7 @@ def _serialize(rec: SandboxRecord) -> dict:
         "state": rec.state.value,
         "synthetic_sid": rec.synthetic_sid,
         "config_path": str(rec.config_path),
-        "pids": rec.pids,
-        "job_handle": rec.job_handle,
+        "sessions": [vars(s) for s in rec.sessions],
         "created_at": rec.created_at.isoformat(),
     }
 
@@ -57,8 +63,8 @@ def _deserialize(d: dict) -> SandboxRecord:
         state=SandboxState(d["state"]),
         synthetic_sid=d["synthetic_sid"],
         config_path=Path(d["config_path"]),
-        pids=d.get("pids", []),
-        job_handle=d.get("job_handle"),
+        # Records written before sessions existed have none.
+        sessions=[Session(**s) for s in d.get("sessions", [])],
         created_at=datetime.fromisoformat(d["created_at"]),
     )
 
@@ -116,6 +122,35 @@ class Store:
                 data[key][k] = _serialize_value(v)
 
         self._mutate(_update)
+
+    def add_session(self, project_path: Path, session: Session) -> None:
+        """Add a session and mark the sandbox running — one locked write,
+        so concurrent starts don't lose each other's sessions."""
+        def _add(data: dict) -> None:
+            rec = self._entry(data, project_path)
+            rec.setdefault("sessions", []).append(vars(session))
+            rec["state"] = SandboxState.running.value
+
+        self._mutate(_add)
+
+    def remove_session(self, project_path: Path, session_id: str) -> None:
+        """Remove a session; the sandbox is stopped once none are left."""
+        def _remove(data: dict) -> None:
+            rec = self._entry(data, project_path)
+            rec["sessions"] = [
+                s for s in rec.get("sessions", []) if s["id"] != session_id
+            ]
+            if not rec["sessions"] and rec["state"] == SandboxState.running.value:
+                rec["state"] = SandboxState.stopped.value
+
+        self._mutate(_remove)
+
+    @staticmethod
+    def _entry(data: dict, project_path: Path) -> dict:
+        key = str(project_path)
+        if key not in data:
+            raise StoreError(f"no sandbox found for {key}")
+        return data[key]
 
     def remove(self, project_path: Path) -> None:
         def _remove(data: dict) -> None:

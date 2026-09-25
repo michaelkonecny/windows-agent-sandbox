@@ -10,7 +10,7 @@ import pytest
 from sbx.config import NetworkPreset, ShellKind
 from sbx.engine import Engine
 from sbx.errors import SandboxError
-from sbx.store import SandboxRecord, SandboxState, Store
+from sbx.store import SandboxRecord, SandboxState, Session, Store
 
 
 @pytest.fixture
@@ -50,8 +50,7 @@ def _make_record(project_path, name="test", state=SandboxState.created):
         state=state,
         synthetic_sid="S-1-42-1-2-3-4",
         config_path=Path(project_path) / ".sandbox" / "config.json",
-        pids=[],
-        job_handle=None,
+        sessions=[],
         created_at=datetime.now(),
     )
 
@@ -117,7 +116,7 @@ def test_destroy_running_sandbox(engine, config_path, tmp_project):
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
         engine.create(config_path.parent.parent)
 
-    engine.store.update(tmp_project, state=SandboxState.running, pids=[9999])
+    engine.store.add_session(tmp_project, Session("s1", 9999, "job-s1"))
 
     with mock.patch.object(engine, "stop") as mock_stop:
         with mock.patch("sbx.engine.run_elevated", return_value={"destroyed": True}):
@@ -143,11 +142,14 @@ def test_status_running(engine, config_path, tmp_project):
     with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
         engine.create(config_path.parent.parent)
 
-    engine.store.update(tmp_project, state=SandboxState.running, pids=[1234, 5678])
+    engine.store.add_session(tmp_project, Session("s1", 1234, "job-s1"))
+    engine.store.add_session(tmp_project, Session("s2", 5678, "job-s2"))
 
-    info = engine.status(tmp_project)
+    members = {"job-s1": [1234, 11], "job-s2": [22]}
+    with mock.patch("sbx.process.session_pids", side_effect=members.get):
+        info = engine.status(tmp_project)
     assert info["state"] == "running"
-    assert info["pids"] == [1234, 5678]
+    assert info["sessions"] == {"s1": [1234, 11], "s2": [5678, 22]}
 
 
 def test_install_warns_missing_shells(engine):
@@ -167,7 +169,6 @@ def test_interactive_shell(tmp_path):
     from sbx import winapi
     from sbx.elevation import run_elevated
     from sbx.identity import store_credentials, SANDBOX_USER
-    from sbx.process import stop_sandbox
 
     python_dir = str(Path(sys.executable).parent)
     project_dir = str(Path(__file__).parent.parent)
@@ -221,7 +222,7 @@ def test_interactive_shell(tmp_path):
 
         assert b"INTERACTIVE_OK" in output
     finally:
-        stop_sandbox("itest")
+        engine.stop(project)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
 
@@ -278,3 +279,147 @@ def test_create_rejects_a_file_as_project(engine, config_path):
     """Test 109: a file where the folder goes points the user to --config."""
     with pytest.raises(SandboxError, match="--config"):
         engine.create(config_path)
+
+
+# --- start: reconciliation and sessions ----------------------------------
+
+import types
+
+from sbx.mounts import MountRepair, MountSpec
+
+
+class Launch:
+    """Stubs the Windows side of Engine.start; records what happened."""
+
+    def __init__(self):
+        self.count = 0
+        self.repair = MountRepair()
+        self.alive = set()
+
+    def start_sandbox(self, **kwargs):
+        self.count += 1
+        pid = 1000 + self.count
+        self.alive.add(pid)
+        return types.SimpleNamespace(
+            runner_pid=pid, job_name=f"job-{self.count}", session=f"s{self.count}",
+            close=lambda: None,
+        )
+
+
+@pytest.fixture
+def launch(monkeypatch):
+    stub = Launch()
+    monkeypatch.setattr("sbx.engine.is_installed", lambda: True)
+    monkeypatch.setattr("sbx.engine.resolve_shell", lambda shell: "cmd.exe")
+    monkeypatch.setattr("sbx.process.start_sandbox", stub.start_sandbox)
+    monkeypatch.setattr("sbx.mounts.inspect", lambda name, specs: stub.repair)
+    monkeypatch.setattr("sbx.mounts.differs", lambda name, specs: False)
+    monkeypatch.setattr("sbx.winapi.process_alive", lambda pid: pid in stub.alive)
+    monkeypatch.setattr("sbx.network.deregister_sandbox", lambda job: None)
+    monkeypatch.setattr("sbx.process.stop_job", lambda job: None)
+    return stub
+
+
+@pytest.fixture
+def created(engine, config_path, tmp_project):
+    with mock.patch("sbx.engine.run_elevated", return_value={}):
+        engine.create(tmp_project)
+    return tmp_project
+
+
+def test_start_without_sandbox_points_to_create(engine, launch, tmp_project):
+    """Test 127: no record for the folder → error naming sbx create."""
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        with pytest.raises(SandboxError, match="sbx create"):
+            engine.start(tmp_project)
+    elevated.assert_not_called()
+    assert launch.count == 0
+
+
+def test_start_before_install_points_to_install(engine, launch, created, monkeypatch):
+    """Test 128: not installed → error naming sbx install."""
+    monkeypatch.setattr("sbx.engine.is_installed", lambda: False)
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        with pytest.raises(SandboxError, match="sbx install"):
+            engine.start(created)
+    elevated.assert_not_called()
+    assert launch.count == 0
+
+
+def test_start_elevates_only_on_drift(engine, launch, created):
+    """Test 129: nothing to fix → no elevation; drift → one repair_mounts."""
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        engine.start(created)
+    elevated.assert_not_called()
+    engine.stop(created)
+
+    launch.repair = MountRepair(relink=[MountSpec(created, "repo", "S-1-42-1-2-3-4")])
+    with mock.patch("sbx.engine.run_elevated", return_value={}) as elevated:
+        engine.start(created)
+    elevated.assert_called_once()
+    assert elevated.call_args.args[0] == "repair_mounts"
+    assert elevated.call_args.args[1]["repair"] == launch.repair.to_dict()
+
+
+def test_start_on_running_sandbox_attaches(engine, launch, created, monkeypatch):
+    """Test 130: on_attach once, before launch; no reconciliation; two sessions."""
+    engine.start(created)
+    events = []
+    monkeypatch.setattr("sbx.mounts.inspect", lambda *a: events.append("inspect"))
+    real_start = launch.start_sandbox
+    monkeypatch.setattr("sbx.process.start_sandbox",
+                        lambda **kw: (events.append("launch"), real_start(**kw))[1])
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        engine.start(created, on_attach=lambda: events.append("attach"))
+    assert events == ["attach", "launch"]
+    elevated.assert_not_called()
+    rec = engine.store.get(created)
+    assert rec.state == SandboxState.running
+    assert [s.id for s in rec.sessions] == ["s1", "s2"]
+
+
+def test_attach_warns_when_mounts_changed(engine, launch, created, monkeypatch, caplog):
+    """Test 131: attach with changed config mounts → warning, mounts untouched."""
+    engine.start(created)
+    monkeypatch.setattr("sbx.mounts.differs", lambda name, specs: True)
+    with mock.patch("sbx.engine.run_elevated") as elevated:
+        engine.start(created, on_attach=lambda: None)
+    elevated.assert_not_called()
+    assert any("once all sessions" in r.getMessage() for r in caplog.records)
+
+
+def test_session_ended_keeps_other_sessions(engine, launch, created):
+    """Test 132: one of two sessions ends → still running; the last → stopped."""
+    engine.start(created)
+    engine.start(created, on_attach=lambda: None)
+    deregistered = []
+    with mock.patch("sbx.network.deregister_sandbox", side_effect=deregistered.append):
+        engine.session_ended(created, "s1")
+        rec = engine.store.get(created)
+        assert rec.state == SandboxState.running
+        assert [s.id for s in rec.sessions] == ["s2"]
+        engine.session_ended(created, "s2")
+    assert deregistered == ["job-1", "job-2"]
+    assert engine.store.get(created).state == SandboxState.stopped
+
+
+def test_start_prunes_dead_sessions(engine, launch, created):
+    """Test 133: running with dead runners → pruned, reconciled, fresh start."""
+    engine.store.add_session(created, Session("dead", 4242, "job-dead"))
+    inspected = []
+    with mock.patch("sbx.mounts.inspect",
+                    side_effect=lambda *a: inspected.append(1) or MountRepair()):
+        engine.start(created, on_attach=lambda: pytest.fail("attached to a dead sandbox"))
+    assert inspected == [1]
+    assert [s.id for s in engine.store.get(created).sessions] == ["s1"]
+
+
+def test_stop_ends_every_session(engine, launch, created):
+    """Stop terminates every session's Job Object and marks the sandbox stopped."""
+    engine.start(created)
+    engine.start(created, on_attach=lambda: None)
+    with mock.patch("sbx.process.stop_job") as stop_job:
+        engine.stop(created)
+    assert sorted(c.args[0] for c in stop_job.call_args_list) == ["job-1", "job-2"]
+    rec = engine.store.get(created)
+    assert rec.state == SandboxState.stopped and rec.sessions == []

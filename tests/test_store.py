@@ -4,7 +4,7 @@ import pytest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sbx.store import Store, SandboxRecord, SandboxState
+from sbx.store import Session, Store, SandboxRecord, SandboxState
 from sbx.errors import StoreError
 
 
@@ -15,8 +15,7 @@ def _make_record(project_path=None, name="test-sandbox", **kwargs):
         state=SandboxState.created,
         synthetic_sid="S-1-0-42-1-2-3-4",
         config_path=Path("C:/test/project/.sandbox/config.json"),
-        pids=[],
-        job_handle=None,
+        sessions=[],
         created_at=datetime.now(timezone.utc),
     )
     defaults.update(kwargs)
@@ -56,10 +55,8 @@ def test_list(store):
 def test_update(store):
     rec = _make_record()
     store.add(rec)
-    store.update(rec.project_path, state=SandboxState.running, pids=[1234])
-    got = store.get(rec.project_path)
-    assert got.state == SandboxState.running
-    assert got.pids == [1234]
+    store.update(rec.project_path, state=SandboxState.stopped)
+    assert store.get(rec.project_path).state == SandboxState.stopped
 
 
 def test_remove(store):
@@ -82,3 +79,43 @@ def test_concurrent_lock(store, store_path):
         os.lseek(fd, 0, os.SEEK_SET)
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
         os.close(fd)
+
+
+def _session(sid="aa", pid=1234):
+    return Session(id=sid, runner_pid=pid, job_name=rf"Global\sbx-job-x-{sid}")
+
+
+def test_add_session_marks_running(store):
+    rec = _make_record()
+    store.add(rec)
+    store.add_session(rec.project_path, _session("aa"))
+    store.add_session(rec.project_path, _session("bb", 5678))
+    got = store.get(rec.project_path)
+    assert got.state == SandboxState.running
+    assert [s.id for s in got.sessions] == ["aa", "bb"]
+    assert got.sessions[1].runner_pid == 5678
+
+
+def test_remove_last_session_marks_stopped(store):
+    rec = _make_record()
+    store.add(rec)
+    store.add_session(rec.project_path, _session("aa"))
+    store.add_session(rec.project_path, _session("bb"))
+    store.remove_session(rec.project_path, "aa")
+    assert store.get(rec.project_path).state == SandboxState.running
+    store.remove_session(rec.project_path, "bb")
+    got = store.get(rec.project_path)
+    assert got.state == SandboxState.stopped
+    assert got.sessions == []
+
+
+def test_record_from_before_sessions_loads(store, store_path):
+    """Records written with `pids` / `job_handle` load with no sessions."""
+    import json
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps({"C:\old": {
+        "project_path": "C:\old", "name": "old", "state": "running",
+        "synthetic_sid": "S-1-42-1-2-3-4", "config_path": "C:\old\c.json",
+        "pids": [42], "job_handle": None, "created_at": "2026-09-01T00:00:00",
+    }}))
+    assert store.get(Path("C:/old")).sessions == []

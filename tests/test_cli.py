@@ -185,9 +185,8 @@ def piped_sandbox(tmp_path):
 
     env = dict(os.environ, LOCALAPPDATA=str(appdata), PYTHONPATH=project_dir)
     yield project, env
-    from sbx.process import stop_sandbox
     try:
-        stop_sandbox(name)
+        engine.stop(name)
     except Exception:
         pass
 
@@ -253,3 +252,30 @@ def test_create_file_argument_is_one_line_error(runner, tmp_path):
     assert result.exit_code == 1
     assert result.output.strip().startswith("error:")
     assert "--config" in result.output
+
+
+def test_start_attach_notice(runner):
+    """Test 134: on_attach prints the notice to stderr, then waits 1 s."""
+    engine = mock.MagicMock()
+    with mock.patch("sbx.cli.Engine", return_value=engine), \
+         mock.patch("sbx.cli._open_console", return_value=None), \
+         mock.patch("sbx.cli._session", return_value=0):
+        runner.invoke(main, ["start", "whatever"])
+    on_attach = engine.start.call_args.kwargs["on_attach"]
+
+    with mock.patch("sbx.cli.time.sleep") as sleep, \
+         mock.patch("sbx.cli.click.echo") as echo:
+        on_attach()
+    echo.assert_called_once_with("sandbox already running. attaching to it..", err=True)
+    sleep.assert_called_once_with(1)
+
+
+def test_start_ends_its_own_session(runner):
+    """sbx start reports only its own session as ended."""
+    engine = mock.MagicMock()
+    engine.start.return_value.session = "abc"
+    with mock.patch("sbx.cli.Engine", return_value=engine), \
+         mock.patch("sbx.cli._open_console", return_value=None), \
+         mock.patch("sbx.cli._session", return_value=0):
+        runner.invoke(main, ["start", "whatever"])
+    engine.session_ended.assert_called_once_with("whatever", "abc")

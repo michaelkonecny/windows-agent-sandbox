@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -242,6 +243,13 @@ def create(
     click.echo(f"sandbox created: {record.name} (SID {record.synthetic_sid})")
 
 
+def _attach_notice() -> None:
+    """The sandbox is already running: say so, and give the user a moment
+    to read it before the new session's shell takes the screen."""
+    click.echo("sandbox already running. attaching to it..", err=True)
+    time.sleep(1)
+
+
 @main.command()
 @click.argument("sandbox", default=".")
 @click.pass_context
@@ -257,7 +265,7 @@ def start(ctx: click.Context, sandbox: str) -> None:
             size = winapi.console_window_size(console[1])
         except OSError:
             pass
-    handle = engine.start(sandbox, size=size)
+    handle = engine.start(sandbox, on_attach=_attach_notice, size=size)
     try:
         code = _session(handle, console)
     finally:
@@ -265,7 +273,7 @@ def start(ctx: click.Context, sandbox: str) -> None:
         # Console handles are left to process exit: the input thread may be
         # parked in ReadConsoleInput on CONIN$, and closing it would wait
         # for that read — forever.
-        engine.session_ended(sandbox)
+        engine.session_ended(sandbox, handle.session)
     if code == RUNNER_FAILED:
         raise SandboxError(f"sandbox failed to start — see {RUNNER_LOG}")
     sys.exit(code)
@@ -310,5 +318,9 @@ def list_cmd(ctx: click.Context) -> None:
 @click.pass_context
 def status(ctx: click.Context, sandbox: str) -> None:
     info = _engine(ctx).status(sandbox)
+    sessions = info.pop("sessions", {})
     for k, v in info.items():
         click.echo(f"  {k}: {v}")
+    # Per session: runner PID first, then the live Job Object members.
+    for session, pids in sessions.items():
+        click.echo(f"  session {session}: {pids}")
