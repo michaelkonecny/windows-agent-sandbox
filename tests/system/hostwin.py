@@ -293,3 +293,62 @@ def process_token_dacl(pid: int) -> str:
             kernel32.CloseHandle(tok)
     finally:
         kernel32.CloseHandle(h)
+
+
+def children(pid: int) -> list[tuple[int, str]]:
+    """(pid, exe name) of every live process whose parent is `pid`."""
+    snap = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    entry = PROCESSENTRY32W()
+    entry.dwSize = ctypes.sizeof(entry)
+    out = []
+    try:
+        ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.th32ParentProcessID == pid:
+                out.append((entry.th32ProcessID, entry.szExeFile))
+            ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snap)
+    return out
+
+
+class SHELLEXECUTEINFOW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+        ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR),
+        ("lpParameters", wintypes.LPCWSTR), ("lpDirectory", wintypes.LPCWSTR),
+        ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+        ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR),
+        ("hkeyClass", wintypes.HKEY), ("dwHotKey", wintypes.DWORD),
+        ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE),
+    ]
+
+
+def run_elevated_python(code: str, timeout_ms: int = 60_000) -> None:
+    """Run a Python snippet elevated (UAC `runas`; the VM elevates without a
+    prompt) and wait for it. For host-side setup that needs admin."""
+    import sys
+
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    info = SHELLEXECUTEINFOW()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = 0x40  # SEE_MASK_NOCLOSEPROCESS
+    info.lpVerb = "runas"
+    info.lpFile = sys.executable
+    info.lpParameters = '-c "' + code.replace('"', '\\"') + '"'
+    info.nShow = 0
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if kernel32.WaitForSingleObject(info.hProcess, timeout_ms) == WAIT_TIMEOUT:
+            raise TimeoutError("elevated helper did not finish")
+    finally:
+        kernel32.CloseHandle(info.hProcess)
+
+
+def remove_bind_link(virtual_path: str) -> None:
+    """Remove a bind link, elevated — stands in for a reboot, which drops them all."""
+    run_elevated_python(
+        "import ctypes; "
+        f"ctypes.WinDLL('bindfltapi.dll').BfRemoveMapping(None, {virtual_path!r})"
+    )

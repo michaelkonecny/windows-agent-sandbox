@@ -134,7 +134,7 @@ def test_96_control_port_rejects_sandbox(pair):
     """A sandbox that reaches the proxy's control port (loopback isn't
     firewalled) can neither widen its own policy nor stop the proxy."""
     from probes import CURL, Shell
-    from syshelp import WORKSPACE, job_name
+    from syshelp import WORKSPACE, job_names
 
     cmd = Shell("cmd")
     b = pair.b
@@ -143,7 +143,7 @@ def test_96_control_port_rejects_sandbox(pair):
     try:
         info = _proxy_info()
         attacks = {
-            "widen": {"cmd": "register", "job_name": job_name(b.name), "preset": "all"},
+            "widen": {"cmd": "register", "job_name": job_names(b.path)[0], "preset": "all"},
             "stop": {"cmd": "stop"},
         }
         lines = []
