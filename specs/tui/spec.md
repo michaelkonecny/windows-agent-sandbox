@@ -114,6 +114,7 @@ Folder already has a sandbox:
 │  Enter to continue  Esc to go back                             │
 └────────────────────────────────────────────────────────────────┘
 ```
+Enter to continue should be disabled (grey) here
 
 ### 2a. Config — folder has no .sandbox/config.json
 
