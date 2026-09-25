@@ -112,8 +112,15 @@ def _pump_output(pipe_out: int, write) -> None:
         write(data)
 
 
-def _pump_console_input(handle, conin: int, conout: int) -> None:
-    """Keystrokes (as VT bytes) and resize requests to the sandbox."""
+# How often the console input pump checks its stop flag while no input arrives.
+INPUT_POLL_MS = 100
+
+
+def _pump_console_input(handle, conin: int, conout: int, stop) -> None:
+    """Keystrokes (as VT bytes) and resize requests to the sandbox, until
+    `stop` is set. Waits for input before reading: a thread parked in
+    ReadConsoleInput would outlive the session and eat the next reader's
+    keystrokes (the TUI's, once it resumes)."""
     from sbx import winapi
 
     def size():
@@ -122,8 +129,10 @@ def _pump_console_input(handle, conin: int, conout: int) -> None:
         except OSError:
             return None
 
-    while True:
+    while not stop.is_set():
         try:
+            if not winapi.wait_signaled(conin, INPUT_POLL_MS):
+                continue
             records = winapi.read_console_input(conin)
         except OSError:
             return
@@ -160,8 +169,8 @@ def _write_stdout(data: bytes) -> None:
 def _session(handle, console: tuple[int, int] | None) -> int:
     """Relay I/O between this process and the sandboxed shell until the
     shell exits. Returns the shell's exit code. The output pump runs on
-    this thread: its end means the shell is gone. Input is a daemon
-    thread, abandoned then."""
+    this thread: its end means the shell is gone. Console input then
+    stops; piped input is a daemon thread, abandoned."""
     import threading
 
     from sbx import winapi
@@ -171,12 +180,45 @@ def _session(handle, console: tuple[int, int] | None) -> int:
         _pump_output(handle.pipe_out, _write_stdout)
     else:
         conin, conout = console
+        stop = threading.Event()
         with _vt_modes(conin, conout):
-            threading.Thread(
-                target=_pump_console_input, args=(handle, conin, conout), daemon=True,
-            ).start()
-            _pump_output(handle.pipe_out, lambda data: winapi.write_file(conout, data))
+            pump = threading.Thread(
+                target=_pump_console_input, args=(handle, conin, conout, stop), daemon=True,
+            )
+            pump.start()
+            try:
+                _pump_output(handle.pipe_out, lambda data: winapi.write_file(conout, data))
+            finally:
+                stop.set()
+                pump.join()
     return handle.exit_code()
+
+
+def attach_session(engine: Engine, prepared) -> int:
+    """Open a session in a prepared sandbox on this process's terminal and
+    relay I/O until its shell exits. Returns the shell's exit code. Shared
+    by `sbx start` and the TUI (inside its suspend)."""
+    from sbx import winapi
+    from sbx.process import DEFAULT_SIZE
+
+    console = _open_console()
+    try:
+        size = DEFAULT_SIZE
+        if console is not None:
+            try:
+                size = winapi.console_window_size(console[1])
+            except OSError:
+                pass
+        handle = engine.run_session(prepared, size=size)
+        try:
+            return _session(handle, console)
+        finally:
+            handle.close()
+            engine.session_ended(prepared.record.name, handle.session)
+    finally:
+        if console is not None:
+            for h in console:
+                winapi.close_handle(h)
 
 
 def _setup_logging(verbose: bool = False, debug: bool = False) -> None:
@@ -199,14 +241,25 @@ class _Group(click.Group):
             ctx.exit(1)
 
 
-@click.group(cls=_Group)
+def _is_terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+@click.group(cls=_Group, invoke_without_command=True)
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output.")
 @click.option("--debug", is_flag=True, help="Enable debug output.")
 @click.pass_context
 def main(ctx: click.Context, verbose: bool, debug: bool) -> None:
+    """Without a command: the TUI on a terminal, this help otherwise."""
     _setup_logging(verbose, debug)
     ctx.ensure_object(dict)
     ctx.obj["engine"] = Engine()
+    if ctx.invoked_subcommand is None:
+        if not _is_terminal():
+            click.echo(ctx.get_help())
+            ctx.exit(0)
+        from sbx import tui
+        tui.run_tui(ctx.obj["engine"])
 
 
 def _engine(ctx: click.Context) -> Engine:
@@ -254,26 +307,13 @@ def _attach_notice() -> None:
 @click.argument("sandbox", default=".")
 @click.pass_context
 def start(ctx: click.Context, sandbox: str) -> None:
-    from sbx import winapi
-    from sbx.process import DEFAULT_SIZE, RUNNER_FAILED, RUNNER_LOG
+    from sbx.process import RUNNER_FAILED, RUNNER_LOG
 
     engine = _engine(ctx)
-    console = _open_console()
-    size = DEFAULT_SIZE
-    if console is not None:
-        try:
-            size = winapi.console_window_size(console[1])
-        except OSError:
-            pass
-    handle = engine.start(sandbox, on_attach=_attach_notice, size=size)
-    try:
-        code = _session(handle, console)
-    finally:
-        handle.close()
-        # Console handles are left to process exit: the input thread may be
-        # parked in ReadConsoleInput on CONIN$, and closing it would wait
-        # for that read — forever.
-        engine.session_ended(sandbox, handle.session)
+    prepared = engine.prepare_start(sandbox)
+    if prepared.attaching:
+        _attach_notice()
+    code = attach_session(engine, prepared)
     if code == RUNNER_FAILED:
         raise SandboxError(f"sandbox failed to start — see {RUNNER_LOG}")
     sys.exit(code)

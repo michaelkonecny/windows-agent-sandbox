@@ -103,7 +103,7 @@ def test_e2e_cli_lifecycle(tmp_path):
 
         # start via engine API (CLI start blocks in _interactive_session)
         engine = Engine(store=Store(store_file))
-        handle = engine.start(project)
+        handle = engine.run_session(engine.prepare_start(project))
         try:
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline:
@@ -233,7 +233,7 @@ def test_start_reports_runner_failure(runner):
     """Test 108: sbx start turns the runner's failure code into one line."""
     from sbx.process import RUNNER_FAILED
 
-    engine = mock.MagicMock()
+    engine = _start_engine()
     with mock.patch("sbx.cli.Engine", return_value=engine), \
          mock.patch("sbx.cli._open_console", return_value=None), \
          mock.patch("sbx.cli._session", return_value=RUNNER_FAILED):
@@ -254,28 +254,88 @@ def test_register_file_argument_is_one_line_error(runner, tmp_path):
     assert "--config" in result.output
 
 
-def test_start_attach_notice(runner):
-    """Test 134: on_attach prints the notice to stderr, then waits 1 s."""
+def _start_engine(attaching=False):
     engine = mock.MagicMock()
+    engine.prepare_start.return_value.attaching = attaching
+    engine.prepare_start.return_value.record.name = "sb"
+    engine.run_session.return_value.session = "abc"
+    return engine
+
+
+def test_start_attach_notice(runner):
+    """Test 134 / E6: attaching → notice on stderr, 1 s wait, then run_session."""
+    engine = _start_engine(attaching=True)
+    events = []
+    engine.run_session.side_effect = lambda *a, **kw: events.append("run") or mock.MagicMock()
     with mock.patch("sbx.cli.Engine", return_value=engine), \
          mock.patch("sbx.cli._open_console", return_value=None), \
-         mock.patch("sbx.cli._session", return_value=0):
-        runner.invoke(main, ["start", "whatever"])
-    on_attach = engine.start.call_args.kwargs["on_attach"]
+         mock.patch("sbx.cli._session", return_value=0), \
+         mock.patch("sbx.cli.time.sleep", side_effect=lambda s: events.append(("sleep", s))):
+        result = runner.invoke(main, ["start", "whatever"])
+    assert "sandbox already running. attaching to it.." in result.output
+    assert events == [("sleep", 1), "run"]
 
-    with mock.patch("sbx.cli.time.sleep") as sleep, \
-         mock.patch("sbx.cli.click.echo") as echo:
-        on_attach()
-    echo.assert_called_once_with("sandbox already running. attaching to it..", err=True)
-    sleep.assert_called_once_with(1)
+
+def test_start_no_notice_when_not_attaching(runner):
+    """E6: a fresh start prints no attach notice."""
+    engine = _start_engine(attaching=False)
+    with mock.patch("sbx.cli.Engine", return_value=engine), \
+         mock.patch("sbx.cli._open_console", return_value=None), \
+         mock.patch("sbx.cli._session", return_value=3), \
+         mock.patch("sbx.cli.time.sleep") as sleep:
+        result = runner.invoke(main, ["start", "whatever"])
+    assert "attaching" not in result.output
+    sleep.assert_not_called()
+    assert result.exit_code == 3
 
 
 def test_start_ends_its_own_session(runner):
     """sbx start reports only its own session as ended."""
-    engine = mock.MagicMock()
-    engine.start.return_value.session = "abc"
+    engine = _start_engine()
     with mock.patch("sbx.cli.Engine", return_value=engine), \
          mock.patch("sbx.cli._open_console", return_value=None), \
          mock.patch("sbx.cli._session", return_value=0):
         runner.invoke(main, ["start", "whatever"])
-    engine.session_ended.assert_called_once_with("whatever", "abc")
+    engine.session_ended.assert_called_once_with("sb", "abc")
+
+
+def test_bare_sbx_without_terminal_prints_help(runner):
+    """E7: no subcommand, stdin/stdout not a terminal → help, exit 0, no TUI."""
+    with mock.patch("sbx.tui.run_tui") as run_tui:
+        result = runner.invoke(main, [])
+    assert result.exit_code == 0
+    assert "Usage:" in result.output and "register" in result.output
+    run_tui.assert_not_called()
+
+
+def test_bare_sbx_on_terminal_runs_tui(runner):
+    """E7: no subcommand on a terminal → the TUI, with the CLI's engine."""
+    with mock.patch("sbx.cli._is_terminal", return_value=True), \
+         mock.patch("sbx.tui.run_tui") as run_tui:
+        result = runner.invoke(main, [])
+    assert result.exit_code == 0, result.output
+    run_tui.assert_called_once()
+    assert isinstance(run_tui.call_args.args[0], Engine)
+
+
+def test_console_input_pump_stops_on_flag(monkeypatch):
+    """E8: with no input arriving, the pump returns once its stop flag is set."""
+    import threading
+    from sbx import cli
+
+    stop = threading.Event()
+    waits = []
+    def wait(handle, ms):
+        waits.append(ms)
+        if len(waits) == 3:
+            stop.set()
+        return False
+    monkeypatch.setattr("sbx.winapi.wait_signaled", wait)
+    monkeypatch.setattr("sbx.winapi.read_console_input",
+                        lambda h: pytest.fail("read without pending input"))
+    t = threading.Thread(target=cli._pump_console_input,
+                         args=(mock.MagicMock(), 1, 2, stop))
+    t.start()
+    t.join(2)
+    assert not t.is_alive()
+    assert len(waits) == 3
