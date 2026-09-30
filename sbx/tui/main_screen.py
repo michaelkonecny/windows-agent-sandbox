@@ -53,16 +53,16 @@ class MainScreen(SbxScreen):
     """The sandbox list: start, stop, settings, unregister, new."""
 
     DEFAULT_CSS = """
+    MainScreen .section { margin-bottom: 1; }
     MainScreen ListView {
         height: auto;
         max-height: 12;
-        margin-top: 1;
     }
     MainScreen ListItem > Horizontal { height: 1; }
     MainScreen ListItem .name { width: 1fr; padding-left: 1; }
     MainScreen ListItem .state { width: auto; padding-right: 2; }
     MainScreen ListItem > Label { padding-left: 1; }
-    MainScreen #empty { color: $text-muted; margin: 1 0 0 1; }
+    MainScreen #empty { color: $text-muted; padding-left: 1; }
     """
 
     BINDINGS = [
