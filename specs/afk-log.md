@@ -8,6 +8,9 @@ Decisions taken while you were away. Branch: `afk/tui`.
 - Added `Engine(on_elevate=callback)` — not in the architecture contract. Needed because only the engine knows when a UAC prompt really opens (start repairs only on drift). Also `Engine.is_installed()` / `Engine.shell_found(kind)` so the TUI doesn't import identity/process.
 - Moved the session relay into `cli.attach_session(engine, prepared)`; the TUI imports it (cli isn't below engine, so the tui card's "must not depend on" holds).
 - Found: the console input pump parked a daemon thread in `ReadConsoleInput` for the process lifetime. Harmless for `sbx start` (it exits), but inside the TUI it would steal keystrokes after resume. Now waits on CONIN$ with a 100 ms timeout and a stop flag; console handles are closed after the session.
+- UI calls I made from the sketches (full list in `specs/tui/notes.md`): brackets in the sketches = selectable rows, `SBX` line = the logo, `(asks for admin)` on elevated hints, `Session ended (exit 0)` shown too, settings squeezed to fit 80x24.
+- Snapshot fixtures under `C:\sbx-tui-snapshots` so the paths in baselines are machine-independent.
+- You came back mid-way (2026-09-30); AFK mode dropped then.
 
 # AFK log — 2026-09-22, 8 h window
 
