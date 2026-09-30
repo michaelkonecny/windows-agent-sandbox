@@ -26,7 +26,7 @@ DIALOG_CSS = """
     .buttons { height: auto; width: auto; margin-bottom: 1; }
     Button { margin-right: 2; }
     .hint { color: $text-muted; margin-bottom: 1; }
-    .error { color: $error; }
+    .error { color: $error; margin-bottom: 1; }
 """
 
 

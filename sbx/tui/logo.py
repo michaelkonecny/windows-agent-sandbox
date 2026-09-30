@@ -15,7 +15,7 @@ class Logo(Static):
     DEFAULT_CSS = """
     Logo {
         height: 4;
-        margin: 1 0 0 2;
+        margin: 0 0 0 2;
         color: $accent;
     }
     """
