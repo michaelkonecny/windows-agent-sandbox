@@ -146,6 +146,6 @@ Conclusion: `BfSetupFilter` mappings (flags 0) don't survive a reboot. Liveness 
 - LIMITED scheduled tasks right after a reboot — during the poc3 spike one
   sat in `Queued` for minutes after boot; later it ran normally. The system
   suite's de-elevation relaunch uses the same mechanism.
-- TUI — deferred per spec, not implemented.
+- TUI — implemented; see `specs/tui/notes.md`.
 - Custom network presets — deferred per spec.
 - Log capture and forwarding — deferred per spec.
