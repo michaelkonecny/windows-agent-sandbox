@@ -81,11 +81,12 @@ class SandboxSettingsScreen(SbxScreen):
     network, mounts), edited in memory until Ctrl+S."""
 
     DEFAULT_CSS = """
+    SandboxSettingsScreen #body { padding: 0 2 0 2; }
+    SandboxSettingsScreen .header { margin-bottom: 0; }
     SandboxSettingsScreen .row { padding-left: 2; }
     SandboxSettingsScreen #config-section { height: auto; }
     SandboxSettingsScreen .mounts-head { padding-left: 4; color: $text-muted; }
     SandboxSettingsScreen #mounts { height: auto; padding-left: 4; }
-    SandboxSettingsScreen #mount-warning { margin-top: 1; }
     SandboxSettingsScreen #config-error { margin-top: 1; }
     """
 
