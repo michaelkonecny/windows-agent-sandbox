@@ -34,10 +34,17 @@ class SandboxRecord:
     project_path: Path
     name: str
     state: SandboxState
-    synthetic_sid: str
+    account: str               # sbx-<name>; "" for a legacy (shared-account) record
+    profile_path: Path         # the account's profile; the workspace is <profile>\<name>
     config_path: Path
     sessions: list[Session]    # live sessions; empty unless running
     created_at: datetime
+
+    @property
+    def legacy(self) -> bool:
+        """Registered under the shared `sbx-user` model (before 2026-10);
+        only cleanup still handles it."""
+        return not self.account
 
 
 def _default_store_path() -> Path:
@@ -49,7 +56,8 @@ def _serialize(rec: SandboxRecord) -> dict:
         "project_path": str(rec.project_path),
         "name": rec.name,
         "state": rec.state.value,
-        "synthetic_sid": rec.synthetic_sid,
+        "account": rec.account,
+        "profile_path": str(rec.profile_path),
         "config_path": str(rec.config_path),
         "sessions": [vars(s) for s in rec.sessions],
         "created_at": rec.created_at.isoformat(),
@@ -57,6 +65,7 @@ def _serialize(rec: SandboxRecord) -> dict:
 
 
 _LEGACY_STATES = {"created": "registered"}
+LEGACY_HOME = r"C:\Users\sbx-user"
 
 
 def _deserialize(d: dict) -> SandboxRecord:
@@ -65,7 +74,10 @@ def _deserialize(d: dict) -> SandboxRecord:
         name=d["name"],
         # Records written before the register rename say "created".
         state=SandboxState(_LEGACY_STATES.get(d["state"], d["state"])),
-        synthetic_sid=d["synthetic_sid"],
+        # Shared-account records have a synthetic SID and no account; their
+        # workspace was under sbx-user's home.
+        account=d.get("account", ""),
+        profile_path=Path(d.get("profile_path", LEGACY_HOME)),
         config_path=Path(d["config_path"]),
         # Records written before sessions existed have none.
         sessions=[Session(**s) for s in d.get("sessions", [])],
@@ -96,7 +108,7 @@ class Store:
 
     def get_by_name(self, name: str) -> SandboxRecord | None:
         for rec in self._read_all().values():
-            if rec["name"] == name:
+            if rec["name"].lower() == name.lower():   # account names are case-insensitive
                 return _deserialize(rec)
         return None
 
@@ -109,7 +121,7 @@ class Store:
             if key in data:
                 raise StoreError(f"sandbox already exists for {key}")
             for rec in data.values():
-                if rec["name"] == record.name:
+                if rec["name"].lower() == record.name.lower():
                     raise StoreError(
                         f"sandbox name '{record.name}' already exists"
                     )
