@@ -14,6 +14,7 @@ Flows are Pilot tests (`App.run_test()`) against `FakeEngine` — no UAC, no rea
 - E6 — `sbx start` prints the attach notice only when `attaching`; exit code and runner-failure message unchanged.
 - E7 — bare `sbx` with stdin/stdout not a terminal prints help and exits 0; with both terminals it calls the TUI entry.
 - E8 — console input pump returns within its poll interval once its stop flag is set, without any input arriving.
+- E9 — `attach_session` with type-ahead bytes writes them to the session's input before relaying the console.
 
 ## Flows
 
@@ -64,9 +65,14 @@ Sandbox settings
 Confirm dialog
 - F37 — ←/→ and Tab move focus; Esc returns Cancel.
 
+Type-ahead
+- F38 — keys typed while start runs (incl. `s`, `x`, Enter, ↑) → "Starting <name>…" shown, no TUI action, and the session gets them as terminal bytes in order.
+- F39 — refused start → the typed-ahead keys are discarded; the refusal dialog then takes keys as usual.
+- F40 — key → bytes: printable characters, Enter, Tab, Backspace, Esc, arrows, Home/End, Ins/Del, PgUp/PgDn, F1–F12, Ctrl+letter.
+
 ## Snapshots (80×24)
 
-One baseline each: welcome; main with sandboxes; main empty; main with status line; tool settings; confirm unregister (stopped, running); confirm uninstall; unsaved-changes; install warnings; start refusal; runner failure; log view; waiting overlay; attach notice; wizard 1 (plain, has-sandbox, not-found); 2a; 2b; 2c; 3 (plain, name taken); settings (plain, modified, running, missing, invalid); add mount (plain, error).
+One baseline each: welcome; main with sandboxes; main empty; main with status line; tool settings; confirm unregister (stopped, running); confirm uninstall; unsaved-changes; install warnings; start refusal; runner failure; log view; waiting overlay; attach notice; starting overlay; wizard 1 (plain, has-sandbox, not-found); 2a; 2b; 2c; 3 (plain, name taken); settings (plain, modified, running, missing, invalid); add mount (plain, error).
 
 ## System
 

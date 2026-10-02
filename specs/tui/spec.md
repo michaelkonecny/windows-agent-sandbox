@@ -16,6 +16,7 @@ The above logo should appear on the top on all screens. It's very nice.
 - Refresh: every 2 s, reload the sandbox list and each sandbox's state (running/stopped) — picks up changes made by the CLI or by sessions ending. Leave focus, input fields and unsaved edits alone.
 - Confirm: ask before unregister and uninstall, and before leaving sandbox settings with unsaved changes (see Confirm dialog).
 - Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
+- Type-ahead: from Enter until the hand-over, show "Starting <name>…" and pass every key typed to the shell once it starts, in order — as `sbx start` does. Those keys never trigger TUI actions; Ctrl+C still quits. A refused start discards them.
 - Admin prompts (install, uninstall, register, unregister, start with mount repair):
   - Label each such action "(asks for admin)". Start only knows once its check has run — show "Repairing mounts — asks for admin" then.
   - Show a "Waiting for admin approval…" overlay while the UAC prompt is open; keep the screen responsive.
