@@ -1,3 +1,10 @@
+# AFK log — 2026-10-02, 3 h window (user-per-sbx phase 6 verification)
+
+Branch: `user-per-sbx` (from `afk/tui`; neither merged into main).
+
+- Started with phase 6 code done and unit/integration/TUI green; the full system suite was running (you OK'd wiping your live `test-sbx`).
+- Plan for the window: see the system suite through, fix failures in code or tests, record findings in `specs/user-per-sbx/notes.md`.
+
 # AFK log — 2026-09-26, 8 h window, `/implement tui`
 
 Decisions taken while you were away. Branch: `afk/tui`.
