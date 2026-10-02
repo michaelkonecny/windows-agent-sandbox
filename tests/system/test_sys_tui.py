@@ -4,6 +4,8 @@ cmd window (cmd hosted in an 80x24 ConPTY), with real UAC prompts
 it uninstalls and reinstalls, which drops every earlier test's sandbox."""
 from __future__ import annotations
 
+import time
+
 from console import CTRL_C, ENTER, ConsoleSession
 from probes import Shell
 from syshelp import REPO, SBX_TYPED, PipedLiveSession, sbx_list, wait_until
@@ -13,6 +15,9 @@ RIGHT = "\x1b[C"
 CTRL_A = "\x01"   # Input: to start
 CTRL_K = "\x0b"   # Input: delete to end
 ADMIN = 300       # seconds an elevated step may take
+# Typed straight after Ctrl+K in one burst, the next character can be lost
+# (seen on the first edit of the folder field); a person never types that fast.
+KEY_GAP_S = 0.5
 
 
 def test_130_tui_journey(installed):
@@ -42,7 +47,9 @@ def test_130_tui_journey(installed):
         # New sandbox: folder → Initialize → name → register.
         c.type(ENTER)                      # the only row: + New sandbox
         c.expect("Project folder")
-        c.type(CTRL_A + CTRL_K + str(project.path) + ENTER)
+        c.type(CTRL_A + CTRL_K)
+        time.sleep(KEY_GAP_S)
+        c.type(str(project.path) + ENTER)
         c.expect("Initialize a new config")
         c.type(ENTER)
         c.expect("New sandbox — Name")
