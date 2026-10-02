@@ -108,6 +108,12 @@ Question: is there one denied object we could grant to make Schannel work (optio
 - In-process `AcquireCredentialsHandle` (Schannel, outbound) while impersonating a copy of an admin token: plain → `SEC_E_OK`; restricted with RestrictedSids = all 16 SIDs the token already has → `SEC_E_NO_CREDENTIALS`; same but `WRITE_RESTRICTED` → `SEC_E_NO_CREDENTIALS`.
 - A RestrictedSids list holding every SID can't deny anything the normal check allows, so no grant can fix it. Inferred: LSA's Schannel refuses restricted tokens as such (not documented, not seen inside lsass).
 
+- Which tools still work, in a sandbox with network `all` (Git 2.54.0, its curl 8.19.0, Python 3.14):
+  - `git ls-remote https://github.com/git/git HEAD` → Schannel error, exit 128 — Git's system config sets `http.sslBackend = schannel`.
+  - `git -c http.sslBackend=openssl ls-remote …` → exit 0 (Git ships `libcurl-openssl-4.dll`).
+  - Git's `curl.exe` → same Schannel error; `curl -V` lists Schannel as its only TLS backend.
+  - Python `urllib` HTTPS → status 200, OpenSSL 3.0.19.
+
 Conclusion: neither grants nor write-restricted tokens make TLS work. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
 
 ## Spikes
