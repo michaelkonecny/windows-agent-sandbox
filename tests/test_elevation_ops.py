@@ -53,3 +53,21 @@ def test_unregister_sandbox_skips_account_for_legacy(monkeypatch, tmp_path):
     elevation._op_unregister_sandbox(sandbox_name="old", account="", workspace_root=str(tmp_path))
     elevation._op_unregister_sandbox(sandbox_name="new", account="sbx-new", workspace_root=str(tmp_path))
     assert calls == [("destroy", "old"), ("destroy", "new"), ("delete", "sbx-new")]
+
+
+def test_register_sandbox_takes_down_leftover_mounts(monkeypatch, tmp_path):
+    """Test 141 (unit side): a leftover account's bind links (in its old
+    profile) are destroyed before the account is replaced."""
+    calls = []
+    old_profile = tmp_path / "old"
+    monkeypatch.setattr("sbx.identity.is_sbx_account", lambda account: account == "sbx-proj")
+    monkeypatch.setattr("sbx.winapi.account_sid", lambda name: "S-1-5-21-1-2-3-1001")
+    monkeypatch.setattr("sbx.winapi.profile_path", lambda sid: old_profile)
+    monkeypatch.setattr("sbx.mounts.destroy",
+                        lambda name, workspace_root, meta_root=None: calls.append(("destroy", workspace_root)))
+    monkeypatch.setattr("sbx.identity.create_sandbox_account",
+                        lambda name, creds=None: calls.append(("create", name)) or ("sbx-proj", tmp_path / "new"))
+    monkeypatch.setattr("sbx.mounts.create",
+                        lambda name, specs, workspace_root, meta_root=None: calls.append(("mounts", workspace_root)))
+    elevation._op_register_sandbox(sandbox_name="proj", specs=[])
+    assert calls == [("destroy", old_profile), ("create", "proj"), ("mounts", tmp_path / "new")]
