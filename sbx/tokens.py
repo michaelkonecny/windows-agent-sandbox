@@ -52,8 +52,10 @@ def create_sandbox_token() -> int:
         own = own_access_sddl(account_sid)
         # Everyone may query the token (the host verifies owner/elevation).
         winapi.set_kernel_object_dacl(token, f"D:{own}(A;;0x8;;;WD)")
-        # Children and objects the shell creates: this sandbox only.
-        winapi.set_token_default_dacl(token, f"D:{own}")
+        # Processes the shell starts get the shell's own DACL: full access for
+        # this sandbox, query/synchronize for everyone — the proxy (host user)
+        # must open a connecting child to find its Job Object.
+        winapi.set_token_default_dacl(token, process_sddl(account_sid))
     except OSError as e:
         winapi.close_handle(token)
         raise TokenError(f"failed to set token DACLs: {e}")
