@@ -34,5 +34,4 @@ Tests
 - Folder step reads `engine.list()` on every keystroke to check for an existing sandbox — fine at current store sizes.
 - Architecture contract (`Engine` signature) doesn't list `on_elevate`, `is_installed`, `shell_found` yet.
 - Type-ahead during start — keys typed while `prepare_start` runs go to the TUI (and can hit its `s` / `x` / Enter bindings), not the shell; `sbx start` from the CLI hands them to the shell. Swallowing keys while a start is in flight would close the gap. Test 130 waits for the shell's prompt instead.
-- System-suite relaunch — the LIMITED scheduled task can sit in `Queued`; launching the wrapper through `explorer.exe` runs it at Medium integrity reliably (test 130 passed that way). Candidate replacement for `_relaunch_unprivileged`.
 - "Provide config" choice list draws a border in a real terminal although its CSS says `border: none` — likely the focus style; not checked against the snapshot.
