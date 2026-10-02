@@ -12,7 +12,7 @@ import pytest
 import hostwin
 from probes import Shell
 from syshelp import (
-    SBX_TYPED, WORKSPACE, LiveSession, configure, enter_sandbox, job_names, leave_sandbox,
+    SBX_TYPED, account, workspace, LiveSession, configure, enter_sandbox, job_names, leave_sandbox,
     open_console, run_session, sbx, sbx_list, sbx_status, wait_until, write_config,
 )
 
@@ -49,11 +49,6 @@ def _create(project, mounts: list[dict], network: str = "none") -> None:
     sbx("register", str(project.path), check=True)
 
 
-def _has_group_ace(path: Path) -> bool:
-    """icacls names the sbx-users group rather than printing its SID."""
-    return hostwin.acl_mentions(str(path), "sbx-users")
-
-
 def _owner(pid: int) -> str:
     try:
         return hostwin.process_owner(pid).lower()
@@ -65,7 +60,7 @@ class ElevationWatch:
     """Records python children of a process while it runs that aren't the
     runner. Both the elevation helper (UAC `runas`) and the runner
     (`CreateProcessWithLogonW`) get `sbx start` as parent; only the runner
-    runs as sbx-user."""
+    runs as the sandbox's account (sbx-<name>)."""
 
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -78,7 +73,7 @@ class ElevationWatch:
         while not self._stop.is_set():
             self.seen |= {p for p, exe in hostwin.children(self.pid)
                           if exe.lower().startswith("python") and p not in self.seen
-                          and _owner(p) != "sbx-user"}
+                          and not _owner(p).startswith("sbx-")}
             time.sleep(0.02)
 
     def stop(self) -> set[int]:
@@ -111,65 +106,63 @@ def test_110_start_without_sandbox(installed):
     assert "sbx register" in lines[0]
     assert "Traceback" not in res.stderr
     assert project.name not in sbx_list()
-    assert not (WORKSPACE / project.name).exists()
+    assert hostwin.local_user(account(project.name)) is None, "start created an account"
 
 
 def test_111_mount_added_and_removed(fresh):
     extra, added = _dir(fresh.path.parent, "sbxsys-111-extra"), _dir(fresh.path.parent, "sbxsys-111-added")
     _create(fresh, _mounts(extra=extra))
-    sid = sbx_status(fresh.path)["sid"]
+    sid = account(fresh.name)   # icacls prints the account by name
     assert hostwin.acl_mentions(str(extra), sid)
 
     configure(fresh.path, mounts=_mounts(added=added))
     res = run_session(fresh.path, CMD, [
-        CMD.list_dir("added", WORKSPACE / fresh.name / "added", "sbxsys-111-added.txt"),
-        CMD.list_dir("extra", WORKSPACE / fresh.name / "extra", "sbxsys-111-extra.txt"),
+        CMD.list_dir("added", workspace(fresh.name) / "added", "sbxsys-111-added.txt"),
+        CMD.list_dir("extra", workspace(fresh.name) / "extra", "sbxsys-111-extra.txt"),
     ])
     res.expect("added", "OK")
     res.expect("extra", "DENIED")
-    assert not (WORKSPACE / fresh.name / "extra").exists(), "removed mount left in the workspace"
-    assert not hostwin.acl_mentions(str(extra), sid), "removed mount's source kept the sandbox SID"
+    assert not (workspace(fresh.name) / "extra").exists(), "removed mount left in the workspace"
+    assert not hostwin.acl_mentions(str(extra), sid), "removed mount's source kept the sandbox account"
 
 
 def test_112_mount_source_changed(fresh):
     old, new = _dir(fresh.path.parent, "sbxsys-112-old"), _dir(fresh.path.parent, "sbxsys-112-new")
     _create(fresh, _mounts(data=old))
-    sid = sbx_status(fresh.path)["sid"]
+    sid = account(fresh.name)   # icacls prints the account by name
 
     configure(fresh.path, mounts=_mounts(data=new))
     res = run_session(fresh.path, CMD, [
-        CMD.list_dir("new", WORKSPACE / fresh.name / "data", "sbxsys-112-new.txt"),
-        CMD.list_dir("old", WORKSPACE / fresh.name / "data", "sbxsys-112-old.txt"),
+        CMD.list_dir("new", workspace(fresh.name) / "data", "sbxsys-112-new.txt"),
+        CMD.list_dir("old", workspace(fresh.name) / "data", "sbxsys-112-old.txt"),
     ])
     res.expect("new", "OK")
     res.expect("old", "DENIED")
-    assert not hostwin.acl_mentions(str(old), sid), "old source kept the sandbox SID"
-    assert not _has_group_ace(old), "old source kept the group ACE"
+    assert not hostwin.acl_mentions(str(old), sid), "old source kept the sandbox account"
 
 
 def test_113_source_recreated(fresh):
     data = _dir(fresh.path.parent, "sbxsys-113-data")
     _create(fresh, _mounts(data=data))
-    sid = sbx_status(fresh.path)["sid"]
+    sid = account(fresh.name)   # icacls prints the account by name
 
     shutil.rmtree(data)
     _dir(fresh.path.parent, "sbxsys-113-data")  # same files, fresh DACL
     assert not hostwin.acl_mentions(str(data), sid)
 
-    ws_data = WORKSPACE / fresh.name / "data"
+    ws_data = workspace(fresh.name) / "data"
     res = run_session(fresh.path, CMD, [
         CMD.read("read", ws_data / "sbxsys-113-data.txt", "sbxsys-113-data"),
         CMD.write("write", ws_data / "probe.txt", "written"),
     ])
     res.expect("read", "OK")
     res.expect("write", "OK")
-    assert hostwin.acl_mentions(str(data), sid), "sandbox SID not re-granted"
-    assert _has_group_ace(data), "group ACE not re-granted"
+    assert hostwin.acl_mentions(str(data), sid), "sandbox account not re-granted"
 
 
 def test_114_bind_link_lost(fresh):
     _create(fresh, _mounts())
-    repo = WORKSPACE / fresh.name / "repo"
+    repo = workspace(fresh.name) / "repo"
     hostwin.remove_bind_link(str(repo))
     assert not (repo / "secret.txt").exists(), "bind link survived removal"
 
@@ -235,7 +228,7 @@ def test_117_attach(fresh):
 def test_118_attach_keeps_old_mounts(fresh):
     added = _dir(fresh.path.parent, "sbxsys-118-added")
     _create(fresh, _mounts())
-    ws_added = WORKSPACE / fresh.name / "added"
+    ws_added = workspace(fresh.name) / "added"
     first = LiveSession(fresh.path, CMD)
     try:
         first.send([CMD.ready()])

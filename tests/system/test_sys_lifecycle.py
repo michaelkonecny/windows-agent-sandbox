@@ -2,19 +2,17 @@
 from __future__ import annotations
 
 import hashlib
-import time
 from pathlib import Path
-
-import pytest
 
 import hostwin
 from probes import Shell
 from syshelp import (
-    SBX_HOME, WORKSPACE, LiveSession, host_curl, job_names, sbx, sbx_list,
-    sbx_status, wait_until,
+    SBX_HOME, LiveSession, account, host_curl, job_names, profile, sbx, sbx_list,
+    sbx_status, wait_until, workspace,
 )
 
 DEFAULT_SHELL = Shell("git-bash")  # what `sbx init` scaffolds
+GROUP = "sbx-users"
 
 
 def _snapshot(root: Path) -> dict[str, str]:
@@ -33,20 +31,20 @@ def test_74_install(world):
     assert res.returncode == 0, res.stderr
     world.installed = True
 
-    sid = hostwin.account_sid("sbx-user")
-    assert sid, "sbx-user account missing after install"
-    assert (SBX_HOME / "credentials.json").is_file()
+    sid = hostwin.account_sid(GROUP)
+    assert sid, f"{GROUP} group missing after install"
     rules = _sbx_rules(sid)
-    assert rules, f"no firewall rules scoped to sbx-user ({sid})"
-    world.notes["user_sid"] = sid
+    assert rules, f"no firewall rules scoped to {GROUP} ({sid})"
+    assert hostwin.sbx_accounts() == [], "install created a sandbox account"
+    world.notes["group_sid"] = sid
     world.notes["rules"] = rules
 
 
 def test_75_install_again(installed):
     res = sbx("install", timeout=300)
     assert res.returncode == 0, res.stderr
-    sid = hostwin.account_sid("sbx-user")
-    assert sid == installed.notes.get("user_sid"), "sbx-user was recreated"
+    sid = hostwin.account_sid(GROUP)
+    assert sid == installed.notes.get("group_sid"), f"{GROUP} was recreated"
     assert _sbx_rules(sid) == installed.notes["rules"], "firewall rules changed or duplicated"
 
 
@@ -60,7 +58,15 @@ def test_76_init_register(installed):
     res = sbx("register", str(a.path))
     assert res.returncode == 0, res.stderr
 
-    listing = {p.name for p in (WORKSPACE / a.name / "repo").iterdir()}
+    user = hostwin.local_user(account(a.name))
+    assert user, f"no account {account(a.name)}"
+    assert user["PasswordExpires"] == "", "password expires"
+    assert not user["UserMayChangePassword"]
+    assert account(a.name).lower() in [m.lower() for m in hostwin.group_members(GROUP)]
+    assert hostwin.hidden_from_sign_in(account(a.name))
+    assert profile(a.name).is_dir(), "no profile created at register"
+
+    listing = {p.name for p in (workspace(a.name) / "repo").iterdir()}
     assert {"secret.txt", ".sandbox"} <= listing
     assert sbx_list().get(a.name) == "registered"
 
@@ -75,7 +81,7 @@ def test_77_start_unprivileged(installed):
         pids = sbx_status(a.path).get("pids")
         assert pids, "sbx status lists no PIDs for a running sandbox"
         runner = pids[0]
-        assert hostwin.process_owner(runner).lower() == "sbx-user"
+        assert hostwin.process_owner(runner).lower() == account(a.name)
         in_job = hostwin.job_pids(job_names(a.path)[0])
         assert set(in_job) <= set(pids), f"status PIDs {pids} miss job PIDs {in_job}"
         parents = hostwin.parent_pids()
@@ -83,7 +89,7 @@ def test_77_start_unprivileged(installed):
         assert len(shells) == 1, f"expected one shell under runner {runner}, got {shells}"
         shell = shells[0]
         assert shell in in_job, "shell is not in the sandbox Job Object"
-        assert hostwin.process_owner(shell).lower() == "sbx-user"
+        assert hostwin.process_owner(shell).lower() == account(a.name)
         assert not hostwin.process_elevated(shell)
     except BaseException:
         s.kill()
@@ -113,22 +119,27 @@ def test_78_stop_kills_tree(installed):
 
 def test_79_unregister(installed):
     a = installed.a
-    sid = sbx_status(a.path)["sid"]
-    assert hostwin.acl_mentions(str(a.path), sid), "sandbox SID never granted on project dir"
+    name, sid = account(a.name), hostwin.account_sid(account(a.name))
+    home = profile(a.name)
+    # icacls prints a live account by name, a deleted one's ACE by SID.
+    granted = lambda: hostwin.acl_mentions(str(a.path), name) or hostwin.acl_mentions(str(a.path), sid)
+    assert granted(), "sandbox account never granted on project dir"
 
     res = sbx("unregister", str(a.path))
     assert res.returncode == 0, res.stderr
 
-    assert not (WORKSPACE / a.name / "repo").exists(), "bind link survived unregister"
-    assert not hostwin.acl_mentions(str(a.path), sid), "sandbox SID ACE survived unregister"
+    assert not (home / a.name / "repo").exists(), "bind link survived unregister"
+    assert not granted(), "sandbox account ACE survived unregister"
+    assert hostwin.local_user(account(a.name)) is None, "account survived unregister"
+    assert sid not in hostwin.profile_paths(), "profile survived unregister"
+    assert not home.exists(), "profile directory survived unregister"
     assert a.name not in sbx_list()
     assert _snapshot(a.path) == installed.notes["a_before"], "project files changed"
 
 
 def test_80_uninstall(installed):
-    sid = hostwin.account_sid("sbx-user")
-    profiles_before = hostwin.profile_paths()
-    assert sid in profiles_before, "sbx-user never got a profile"
+    group_sid = hostwin.account_sid(GROUP)
+    accounts = hostwin.sbx_accounts()
     proxy_pid = None
     pid_file = SBX_HOME / "proxy.pid"
     if pid_file.exists():
@@ -138,16 +149,18 @@ def test_80_uninstall(installed):
     res = sbx("uninstall", timeout=300)
     assert res.returncode == 0, res.stderr
 
-    assert hostwin.account_sid("sbx-user") is None, "sbx-user still exists"
-    assert not _sbx_rules(sid), "firewall rules scoped to sbx-user remain"
+    assert hostwin.sbx_accounts() == [], f"sandbox accounts left: {hostwin.sbx_accounts()}"
+    for name in accounts:
+        assert not hostwin.hidden_from_sign_in(name), f"sign-in entry for {name} left"
+    assert hostwin.account_sid(GROUP) is None, f"{GROUP} still exists"
+    assert not _sbx_rules(group_sid), f"firewall rules scoped to {GROUP} remain"
     assert not (SBX_HOME / "credentials.json").exists()
-    assert sid not in hostwin.profile_paths(), "sbx-user profile left behind"
-    assert not Path(profiles_before[sid]).exists(), "sbx-user profile dir left behind"
     if proxy_pid:
         assert wait_until(lambda: not hostwin.process_alive(proxy_pid), 5), "proxy still running"
     assert not pid_file.exists(), "proxy PID file remains"
-    leftovers = list(WORKSPACE.glob("sbxsys-*")) if WORKSPACE.exists() else []
-    assert not leftovers, f"sbxsys- bind links left: {leftovers}"
+    users = Path(r"C:\Users")
+    leftovers = [p for p in users.glob("sbx-*") if (p / "sbxsys-a").exists()]
+    assert not leftovers, f"sandbox profiles with workspaces left: {leftovers}"
 
     # Test 95, second half: host egress works after uninstall.
     assert host_curl("https://example.com") == 0

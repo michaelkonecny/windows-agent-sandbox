@@ -8,7 +8,7 @@ from syshelp import configure, run_session
 
 
 def test_98_host_env_not_inherited(pair, shell):
-    """The shell gets sbx-user's environment, not the host's: host env vars
+    """The shell gets its sandbox account's environment, not the host's: host env vars
     (secrets) don't leak, and TEMP / USERPROFILE are writable."""
     configure(pair.a.path, shell=shell.name)
     res = run_session(pair.a.path, shell, [
@@ -22,10 +22,10 @@ def test_98_host_env_not_inherited(pair, shell):
 
 
 def test_99_runner_dacls_exclude_sandbox(pair):
-    """The runner and its pseudo-console host hold unrestricted sbx-user
-    tokens, so neither their processes nor their tokens may grant sbx-user
-    (which every sandbox's RestrictedSids contain). Checked host-side by
-    reading the DACLs."""
+    """The runner and its pseudo-console host hold the account's unstripped
+    token and the shell runs as the same account, so their process and token
+    DACLs name only SYSTEM and the host user, plus OWNER RIGHTS with no access
+    (which takes away the owner's implicit rights). Read host-side."""
     import hostwin
     from probes import Shell
     from syshelp import LiveSession, job_names, sbx_status
@@ -37,8 +37,7 @@ def test_99_runner_dacls_exclude_sandbox(pair):
         s.send([cmd.ready()])
         assert s.wait_probe("ready") == "OK"
         runner = sbx_status(pair.a.path)["pids"][0]
-        sbx_user = hostwin.account_sid("sbx-user")
-        allowed = {"SY", hostwin.account_sid(os.environ["USERNAME"])}
+        allowed = {"SY", "OW", hostwin.account_sid(os.environ["USERNAME"])}
         # Unrestricted helpers: the runner and its pseudo-console host —
         # every child of the runner that isn't in the sandbox's job.
         in_job = set(hostwin.job_pids(job_names(pair.a.path)[0]))
@@ -49,7 +48,10 @@ def test_99_runner_dacls_exclude_sandbox(pair):
                   for what, read in (("process", hostwin.process_dacl),
                                      ("token", hostwin.process_token_dacl))]
         for what, sddl in checks:
-            trustees = set(re.findall(r"\([^;]*;[^;]*;[^;]*;[^;]*;[^;]*;([^)]*)\)", sddl))
+            aces = re.findall(r"\([^;]*;[^;]*;([^;]*);[^;]*;[^;]*;([^)]*)\)", sddl)
+            trustees = {who for _, who in aces}
             assert trustees <= allowed, f"runner {what} DACL grants {trustees - allowed}: {sddl}"
+            owner_rights = [rights for rights, who in aces if who == "OW"]
+            assert owner_rights and all(r in ("", "0x0") for r in owner_rights),                 f"runner {what} DACL lacks a no-access OWNER RIGHTS entry: {sddl}"
     finally:
         s.close()

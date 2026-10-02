@@ -20,8 +20,25 @@ from probes import Shell
 REPO = Path(__file__).resolve().parents[2]
 SESSION_TIMEOUT = 60
 SBX_HOME = Path(os.environ.get("LOCALAPPDATA", "")) / "sbx"
-WORKSPACE = Path(r"C:\Users\sbx-user")
 JOB_PREFIX = "Global\\sbx-job-"
+
+
+def account(name: str) -> str:
+    """The sandbox's own local account."""
+    return f"sbx-{name}"
+
+
+def profile(name: str) -> Path:
+    """The sandbox account's profile directory (its HOME)."""
+    import hostwin
+    sid = hostwin.account_sid(account(name))
+    assert sid, f"no account {account(name)}"
+    return Path(os.path.expandvars(hostwin.profile_paths()[sid]))
+
+
+def workspace(name: str) -> Path:
+    """Where the sandbox's mounts appear: <its account's profile>\\<name>."""
+    return profile(name) / name
 # What a person types to run sbx in the hosted cmd.
 SBX_TYPED = f'"{sys.executable}" -m sbx'
 
@@ -350,3 +367,29 @@ class ConsoleLiveSession:
     def kill(self) -> None:
         sbx("stop", str(self.project))
         self.c.close()
+
+
+def run_elevated_cmd(program: str, *args: str) -> None:
+    """Run a program elevated (UAC, auto-approved on the test VM) and wait.
+    For test fixtures that need admin outside sbx."""
+    arglist = ",".join(f"'{a}'" for a in args) or "' '"
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"Start-Process -FilePath '{program}' -ArgumentList {arglist} "
+         "-Verb RunAs -Wait -WindowStyle Hidden"],
+        check=True, capture_output=True,
+    )
+
+
+def wait_output(session, pattern: str, timeout: float = 30) -> "re.Match":
+    """Wait for regex `pattern` in a live session's output."""
+    import re
+    rx = re.compile(pattern)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        session.probes()          # pulls new output into session.output
+        m = rx.search(session.output)
+        if m:
+            return m
+        time.sleep(0.2)
+    raise TimeoutError(f"no {pattern!r} in session output:\n{session.output[-2000:]}")
