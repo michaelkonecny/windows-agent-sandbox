@@ -20,6 +20,7 @@ Screens
 - Add mount also refuses an empty source/target and a target already in the config (config parsing rejects duplicate targets anyway). Enter in Source moves to Target when Target is empty.
 - New sandbox name step refuses an empty name (no message; Enter does nothing).
 - Settings fits 80×24 with up to two mounts (plus the running warning); more mounts scroll.
+- Type-ahead during start — a `Starting <name>…` overlay; keys map to VT bytes for common keys only (characters, Enter/Tab/Backspace/Esc, arrows, Home/End, Ins/Del, PgUp/PgDn, F1–F12, Ctrl+letter). Alt/Shift/Ctrl+arrow combinations are dropped.
 - Stop (`x`) and unregister show `Stopped <name>` / `Unregistered <name>` on the status line — not in the spec.
 
 Tests
@@ -33,5 +34,4 @@ Tests
 - Stale `running` — `engine.list()` doesn't prune dead sessions (only `prepare_start` does), so a sandbox whose host `sbx start` was killed shows running in the TUI and `sbx list` until the next start. A pruning `list` would fix both.
 - Folder step reads `engine.list()` on every keystroke to check for an existing sandbox — fine at current store sizes.
 - Architecture contract (`Engine` signature) doesn't list `on_elevate`, `is_installed`, `shell_found` yet.
-- Type-ahead during start — keys typed while `prepare_start` runs go to the TUI (and can hit its `s` / `x` / Enter bindings), not the shell; `sbx start` from the CLI hands them to the shell. Swallowing keys while a start is in flight would close the gap. Test 130 waits for the shell's prompt instead.
 - "Provide config" choice list draws a border in a real terminal although its CSS says `border: none` — likely the focus style; not checked against the snapshot.
