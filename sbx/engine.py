@@ -20,7 +20,7 @@ from sbx.config import (
 from sbx import mounts, winapi
 from sbx.elevation import run_elevated
 from sbx.errors import ProcessError, SandboxError
-from sbx.identity import check_sandbox_name, is_installed
+from sbx.identity import NAME_HINT, check_sandbox_name, is_installed
 from sbx.mounts import MountSpec
 from sbx.process import SHELL_EXECUTABLES, StartHandle, resolve_shell
 from sbx.store import SandboxRecord, SandboxState, Session, Store
@@ -136,11 +136,12 @@ class Engine:
         return record
 
     def name_problem(self, name: str) -> str | None:
-        """Why `name` can't be a sandbox name, or None. Pure — for UIs."""
+        """Why `name` can't be a sandbox name (the rule, without the CLI's
+        --name hint), or None. Pure — for UIs."""
         try:
             check_sandbox_name(name)
         except SandboxError as e:
-            return str(e)
+            return str(e).replace(NAME_HINT, "")
         return None
 
     def prepare_start(self, sandbox: str | Path) -> PreparedStart:

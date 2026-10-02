@@ -27,12 +27,14 @@ ACCOUNT_MARKER = "sbx sandbox account"
 HIDE_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
 
 _NAME_CHARS = re.compile(r"[A-Za-z0-9._-]+")
+# CLI wording appended to every name-rule refusal; UIs strip it.
+NAME_HINT = " — choose another with --name"
 
 
 def check_sandbox_name(name: str) -> None:
     """Refuse a name the sandbox's account can't be built from (see spec,
     Sandbox names). The message names the rule and points to --name."""
-    hint = " — choose another with --name"
+    hint = NAME_HINT
     if not name:
         raise IdentityError(f"sandbox name is empty{hint}")
     if len(name) > NAME_MAX:

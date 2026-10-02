@@ -193,7 +193,12 @@ class NameStep(WizardStep):
         name = event.value.strip()
         if not name:
             return
-        if any(r.name == name for r in self.app.engine.list()):
+        problem = self.app.engine.name_problem(name)
+        if problem is not None:
+            self.query_one("#warning", Static).update(f"! {problem}")
+            return
+        # Case-insensitive, like the account names behind sandboxes.
+        if any(r.name.lower() == name.lower() for r in self.app.engine.list()):
             self.query_one("#warning", Static).update(
                 f"! A sandbox named {name} already exists"
             )
