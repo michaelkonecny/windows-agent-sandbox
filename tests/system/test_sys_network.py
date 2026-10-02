@@ -134,7 +134,7 @@ def test_96_control_port_rejects_sandbox(pair):
     """A sandbox that reaches the proxy's control port (loopback isn't
     firewalled) can neither widen its own policy nor stop the proxy."""
     from probes import CURL, Shell
-    from syshelp import WORKSPACE, job_names
+    from syshelp import workspace, job_names
 
     cmd = Shell("cmd")
     b = pair.b
@@ -151,7 +151,7 @@ def test_96_control_port_rejects_sandbox(pair):
             (b.path / f"{name}.json").write_text(json.dumps(msg) + "\n", encoding="utf-8")
             lines.append(
                 f'{CURL} -s --max-time 3 telnet://127.0.0.1:{info["control_port"]}'
-                f' < "{WORKSPACE / b.name / "repo" / f"{name}.json"}"'
+                f' < "{workspace(b.name) / "repo" / f"{name}.json"}"'
             )
         s.send([*lines, cmd.http("other", OTHER), cmd.http("api", API)])
         assert s.wait_probe("other") == "DENIED", "sandbox widened its own policy"

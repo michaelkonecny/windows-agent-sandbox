@@ -4,9 +4,9 @@ Black-box tests of what a user gets from `sbx install` → `sbx register` → `s
 
 Meant for a disposable VM. The suite:
 
-- creates and deletes the local account `sbx-user` (via `sbx install` / `sbx uninstall`)
-- adds and removes Windows Firewall rules scoped to `sbx-user`
-- creates bind links under `C:\Users\sbx-user`
+- creates and deletes `sbx-<name>` sandbox accounts (via `sbx register` / `sbx unregister`) and the `sbx-users` group
+- adds and removes Windows Firewall rules scoped to `sbx-users`
+- creates bind links in the sandbox accounts' profiles
 - edits ACLs on fixture directories under `%TEMP%` and your home directory
 - wipes any existing sbx state at session start (`sbx uninstall`, deletes `%LOCALAPPDATA%\sbx`)
 - uninstalls sbx at session end

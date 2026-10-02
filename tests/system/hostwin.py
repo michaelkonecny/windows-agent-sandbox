@@ -352,3 +352,47 @@ def remove_bind_link(virtual_path: str) -> None:
         "import ctypes; "
         f"ctypes.WinDLL('bindfltapi.dll').BfRemoveMapping(None, {virtual_path!r})"
     )
+
+
+def local_user(name: str) -> dict | None:
+    """Get-LocalUser's view of an account, or None if it doesn't exist."""
+    import json
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"Get-LocalUser -Name '{name}' -ErrorAction SilentlyContinue | "
+         "Select-Object Name, Description, @{n='PasswordExpires';e={[string]$_.PasswordExpires}}, "
+         "UserMayChangePassword | ConvertTo-Json"],
+        capture_output=True, text=True,
+    )
+    out = res.stdout.strip()
+    return json.loads(out) if out else None
+
+
+def group_members(group: str) -> list[str]:
+    """Member names (no computer prefix) of a local group; [] if it's missing."""
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"Get-LocalGroupMember -Group '{group}' -ErrorAction SilentlyContinue | "
+         "ForEach-Object Name"],
+        capture_output=True, text=True,
+    )
+    return [l.strip().rsplit("\\", 1)[-1] for l in res.stdout.splitlines() if l.strip()]
+
+
+def hidden_from_sign_in(name: str) -> bool:
+    key = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+            return winreg.QueryValueEx(k, name)[0] == 0
+    except OSError:
+        return False
+
+
+def sbx_accounts() -> list[str]:
+    """Local accounts named sbx-*."""
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-LocalUser | Where-Object Name -like 'sbx-*' | ForEach-Object Name"],
+        capture_output=True, text=True,
+    )
+    return [l.strip() for l in res.stdout.splitlines() if l.strip()]

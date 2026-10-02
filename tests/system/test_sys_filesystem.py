@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from syshelp import WORKSPACE, configure, run_session, sbx, sbx_list, write_config
+from syshelp import configure, profile, run_session, sbx, sbx_list, workspace, write_config
 
 SYSTEM_DIRS = [
     r"C:\Windows", r"C:\Windows\Temp", r"C:\Program Files",
@@ -15,7 +15,7 @@ SYSTEM_DIRS = [
 
 
 def _in_sandbox(name: str, *parts: str) -> str:
-    return str(WORKSPACE.joinpath(name, *parts))
+    return str(workspace(name).joinpath(*parts))
 
 
 def test_81_own_mount(pair, shell):
@@ -58,8 +58,12 @@ def test_84_other_sandbox_denied(pair, shell):
         shell.write("mount-write", _in_sandbox(b.name, "repo", "from-a.txt"), "x"),
         shell.read("host-read", b.secret, b.token),
         shell.write("host-write", b.path / "from-a.txt", "x"),
+        # B's profile: its HOME, and the TEMP inside it.
+        shell.write("profile-write", profile(b.name) / "from-a.txt", "x"),
+        shell.write("temp-write", profile(b.name) / "AppData" / "Local" / "Temp" / "from-a.txt", "x"),
     ])
-    for pid in ("mount-read", "mount-write", "host-read", "host-write"):
+    for pid in ("mount-read", "mount-write", "host-read", "host-write",
+                "profile-write", "temp-write"):
         res.expect(pid, "DENIED")
     assert not (b.path / "from-a.txt").exists()
 

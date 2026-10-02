@@ -27,9 +27,9 @@ RELAUNCH_START_S = 60  # the relaunched pytest must have created its output file
 CHANGES = """\
 The system tests change this machine. They are meant for a disposable VM.
 They:
-  - create and delete the local account sbx-user (via sbx install / uninstall)
-  - add and remove Windows Firewall rules scoped to sbx-user
-  - create bind links under C:\\Users\\sbx-user
+  - create and delete sbx-<name> sandbox accounts and the sbx-users group
+  - add and remove Windows Firewall rules scoped to sbx-users
+  - create bind links in the sandbox accounts' profiles
   - edit ACLs on fixture directories under %TEMP% and your home directory
   - wipe any existing sbx state at session start (sbx uninstall, delete %LOCALAPPDATA%\\sbx)
   - uninstall sbx at session end
@@ -43,7 +43,9 @@ def _is_system(item: pytest.Item) -> bool:
 def _number(item: pytest.Item) -> int:
     m = re.match(r"test_(\d+)_", item.name)
     n = int(m.group(1)) if m else 0
-    return 10_000 if n == 80 else n  # uninstall runs last
+    # Uninstall runs last; the TUI journey (130) just before it — it uninstalls
+    # and reinstalls, dropping the session's sandboxes.
+    return {80: 10_000, 130: 9_999}.get(n, n)
 
 
 
@@ -188,7 +190,7 @@ def world(request) -> World:
 
     home = Path.home()
     # Not mkdtemp: its DACL grants OWNER RIGHTS, so files the sandbox
-    # (as sbx-user) creates there would be unreadable to the host.
+    # (as its sandbox account) creates there would be unreadable to the host.
     root = Path(tempfile.gettempdir()) / f"sbxsys-run-{uuid.uuid4().hex[:8]}"
     root.mkdir()
     w = World(
