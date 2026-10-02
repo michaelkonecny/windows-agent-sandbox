@@ -11,7 +11,7 @@ import hostwin
 from probes import Shell
 from syshelp import (
     SBX_HOME, PipedLiveSession, account, configure, job_names, run_elevated_cmd,
-    run_session, sbx, sbx_list, sbx_status, wait_output, write_config,
+    run_session, sbx, sbx_list, sbx_status, wait_output, wait_until, write_config,
 )
 
 CMD = Shell("cmd")
@@ -82,7 +82,9 @@ def test_139_cross_sandbox_processes(pair):
     s = PipedLiveSession(b.path, CMD)
     try:
         s.send(["ping -n 120 127.0.0.1 > NUL"])
+        assert wait_until(lambda: job_names(b.path), 30), "B's session never registered"
         job = job_names(b.path)[0]
+        assert wait_until(lambda: len(hostwin.job_pids(job)) >= 2, 15), "ping never started"
         victims = [p for p in hostwin.job_pids(job)]
         assert victims, "no processes in B's job"
         configure(a.path, shell=CMD.name)
