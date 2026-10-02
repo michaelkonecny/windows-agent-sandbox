@@ -26,7 +26,7 @@ Rules:
 - Run fully unattended — no UAC prompt may appear. Mechanism: VM provisioned once with `ConsentPromptBehaviorAdmin=0` (elevate without prompting). `sbx`'s own `runas` elevation then succeeds silently; the admin's split token (admin runs unprivileged until elevated) stays, so `start` still runs unprivileged.
 - Provide `tests/system/setup_vm.py` — run once, elevated; sets `ConsentPromptBehaviorAdmin=0`, leaves `EnableLUA=1`. Never change UAC settings from the suite itself.
 - Check preconditions at session start and fail fast naming the fix: `EnableLUA=1`, `ConsentPromptBehaviorAdmin=0`, current user in `Administrators`.
-- Run the suite unprivileged, so `start` is proven to work without admin. If launched elevated, relaunch pytest unprivileged via a one-shot Task Scheduler task (run level `LIMITED`, as the logged-on user), wait for it, relay its output, exit with its exit code, delete the task. Rely on `schtasks` only; no third-party de-elevation tools.
+- Run the suite unprivileged, so `start` is proven to work without admin. If launched elevated, relaunch pytest unprivileged through `explorer.exe` (it runs as the logged-on user at Medium integrity, so its children are unelevated but can still elevate), wait for it, relay its output, exit with its exit code. Rely on `explorer.exe` only; no third-party de-elevation tools — a LIMITED scheduled task, the earlier route, could sit in `Queued` and never run.
 - Assert inside the suite (after any relaunch) that the process is not elevated — guards against a relaunch that silently stayed elevated.
 - Drive every step through the `sbx` CLI as a subprocess; never import `sbx`, mock, or call `setup_test_env`.
 - Prefix every sandbox name with `sbxsys-` — makes leftovers identifiable.
