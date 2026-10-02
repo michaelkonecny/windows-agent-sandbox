@@ -94,7 +94,7 @@ Role: set up and tear down filesystem isolation for a sandbox.
 Role: create the sandbox token for shells, and the DACLs that keep sandboxes and the runner apart.
 
 - Holds: sandbox token creation (`CreateRestrictedToken` with `DISABLE_MAX_PRIVILEGE`, no RestrictedSids), token and shell-process DACLs, the runner's lock DACL.
-- Notes: called by the runner (inside the sandbox account's logon session), not by the engine CLI directly. The token is a primary token suitable for `CreateProcessAsUser`. One token shape for every shell, git-bash included. Token object, default DACL and shell process get explicit DACLs: full access for SYSTEM and the sandbox account; query (token) or query/synchronize (process) for Everyone. Runner lock DACL: SYSTEM and host user full, `OWNER RIGHTS` with no access — the shell runs as the same account and would otherwise own the runner's objects. No RestrictedSids anywhere: Schannel refuses any restricted token (see Resolved decisions).
+- Notes: called by the runner (inside the sandbox account's logon session), not by the engine CLI directly. The token is a primary token suitable for `CreateProcessAsUser`. One token shape for every shell, git-bash included. Token object, default DACL and shell process get explicit DACLs: full access for SYSTEM and the sandbox account; query (token) or query/synchronize (process and default DACL) for Everyone — the proxy must open any connecting child. Runner lock DACL: SYSTEM and host user full, `OWNER RIGHTS` with no access — the shell runs as the same account and would otherwise own the runner's objects. No RestrictedSids anywhere: Schannel refuses any restricted token (see Resolved decisions).
 - Depends on: winapi (token APIs, SID APIs).
 
 ### network
