@@ -586,6 +586,8 @@ def get_token_restricted_sids(token_handle: int) -> list[str]:
         raise ctypes.WinError(ctypes.get_last_error())
 
     count = wintypes.DWORD.from_buffer_copy(buf).value
+    if count == 0:   # the buffer then holds only the count
+        return []
 
     class _TOKEN_GROUPS(ctypes.Structure):
         _fields_ = [
@@ -2208,3 +2210,92 @@ def own_children() -> list[int]:
         finally:
             close_handle(h)
     return out
+
+
+# WinINet per-connection proxy (the calling user's Windows proxy setting)
+
+wininet = ctypes.WinDLL("wininet", use_last_error=True)
+
+
+class _PER_CONN_VALUE(ctypes.Union):
+    # pszValue as a raw pointer: strings WinINet returns must be read and then
+    # freed by address (GlobalFree) — an LPWSTR field would hand back a copy.
+    _fields_ = [("dwValue", wintypes.DWORD), ("pszValue", ctypes.c_void_p),
+                ("ftValue", wintypes.FILETIME)]
+
+
+class INTERNET_PER_CONN_OPTIONW(ctypes.Structure):
+    _fields_ = [("dwOption", wintypes.DWORD), ("Value", _PER_CONN_VALUE)]
+
+
+class INTERNET_PER_CONN_OPTION_LISTW(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("pszConnection", wintypes.LPWSTR),
+                ("dwOptionCount", wintypes.DWORD), ("dwOptionError", wintypes.DWORD),
+                ("pOptions", ctypes.POINTER(INTERNET_PER_CONN_OPTIONW))]
+
+
+wininet.InternetSetOptionW.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+wininet.InternetSetOptionW.restype = wintypes.BOOL
+wininet.InternetQueryOptionW.argtypes = [
+    ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+wininet.InternetQueryOptionW.restype = wintypes.BOOL
+
+INTERNET_OPTION_REFRESH = 37
+INTERNET_OPTION_SETTINGS_CHANGED = 39
+INTERNET_OPTION_PER_CONNECTION_OPTION = 75
+INTERNET_PER_CONN_FLAGS = 1
+INTERNET_PER_CONN_PROXY_SERVER = 2
+INTERNET_PER_CONN_PROXY_BYPASS = 3
+PROXY_TYPE_DIRECT = 0x1
+PROXY_TYPE_PROXY = 0x2
+
+
+def set_wininet_proxy(server: str | None) -> None:
+    """Point the calling user's Windows proxy at `server` ("host:port"), or
+    set it to direct with None. Through the API, not the registry: WinINet
+    keeps its effective setting in a value it writes itself."""
+    if server is None:
+        opts = (INTERNET_PER_CONN_OPTIONW * 1)()
+        opts[0].dwOption = INTERNET_PER_CONN_FLAGS
+        opts[0].Value.dwValue = PROXY_TYPE_DIRECT
+    else:
+        server_buf = ctypes.create_unicode_buffer(server)
+        bypass_buf = ctypes.create_unicode_buffer("<local>")
+        opts = (INTERNET_PER_CONN_OPTIONW * 3)()
+        opts[0].dwOption = INTERNET_PER_CONN_FLAGS
+        opts[0].Value.dwValue = PROXY_TYPE_PROXY | PROXY_TYPE_DIRECT
+        opts[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER
+        opts[1].Value.pszValue = ctypes.addressof(server_buf)
+        opts[2].dwOption = INTERNET_PER_CONN_PROXY_BYPASS
+        opts[2].Value.pszValue = ctypes.addressof(bypass_buf)
+    lst = INTERNET_PER_CONN_OPTION_LISTW()
+    lst.dwSize = ctypes.sizeof(lst)
+    lst.dwOptionCount = len(opts)
+    lst.pOptions = opts
+    if not wininet.InternetSetOptionW(None, INTERNET_OPTION_PER_CONNECTION_OPTION,
+                                      ctypes.byref(lst), ctypes.sizeof(lst)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    wininet.InternetSetOptionW(None, INTERNET_OPTION_SETTINGS_CHANGED, None, 0)
+    wininet.InternetSetOptionW(None, INTERNET_OPTION_REFRESH, None, 0)
+
+
+def get_wininet_proxy() -> str | None:
+    """The calling user's Windows proxy server, or None when it's direct."""
+    opts = (INTERNET_PER_CONN_OPTIONW * 2)()
+    opts[0].dwOption = INTERNET_PER_CONN_FLAGS
+    opts[1].dwOption = INTERNET_PER_CONN_PROXY_SERVER
+    lst = INTERNET_PER_CONN_OPTION_LISTW()
+    lst.dwSize = ctypes.sizeof(lst)
+    lst.dwOptionCount = 2
+    lst.pOptions = opts
+    size = wintypes.DWORD(ctypes.sizeof(lst))
+    if not wininet.InternetQueryOptionW(None, INTERNET_OPTION_PER_CONNECTION_OPTION,
+                                        ctypes.byref(lst), ctypes.byref(size)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    ptr = opts[1].Value.pszValue
+    server = ctypes.wstring_at(ptr) if ptr else None
+    if ptr:
+        kernel32.GlobalFree(ctypes.c_void_p(ptr))
+    if not opts[0].Value.dwValue & PROXY_TYPE_PROXY:
+        return None
+    return server

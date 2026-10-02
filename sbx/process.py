@@ -100,13 +100,13 @@ PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _runner_cmd(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
+    sandbox_name: str, shell_path: str,
     proxy_port: int | None, nonce: str, host_sid: str,
     size: tuple[int, int],
 ) -> str:
     port = "-" if proxy_port is None else str(proxy_port)
     return (
-        f'"{sys.executable}" -m sbx _run {sandbox_name} {sandbox_sid} '
+        f'"{sys.executable}" -m sbx _run {sandbox_name} '
         f'"{shell_path}" {port} {nonce} {host_sid} {size[0]} {size[1]}'
     )
 
@@ -120,7 +120,7 @@ def _current_user_sid() -> str:
 
 
 def shell_env(base: dict[str, str], proxy_port: int | None) -> dict[str, str]:
-    """The shell's environment: sbx-user's own block (`base`) plus
+    """The shell's environment: the sandbox account's own block (`base`) plus
     HTTPS_PROXY when the sandbox has a proxy. Nothing from the host."""
     env = dict(base)
     env.pop("HTTPS_PROXY", None)
@@ -158,25 +158,27 @@ class StartHandle:
 
 def start_sandbox(
     sandbox_name: str,
-    sandbox_sid: str,
+    account: str,
     shell: ShellKind | str,
     network_preset: NetworkPreset = NetworkPreset.none,
     proxy_port: int | None = None,
     credentials_path: Path | None = None,
     size: tuple[int, int] = DEFAULT_SIZE,
 ) -> StartHandle:
+    """Launch a session: the runner, as the sandbox's account, which spawns
+    the shell."""
     if isinstance(shell, ShellKind):
         shell_path = resolve_shell(shell)
     else:
         shell_path = shell
 
-    username, password = get_credentials(credentials_path)
+    username, password = get_credentials(account, credentials_path)
 
     import secrets
     nonce = secrets.token_hex(8)
     host_sid = _current_user_sid()
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name, nonce)
-    # Host: full; sbx-user (the runner): read/write; one instance each.
+    # Host: full; the sandbox account (the runner): read/write; one instance each.
     pipe_sd = winapi.SecurityDescriptor(
         f"D:(A;;GA;;;SY)(A;;GA;;;{host_sid})"
         f"(A;;GRGW;;;{winapi.account_sid(username)})"
@@ -194,13 +196,11 @@ def start_sandbox(
 
     if network_preset == NetworkPreset.none:
         proxy_port = None
-    cmd = _runner_cmd(
-        sandbox_name, sandbox_sid, shell_path, proxy_port, nonce, host_sid, size,
-    )
+    cmd = _runner_cmd(sandbox_name, shell_path, proxy_port, nonce, host_sid, size)
     log.info("launching runner: %s", cmd)
 
     try:
-        # No env block: the runner gets sbx-user's profile environment,
+        # No env block: the runner gets the account's profile environment,
         # never the host's (which may hold secrets).
         proc_h, thread_h, pid, _ = winapi.create_process_with_logon(
             username, ".", password, cmd,
@@ -216,7 +216,7 @@ def start_sandbox(
             raise ProcessError(
                 f"failed to launch runner as {username}: access denied — "
                 f"stale credentials, or {username} can't read {sys.executable}; "
-                f"try: python -m sbx install"
+                f"try: python -m sbx install, then register the sandbox again"
             )
         raise ProcessError(f"failed to launch runner: {e}")
 
@@ -287,7 +287,7 @@ def stop_job(job_name: str) -> None:
 
 
 def execute_runner(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
+    sandbox_name: str, shell_path: str,
     proxy_port: int | None, nonce: str, host_sid: str,
     size: tuple[int, int] = DEFAULT_SIZE,
 ) -> int:
@@ -313,8 +313,7 @@ def execute_runner(
 
     try:
         return _execute_runner_inner(
-            sandbox_name, sandbox_sid, shell_path, proxy_port, nonce, host_sid,
-            size, _log,
+            sandbox_name, shell_path, proxy_port, nonce, host_sid, size, _log,
         )
     except Exception:
         import traceback
@@ -376,14 +375,19 @@ def _relay_input(src: int, dst: int, hpc: int, _log) -> None:
 
 
 def _execute_runner_inner(
-    sandbox_name: str, sandbox_sid: str, shell_path: str,
+    sandbox_name: str, shell_path: str,
     proxy_port: int | None, nonce: str, host_sid: str,
     size: tuple[int, int], _log,
 ) -> int:
     import threading
 
-    _log(f"runner start: name={sandbox_name} sid={sandbox_sid} "
+    _log(f"runner start: name={sandbox_name} account={os.environ.get('USERNAME')} "
          f"shell={shell_path} size={size[0]}x{size[1]}")
+
+    # The account's Windows proxy, for this start's preset: Windows' own HTTP
+    # stack and certificate revocation ignore HTTPS_PROXY.
+    winapi.set_wininet_proxy(None if proxy_port is None else f"127.0.0.1:{proxy_port}")
+    _log(f"windows proxy: {winapi.get_wininet_proxy() or 'direct'}")
 
     pipe_in_name, pipe_out_name = _pipe_names(sandbox_name, nonce)
     job_name_str = _job_name(sandbox_name, nonce)
@@ -406,8 +410,8 @@ def _execute_runner_inner(
     pty_in_read, pty_in_write = winapi.create_pipe(inheritable=False)
     pty_out_read, pty_out_write = winapi.create_pipe(inheritable=False)
 
-    from sbx.tokens import create_sandbox_token, process_sddl
-    token = create_sandbox_token(sandbox_sid)
+    from sbx.tokens import create_sandbox_token, process_sddl, runner_lock_sddl
+    token = create_sandbox_token()
     _log("token created")
 
     hpc = winapi.create_pseudo_console(size[0], size[1], pty_in_read, pty_out_write)
@@ -417,13 +421,14 @@ def _execute_runner_inner(
     winapi.close_handle(pty_out_write)
     _log("pseudo-console created")
 
-    # The runner's token is unrestricted sbx-user, and sbx-user is in every
-    # sandbox's RestrictedSids — so lock the runner, and the pseudo-console's
-    # conhost (another unrestricted sbx-user process, its child), to SYSTEM
-    # and the host user before any sandboxed process exists. The lock comes
-    # after the restricted token and the pseudo-console: both need to
-    # reopen objects the runner creates, which the locked default DACL denies.
-    lock = f"D:(A;;GA;;;SY)(A;;GA;;;{host_sid})"
+    # The runner's token is the account's, privileges not stripped, and the
+    # shell runs as the same account — so lock the runner, and the
+    # pseudo-console's conhost (its child), to SYSTEM and the host user, with
+    # OWNER RIGHTS taking away the owner's implicit DACL rights, before any
+    # sandboxed process exists. The lock comes after the shell's token and the
+    # pseudo-console: both need to reopen objects the runner creates, which
+    # the locked default DACL denies.
+    lock = runner_lock_sddl(host_sid)
     conhosts = winapi.own_children()
     if not conhosts:
         raise ProcessError("pseudo-console host not found; refusing to run it unlocked")
@@ -432,14 +437,12 @@ def _execute_runner_inner(
         winapi.lock_process(pid, lock)
     _log(f"runner and conhost {conhosts} locked to SYSTEM + host user")
 
-    shell_sd = winapi.SecurityDescriptor(
-        process_sddl(winapi.token_logon_sid(token), sandbox_sid),
-    )
+    shell_sd = winapi.SecurityDescriptor(process_sddl(winapi.token_user_sid(token)))
     env_block = winapi.make_env_block(
         shell_env(winapi.user_environment(token), proxy_port),
     )
-    from sbx.mounts import SANDBOX_USER_HOME
-    workspace = SANDBOX_USER_HOME / sandbox_name
+    # The workspace is <profile>\<name>, and the runner runs in the profile.
+    workspace = Path(os.environ["USERPROFILE"]) / sandbox_name
     # Children inherit "ignore Ctrl+C"; clear it so Ctrl+C typed in the
     # sandbox reaches the shell and what it runs.
     winapi.kernel32.SetConsoleCtrlHandler(None, False)
