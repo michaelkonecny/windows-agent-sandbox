@@ -114,7 +114,23 @@ Question: is there one denied object we could grant to make Schannel work (optio
   - Git's `curl.exe` → same Schannel error; `curl -V` lists Schannel as its only TLS backend.
   - Python `urllib` HTTPS → status 200, OpenSSL 3.0.19.
 
-Conclusion: neither grants nor write-restricted tokens make TLS work. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
+Conclusion: neither grants nor write-restricted tokens make TLS work.
+
+### No RestrictedSids on the real code path (user-per-sbx phase 1, 2026-10-02)
+
+Throwaway branch: runner built the shell token with `DISABLE_MAX_PRIVILEGE` but no RestrictedSids (DACLs, Job Object, env block, proxy unchanged). Sandbox: cmd shell, network `claude-api-only`, still the shared `sbx-user`.
+
+| tool | `api.anthropic.com`, restricted | `api.anthropic.com`, no RestrictedSids | `example.com`, both |
+|---|---|---|---|
+| System32 curl `--ssl-revoke-best-effort` | `SEC_E_NO_CREDENTIALS` | HTTP 404 (TLS done) | proxy 403 |
+| `Invoke-WebRequest -Proxy $env:HTTPS_PROXY` | connection closed in TLS | HTTP 404 | proxy 403 |
+| Git, default Schannel backend | `SEC_E_NO_CREDENTIALS` | 404 "repository not found" | proxy 403 |
+
+Pass: dropping RestrictedSids alone makes Schannel work through the proxy; the allowlist still holds.
+
+Side findings, independent of the account model:
+- WinINet/WinHTTP clients (Windows PowerShell 5.1 `Invoke-WebRequest` without `-Proxy`, .NET Framework) ignore `HTTPS_PROXY`, go direct, and are blocked by WFP ("Unable to connect").
+- Certificate revocation (CRL/OCSP) fetched by CryptoAPI ignores `HTTPS_PROXY` too; strict clients (System32 curl's default) fail with `CRYPT_E_REVOCATION_OFFLINE`. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
 
 ## Spikes
 
