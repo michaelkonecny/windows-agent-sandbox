@@ -5,6 +5,8 @@ import logging
 import os
 import re
 import secrets
+import shutil
+import time
 from pathlib import Path
 
 from sbx import winapi
@@ -267,12 +269,37 @@ def delete_sandbox_account(account: str, credentials_path: Path | None = None) -
         log.warning("not deleting %s: it wasn't created by sbx", account)
         return
     try:
+        sid = winapi.account_sid(account)
+        profile = winapi.profile_path(sid)
         # NetUserDel leaves the profile behind.
-        winapi.delete_profile(winapi.account_sid(account))
+        _delete_profile(sid)
         winapi.delete_user(account)
     except OSError as e:
         raise IdentityError(f"failed to delete account {account}: {e}")
+    if profile is not None and profile.exists():
+        # DeleteProfileW gave up (or never knew the folder); it's this
+        # account's own profile, so take the rest.
+        shutil.rmtree(profile, ignore_errors=True)
     log.info("deleted sandbox account %s", account)
+
+
+ERROR_SHARING_VIOLATION = 32
+PROFILE_UNLOCK_S = 30   # how long Windows may keep a just-used profile locked
+
+
+def _delete_profile(sid: str) -> None:
+    """DeleteProfileW, retried while Windows still holds the profile (just
+    after a logon ended, its hive or a file stays in use for a moment)."""
+    deadline = time.monotonic() + PROFILE_UNLOCK_S
+    while True:
+        try:
+            winapi.delete_profile(sid)
+            return
+        except OSError as e:
+            if getattr(e, "winerror", None) != ERROR_SHARING_VIOLATION \
+                    or time.monotonic() > deadline:
+                raise
+        time.sleep(0.5)
 
 
 def leftover_accounts() -> list[str]:
@@ -285,7 +312,7 @@ def remove_legacy_user() -> None:
     """Delete the shared pre-2026-10 account and its profile, if present."""
     if winapi.user_exists(LEGACY_USER):
         try:
-            winapi.delete_profile(winapi.account_sid(LEGACY_USER))
+            _delete_profile(winapi.account_sid(LEGACY_USER))
         except OSError as e:
             log.warning("failed to delete %s's profile: %s", LEGACY_USER, e)
         winapi.delete_user(LEGACY_USER)
