@@ -135,8 +135,20 @@ def _op_register_sandbox(**kwargs) -> dict:
     from sbx import mounts
     from sbx.identity import create_sandbox_account, delete_sandbox_account
 
+    from sbx.identity import account_name, is_sbx_account
+
     name = kwargs["sandbox_name"]
     creds = Path(kwargs["credentials_path"]) if kwargs.get("credentials_path") else None
+    leftover = account_name(name)
+    if is_sbx_account(leftover):
+        # A crashed unregister: take down its bind links before its account
+        # (and profile, where they live) goes.
+        old_profile = winapi.profile_path(winapi.account_sid(leftover))
+        if old_profile is not None:
+            try:
+                mounts.destroy(name, workspace_root=old_profile)
+            except Exception as e:
+                log.warning("leftover mounts of %s: %s", name, e)
     account, profile = create_sandbox_account(name, creds)
     try:
         mounts.create(name, _mount_specs(kwargs["specs"], account), workspace_root=profile)
