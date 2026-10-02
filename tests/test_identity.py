@@ -1,58 +1,112 @@
-import os
-import re
 import pytest
 
 from sbx import identity, winapi
+from sbx.errors import SandboxError
 
 
-def test_sid_format():
-    sid = identity.generate_sid()
-    parts = sid.split("-")
-    assert parts[0] == "S"
-    assert parts[1] == "1"
-    assert parts[2] == "42"
-    assert len(parts) == 7
+@pytest.mark.parametrize("name", ["a", "my-project", "my_proj.v2", "A1b2C3d4E5f6G7h8"])
+def test_sandbox_name_accepted(name):
+    """Test 142: up to 16 letters, digits, '-', '_', inner '.'."""
+    identity.check_sandbox_name(name)
 
 
-def test_sid_uniqueness():
-    a = identity.generate_sid()
-    b = identity.generate_sid()
-    assert a != b
+@pytest.mark.parametrize("name, rule", [
+    ("a" * 17, "16 characters"),
+    ("", "empty"),
+    (".hidden", "start or end with"),
+    ("trailing.", "start or end with"),
+    ("has space", "letters, digits"),
+    *[(f"x{c}y", "letters, digits") for c in '"/\\[]:;|=,+*?<>@'],
+])
+def test_sandbox_name_refused(name, rule):
+    """Test 142: each refusal names the rule and points to --name."""
+    with pytest.raises(SandboxError) as info:
+        identity.check_sandbox_name(name)
+    assert rule in str(info.value)
+    assert "--name" in str(info.value)
 
 
-def test_dpapi_roundtrip(tmp_path):
-    creds_path = tmp_path / "creds.json"
-    identity.store_credentials("sbx-user", "s3cret-p@ss!", creds_path)
-    user, pw = identity.get_credentials(creds_path)
-    assert user == "sbx-user"
-    assert pw == "s3cret-p@ss!"
+def test_account_name():
+    assert identity.account_name("my-project") == "sbx-my-project"
+    assert len(identity.account_name("a" * identity.NAME_MAX)) == 20
+
+
+def test_dpapi_roundtrip_per_account(tmp_path):
+    """Test 21: credentials of two accounts stored and read independently."""
+    creds = tmp_path / "creds.json"
+    identity.store_credentials("sbx-a", "pw-a", creds)
+    identity.store_credentials("sbx-b", "pw-b", creds)
+    assert identity.get_credentials("sbx-a", creds) == ("sbx-a", "pw-a")
+    assert identity.get_credentials("sbx-b", creds) == ("sbx-b", "pw-b")
+    identity.forget_credentials("sbx-a", creds)
+    with pytest.raises(SandboxError):
+        identity.get_credentials("sbx-a", creds)
+    assert identity.get_credentials("sbx-b", creds) == ("sbx-b", "pw-b")
+
+
+def test_is_installed(monkeypatch):
+    """Test 125: installed means the sbx-users group exists."""
+    monkeypatch.setattr(winapi, "group_exists", lambda name: name == identity.SANDBOX_GROUP)
+    assert identity.is_installed()
+    monkeypatch.setattr(winapi, "group_exists", lambda name: False)
+    assert not identity.is_installed()
+
+
+@pytest.fixture
+def group():
+    winapi.create_local_group(identity.SANDBOX_GROUP, "sbx sandbox accounts")
+    return identity.SANDBOX_GROUP
 
 
 @pytest.mark.elevation
-def test_install_user_idempotent():
+@pytest.mark.integration
+def test_create_and_delete_sandbox_account(group, tmp_path):
+    """Tests 22, 23: account in the group, never-expiring password the account
+    can't change, hidden, marked, with a profile; deletion removes it all."""
+    creds = tmp_path / "creds.json"
+    account = identity.account_name("itest-acct")
+    identity.delete_sandbox_account(account, creds)
     try:
-        name = identity.install_user()
-        assert name == identity.SANDBOX_USER
-        assert winapi.user_exists(identity.SANDBOX_USER)
-        name2 = identity.install_user()
-        assert name2 == identity.SANDBOX_USER
+        name, profile = identity.create_sandbox_account("itest-acct", creds)
+        assert name == account
+        assert winapi.user_exists(account)
+        assert account.lower() in [m.lower() for m in winapi.local_group_members(group)]
+        flags = winapi.user_flags(account)
+        assert flags & winapi.UF_DONT_EXPIRE_PASSWD and flags & winapi.UF_PASSWD_CANT_CHANGE
+        assert winapi.user_comment(account) == identity.ACCOUNT_MARKER
+        assert identity.is_hidden(account)
+        assert profile.is_dir()
+        assert identity.get_credentials(account, creds)[0] == account
+        sid = winapi.account_sid(account)
     finally:
-        winapi.delete_user(identity.SANDBOX_USER)
+        identity.delete_sandbox_account(account, creds)
+    assert not winapi.user_exists(account)
+    assert not profile.exists()
+    assert winapi.profile_path(sid) is None
+    assert not identity.is_hidden(account)
+    with pytest.raises(SandboxError):
+        identity.get_credentials(account, creds)
+    identity.delete_sandbox_account(account, creds)   # missing → no-op
 
 
 @pytest.mark.elevation
-def test_uninstall_user():
-    identity.install_user()
-    identity.uninstall_user()
-    assert not winapi.user_exists(identity.SANDBOX_USER)
+@pytest.mark.integration
+def test_leftover_and_foreign_accounts(group, tmp_path):
+    """Test 141 (unit side): a marked leftover is replaced; an unmarked
+    account of the same name is refused and left untouched."""
+    creds = tmp_path / "creds.json"
+    account = identity.account_name("itest-left")
+    identity.delete_sandbox_account(account, creds)
+    try:
+        identity.create_sandbox_account("itest-left", creds)
+        old_sid = winapi.account_sid(account)
+        identity.create_sandbox_account("itest-left", creds)   # leftover: replaced
+        assert winapi.account_sid(account) != old_sid
+        identity.delete_sandbox_account(account, creds)
 
-
-def test_is_installed(tmp_path, monkeypatch):
-    """Test 125: installed means sbx-user exists and its credentials are stored."""
-    creds = tmp_path / "credentials.json"
-    monkeypatch.setattr(winapi, "user_exists", lambda name: True)
-    assert not identity.is_installed(creds)          # no credentials file
-    creds.write_bytes(b"x")
-    assert identity.is_installed(creds)
-    monkeypatch.setattr(winapi, "user_exists", lambda name: False)
-    assert not identity.is_installed(creds)          # no account
+        assert winapi.create_user(account, "Foreign-pw-123!", comment="someone else's")
+        with pytest.raises(SandboxError, match=account):
+            identity.create_sandbox_account("itest-left", creds)
+        assert winapi.user_comment(account) == "someone else's"
+    finally:
+        winapi.delete_user(account)

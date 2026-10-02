@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import secrets
-import struct
 from pathlib import Path
 
 from sbx import winapi
@@ -12,11 +12,41 @@ from sbx.errors import IdentityError
 
 log = logging.getLogger(__name__)
 
-SANDBOX_USER = "sbx-user"
-# Sole member: sbx-user. Mounts grant it for the normal access check —
-# the account SID itself can't be used, because it is in every sandbox's
-# RestrictedSids (see tokens).
+# Every sandbox account is a member: the firewall rules, the runner access
+# grants and the system-dir locks name the group, so they cover new sandboxes.
 SANDBOX_GROUP = "sbx-users"
+# The pre-2026-10 shared account. Only uninstall still looks for it, to
+# clean up after the restricted-token model.
+LEGACY_USER = "sbx-user"
+
+ACCOUNT_PREFIX = "sbx-"
+# Windows caps local account names at 20 characters; the prefix takes 4.
+NAME_MAX = 20 - len(ACCOUNT_PREFIX)
+# Marks accounts sbx created, so a leftover can be told from someone else's.
+ACCOUNT_MARKER = "sbx sandbox account"
+HIDE_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList"
+
+_NAME_CHARS = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def check_sandbox_name(name: str) -> None:
+    """Refuse a name the sandbox's account can't be built from (see spec,
+    Sandbox names). The message names the rule and points to --name."""
+    hint = " — choose another with --name"
+    if not name:
+        raise IdentityError(f"sandbox name is empty{hint}")
+    if len(name) > NAME_MAX:
+        raise IdentityError(
+            f"sandbox name '{name}' is too long — at most {NAME_MAX} characters{hint}")
+    if not _NAME_CHARS.fullmatch(name):
+        raise IdentityError(
+            f"sandbox name '{name}' may contain only letters, digits, '-', '_' and '.'{hint}")
+    if name.startswith(".") or name.endswith("."):
+        raise IdentityError(f"sandbox name '{name}' may not start or end with '.'{hint}")
+
+
+def account_name(sandbox_name: str) -> str:
+    return ACCOUNT_PREFIX + sandbox_name
 
 
 def system_writable_dirs() -> list[Path]:
@@ -29,76 +59,80 @@ def system_writable_dirs() -> list[Path]:
     ]
 
 
+# ── credentials: one DPAPI-encrypted file, an entry per account ──
+
 def _credentials_path() -> Path:
     return Path(os.environ.get("LOCALAPPDATA", "")) / "sbx" / "credentials.json"
 
 
-def generate_sid() -> str:
-    subs = struct.unpack("<IIII", os.urandom(16))
-    return f"S-1-42-{subs[0]}-{subs[1]}-{subs[2]}-{subs[3]}"
-
-
-def store_credentials(
-    username: str, password: str, path: Path | None = None
-) -> None:
-    creds = json.dumps(
-        {"username": username, "password": password}
-    ).encode("utf-8")
-    encrypted = winapi.dpapi_protect(creds)
-    creds_path = path or _credentials_path()
-    creds_path.parent.mkdir(parents=True, exist_ok=True)
-    creds_path.write_bytes(encrypted)
-
-
-def get_credentials(path: Path | None = None) -> tuple[str, str]:
-    creds_path = path or _credentials_path()
-    if not creds_path.exists():
-        raise IdentityError(f"credentials not found at {creds_path}")
-    encrypted = creds_path.read_bytes()
+def _load_credentials(path: Path) -> dict[str, str]:
+    if not path.exists():
+        return {}
     try:
-        decrypted = winapi.dpapi_unprotect(encrypted)
+        data = json.loads(winapi.dpapi_unprotect(path.read_bytes()).decode("utf-8"))
     except OSError as e:
         raise IdentityError(f"failed to decrypt credentials: {e}")
-    data = json.loads(decrypted.decode("utf-8"))
-    return data["username"], data["password"]
+    # The shared-account format held one {"username", "password"} pair.
+    return data if "username" not in data else {data["username"]: data["password"]}
 
 
-def is_installed(credentials_path: Path | None = None) -> bool:
-    """`sbx install` has run: sbx-user exists and its credentials are stored."""
-    creds_path = credentials_path or _credentials_path()
-    return creds_path.exists() and winapi.user_exists(SANDBOX_USER)
+def _save_credentials(path: Path, creds: dict[str, str]) -> None:
+    if not creds:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(winapi.dpapi_protect(json.dumps(creds).encode("utf-8")))
 
 
-def install_user(credentials_path: Path | None = None) -> str:
-    password = secrets.token_urlsafe(32)
-    try:
-        created = winapi.create_user(SANDBOX_USER, password)
-    except OSError as e:
-        raise IdentityError(f"failed to create user {SANDBOX_USER}: {e}")
+def store_credentials(account: str, password: str, path: Path | None = None) -> None:
+    path = path or _credentials_path()
+    creds = _load_credentials(path)
+    creds[account] = password
+    _save_credentials(path, creds)
 
-    if created:
-        log.info("created user %s", SANDBOX_USER)
-    else:
-        winapi.set_user_password(SANDBOX_USER, password)
-        log.info("user %s already exists, password reset", SANDBOX_USER)
 
-    winapi.create_local_group(SANDBOX_GROUP, "sbx sandbox account")
-    winapi.add_local_group_member(SANDBOX_GROUP, SANDBOX_USER)
+def forget_credentials(account: str, path: Path | None = None) -> None:
+    path = path or _credentials_path()
+    creds = _load_credentials(path)
+    if creds.pop(account, None) is not None:
+        _save_credentials(path, creds)
 
-    store_credentials(SANDBOX_USER, password, credentials_path)
-    return SANDBOX_USER
+
+def get_credentials(account: str, path: Path | None = None) -> tuple[str, str]:
+    path = path or _credentials_path()
+    password = _load_credentials(path).get(account)
+    if password is None:
+        raise IdentityError(f"no stored credentials for {account} — re-register the sandbox")
+    return account, password
+
+
+# ── install-time state ──
+
+def is_installed() -> bool:
+    """`sbx install` has run: the sbx-users group exists."""
+    return winapi.group_exists(SANDBOX_GROUP)
+
+
+def install_group() -> str:
+    """Create the sbx-users group (no-op if it exists); return its SID."""
+    winapi.create_local_group(SANDBOX_GROUP, "sbx sandbox accounts")
+    return winapi.account_sid(SANDBOX_GROUP)
+
+
+def uninstall_group() -> None:
+    winapi.delete_local_group(SANDBOX_GROUP)
 
 
 def runner_paths() -> list[Path]:
-    """Paths the runner (engine re-invoked as sbx-user) must read and
-    execute: the Python installation and the sbx package root."""
+    """Paths the runner (engine re-invoked as a sandbox account) must read
+    and execute: the Python installation and the sbx package root."""
     import sys
     paths = {Path(sys.base_prefix).resolve(), Path(__file__).resolve().parent.parent}
     return sorted(paths)
 
 
-def _set_runner_access(user_sid: str, grant: bool) -> None:
-    sid_ptr = winapi.string_to_sid(user_sid)
+def _set_runner_access(sid: str, grant: bool) -> None:
+    sid_ptr = winapi.string_to_sid(sid)
     try:
         for path in runner_paths():
             if grant:
@@ -112,13 +146,13 @@ def _set_runner_access(user_sid: str, grant: bool) -> None:
         winapi.kernel32.LocalFree(sid_ptr)
 
 
-def grant_runner_access(user_sid: str) -> None:
-    _set_runner_access(user_sid, grant=True)
-    log.info("granted %s read+execute on %s", user_sid, runner_paths())
+def grant_runner_access(group_sid: str) -> None:
+    _set_runner_access(group_sid, grant=True)
+    log.info("granted %s read+execute on %s", group_sid, runner_paths())
 
 
-def revoke_runner_access(user_sid: str) -> None:
-    _set_runner_access(user_sid, grant=False)
+def revoke_runner_access(group_sid: str) -> None:
+    _set_runner_access(group_sid, grant=False)
 
 
 def lock_system_dirs(group_sid: str) -> None:
@@ -142,17 +176,114 @@ def unlock_system_dirs(group_sid: str) -> None:
         winapi.kernel32.LocalFree(sid_ptr)
 
 
-def uninstall_user(credentials_path: Path | None = None) -> None:
-    try:
-        if winapi.user_exists(SANDBOX_USER):
-            # NetUserDel leaves the profile; each reinstall would add another.
-            winapi.delete_profile(winapi.account_sid(SANDBOX_USER))
-        winapi.delete_user(SANDBOX_USER)
-    except OSError as e:
-        raise IdentityError(f"failed to delete user {SANDBOX_USER}: {e}")
-    winapi.delete_local_group(SANDBOX_GROUP)
+# ── sandbox accounts ──
 
-    creds_path = credentials_path or _credentials_path()
-    if creds_path.exists():
-        creds_path.unlink()
-    log.info("removed user %s", SANDBOX_USER)
+def _set_hidden(account: str, hidden: bool) -> None:
+    """Keep the account off the sign-in screen."""
+    import winreg
+    if hidden:
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, HIDE_KEY) as key:
+            winreg.SetValueEx(key, account, 0, winreg.REG_DWORD, 0)
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, HIDE_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, account)
+    except OSError:
+        pass
+
+
+def is_hidden(account: str) -> bool:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, HIDE_KEY) as key:
+            return winreg.QueryValueEx(key, account)[0] == 0
+    except OSError:
+        return False
+
+
+def is_sbx_account(account: str) -> bool:
+    """The account exists and carries sbx's marker."""
+    return winapi.user_exists(account) and winapi.user_comment(account) == ACCOUNT_MARKER
+
+
+def _first_logon(account: str, password: str) -> None:
+    """Log on once so Windows creates the profile now, not at first start."""
+    proc, thread, _, _ = winapi.create_process_with_logon(
+        account, ".", password, "cmd.exe /c exit", winapi.CREATE_NO_WINDOW,
+        cwd=os.environ.get("SystemRoot", r"C:\Windows"),
+    )
+    winapi.close_handle(thread)
+    winapi.wait_for_process(proc, 60_000)
+    winapi.close_handle(proc)
+
+
+def create_sandbox_account(
+    sandbox_name: str, credentials_path: Path | None = None,
+) -> tuple[str, Path]:
+    """Create the sandbox's account and its profile; return (account,
+    profile). A leftover sbx account of that name (crashed unregister) is
+    replaced; anyone else's account is refused. Requires elevation."""
+    check_sandbox_name(sandbox_name)
+    account = account_name(sandbox_name)
+    if winapi.user_exists(account):
+        if not is_sbx_account(account):
+            raise IdentityError(
+                f"a local account named {account} already exists and wasn't created "
+                f"by sbx — choose another sandbox name with --name")
+        log.warning("removing leftover sandbox account %s", account)
+        delete_sandbox_account(account, credentials_path)
+
+    password = secrets.token_urlsafe(32) + "aA1!"   # meets complexity policies
+    try:
+        winapi.create_user(
+            account, password, comment=ACCOUNT_MARKER,
+            flags=winapi.UF_DONT_EXPIRE_PASSWD | winapi.UF_PASSWD_CANT_CHANGE,
+        )
+        winapi.add_local_group_member(SANDBOX_GROUP, account)
+        _set_hidden(account, True)
+        store_credentials(account, password, credentials_path)
+        _first_logon(account, password)
+        profile = winapi.profile_path(winapi.account_sid(account))
+        if profile is None:
+            raise IdentityError(f"no profile was created for {account}")
+    except BaseException:
+        delete_sandbox_account(account, credentials_path)
+        raise
+    log.info("created sandbox account %s (profile %s)", account, profile)
+    return account, profile
+
+
+def delete_sandbox_account(account: str, credentials_path: Path | None = None) -> None:
+    """Delete an sbx account with its profile, sign-in entry and stored
+    credentials. No-op if it's missing; refuses to touch an account sbx
+    didn't create. Requires elevation."""
+    forget_credentials(account, credentials_path)
+    _set_hidden(account, False)
+    if not winapi.user_exists(account):
+        return
+    if not is_sbx_account(account):
+        log.warning("not deleting %s: it wasn't created by sbx", account)
+        return
+    try:
+        # NetUserDel leaves the profile behind.
+        winapi.delete_profile(winapi.account_sid(account))
+        winapi.delete_user(account)
+    except OSError as e:
+        raise IdentityError(f"failed to delete account {account}: {e}")
+    log.info("deleted sandbox account %s", account)
+
+
+def leftover_accounts() -> list[str]:
+    """sbx accounts on this machine (with the marker), whatever the store says."""
+    return [u for u in winapi.list_users()
+            if u.lower().startswith(ACCOUNT_PREFIX) and is_sbx_account(u)]
+
+
+def remove_legacy_user() -> None:
+    """Delete the shared pre-2026-10 account and its profile, if present."""
+    if winapi.user_exists(LEGACY_USER):
+        try:
+            winapi.delete_profile(winapi.account_sid(LEGACY_USER))
+        except OSError as e:
+            log.warning("failed to delete %s's profile: %s", LEGACY_USER, e)
+        winapi.delete_user(LEGACY_USER)

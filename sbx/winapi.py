@@ -6,6 +6,7 @@ Grows incrementally — each phase adds the API calls it needs.
 import ctypes
 import os
 from ctypes import wintypes
+from pathlib import Path
 
 # ── DLLs ────────────────────────────────────────────────────
 
@@ -713,13 +714,20 @@ def dpapi_unprotect(data: bytes) -> bytes:
 
 # User management helpers
 
-def create_user(name: str, password: str) -> bool:
+UF_PASSWD_CANT_CHANGE = 0x0040
+
+
+def create_user(
+    name: str, password: str, comment: str = "sbx sandbox user",
+    flags: int = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD,
+) -> bool:
+    """Create a local standard user; False if it already exists."""
     ui = USER_INFO_1()
     ui.usri1_name = name
     ui.usri1_password = password
     ui.usri1_priv = USER_PRIV_USER
-    ui.usri1_flags = UF_SCRIPT | UF_DONT_EXPIRE_PASSWD
-    ui.usri1_comment = "sbx sandbox user"
+    ui.usri1_flags = flags | UF_SCRIPT
+    ui.usri1_comment = comment
 
     parm_err = wintypes.DWORD()
     status = netapi32.NetUserAdd(
@@ -763,6 +771,78 @@ def user_exists(name: str) -> bool:
         netapi32.NetApiBufferFree(buf)
         return True
     return False
+
+
+def _user_info_1(name: str) -> tuple[str, int]:
+    """(comment, flags) of a local user."""
+    buf = ctypes.c_void_p()
+    status = netapi32.NetUserGetInfo(None, name, 1, ctypes.byref(buf))
+    if status != NERR_Success:
+        raise OSError(f"NetUserGetInfo failed for {name}: status {status}")
+    try:
+        info = ctypes.cast(buf, ctypes.POINTER(USER_INFO_1)).contents
+        return info.usri1_comment or "", info.usri1_flags
+    finally:
+        netapi32.NetApiBufferFree(buf)
+
+
+def user_comment(name: str) -> str:
+    return _user_info_1(name)[0]
+
+
+def user_flags(name: str) -> int:
+    return _user_info_1(name)[1]
+
+
+class USER_INFO_0(ctypes.Structure):
+    _fields_ = [("usri0_name", wintypes.LPWSTR)]
+
+
+netapi32.NetUserEnum.argtypes = [
+    wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+    ctypes.POINTER(wintypes.DWORD),
+]
+netapi32.NetUserEnum.restype = wintypes.DWORD
+FILTER_NORMAL_ACCOUNT = 0x0002
+MAX_PREFERRED_LENGTH = 0xFFFFFFFF
+ERROR_MORE_DATA = 234
+
+
+def list_users() -> list[str]:
+    """Names of every local user account."""
+    names: list[str] = []
+    resume = wintypes.DWORD(0)
+    while True:
+        buf = ctypes.c_void_p()
+        read, total = wintypes.DWORD(), wintypes.DWORD()
+        status = netapi32.NetUserEnum(
+            None, 0, FILTER_NORMAL_ACCOUNT, ctypes.byref(buf), MAX_PREFERRED_LENGTH,
+            ctypes.byref(read), ctypes.byref(total), ctypes.byref(resume),
+        )
+        if status not in (NERR_Success, ERROR_MORE_DATA):
+            raise OSError(f"NetUserEnum failed: status {status}")
+        try:
+            arr = ctypes.cast(buf, ctypes.POINTER(USER_INFO_0 * read.value)).contents
+            names += [u.usri0_name for u in arr]
+        finally:
+            netapi32.NetApiBufferFree(buf)
+        if status == NERR_Success:
+            return names
+
+
+PROFILE_LIST = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
+
+
+def profile_path(sid: str) -> Path | None:
+    """The account's profile directory, or None if it has no profile."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"{PROFILE_LIST}\{sid}") as key:
+            value, _ = winreg.QueryValueEx(key, "ProfileImagePath")
+    except OSError:
+        return None
+    return Path(os.path.expandvars(value))
 
 
 advapi32.LookupAccountNameW.argtypes = [
@@ -1712,6 +1792,48 @@ def add_local_group_member(group: str, member: str) -> None:
     status = netapi32.NetLocalGroupAddMembers(None, group, 3, ctypes.byref(info), 1)
     if status not in (NERR_Success, ERROR_MEMBER_IN_ALIAS):
         raise OSError(f"NetLocalGroupAddMembers failed: status {status}")
+
+
+class LOCALGROUP_INFO_0(ctypes.Structure):
+    _fields_ = [("lgrpi0_name", wintypes.LPWSTR)]
+
+
+netapi32.NetLocalGroupGetInfo.argtypes = [
+    wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+]
+netapi32.NetLocalGroupGetInfo.restype = wintypes.DWORD
+netapi32.NetLocalGroupGetMembers.argtypes = [
+    wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+    wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+    ctypes.c_void_p,
+]
+netapi32.NetLocalGroupGetMembers.restype = wintypes.DWORD
+
+
+def group_exists(name: str) -> bool:
+    buf = ctypes.c_void_p()
+    status = netapi32.NetLocalGroupGetInfo(None, name, 0, ctypes.byref(buf))
+    if status == NERR_Success:
+        netapi32.NetApiBufferFree(buf)
+        return True
+    return False
+
+
+def local_group_members(group: str) -> list[str]:
+    """Member names (without the domain/computer prefix)."""
+    buf = ctypes.c_void_p()
+    read, total = wintypes.DWORD(), wintypes.DWORD()
+    status = netapi32.NetLocalGroupGetMembers(
+        None, group, 3, ctypes.byref(buf), MAX_PREFERRED_LENGTH,
+        ctypes.byref(read), ctypes.byref(total), None,
+    )
+    if status != NERR_Success:
+        raise OSError(f"NetLocalGroupGetMembers failed: status {status}")
+    try:
+        arr = ctypes.cast(buf, ctypes.POINTER(LOCALGROUP_MEMBERS_INFO_3 * read.value)).contents
+        return [m.lgrmi3_domainandname.split("\\")[-1] for m in arr]
+    finally:
+        netapi32.NetApiBufferFree(buf)
 
 
 def delete_local_group(name: str) -> None:
