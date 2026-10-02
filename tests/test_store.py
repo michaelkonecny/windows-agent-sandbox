@@ -13,7 +13,8 @@ def _make_record(project_path=None, name="test-sandbox", **kwargs):
         project_path=project_path or Path("C:/test/project"),
         name=name,
         state=SandboxState.registered,
-        synthetic_sid="S-1-0-42-1-2-3-4",
+        account="sbx-test-sandbox",
+        profile_path=Path("C:/Users/sbx-test-sandbox"),
         config_path=Path("C:/test/project/.sandbox/config.json"),
         sessions=[],
         created_at=datetime.now(timezone.utc),
@@ -28,7 +29,8 @@ def test_add_and_get(store):
     got = store.get(rec.project_path)
     assert got is not None
     assert got.name == rec.name
-    assert got.synthetic_sid == rec.synthetic_sid
+    assert got.account == rec.account
+    assert got.profile_path == rec.profile_path
 
 
 def test_get_by_name(store):
@@ -131,3 +133,26 @@ def test_record_from_before_register_rename_loads(store, store_path):
         "sessions": [], "created_at": "2026-09-01T00:00:00",
     }}))
     assert store.get(Path("C:/old")).state == SandboxState.registered
+
+
+def test_names_are_case_insensitive(store):
+    """Account names are case-insensitive, so sandbox names are too."""
+    store.add(_make_record(name="MyProj"))
+    assert store.get_by_name("myproj").name == "MyProj"
+    with pytest.raises(StoreError):
+        store.add(_make_record(project_path=Path("C:/other"), name="myproj"))
+
+
+def test_record_from_before_accounts_loads_as_legacy(store, store_path):
+    """A shared-account record (synthetic SID, no account) loads flagged
+    legacy, with the old workspace root, so uninstall can still clean it up."""
+    import json
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps({"C:\old": {
+        "project_path": "C:\old", "name": "old", "state": "stopped",
+        "synthetic_sid": "S-1-42-1-2-3-4", "config_path": "C:\old\c.json",
+        "sessions": [], "created_at": "2026-09-01T00:00:00",
+    }}))
+    rec = store.get(Path("C:/old"))
+    assert rec.legacy and rec.account == ""
+    assert rec.profile_path == Path("C:/Users/sbx-user")

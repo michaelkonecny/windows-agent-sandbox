@@ -12,22 +12,21 @@ from sbx.errors import MountError
 
 log = logging.getLogger(__name__)
 
-SANDBOX_USER_HOME = Path("C:/Users/sbx-user")
-
-
 @dataclass
 class MountSpec:
     source: Path
     target: str
-    sandbox_sid: str
+    account_sid: str           # the sandbox account granted on source
 
 
 def _spec_to_dict(s: MountSpec) -> dict:
-    return {"source": str(s.source), "target": s.target, "sandbox_sid": s.sandbox_sid}
+    return {"source": str(s.source), "target": s.target, "account_sid": s.account_sid}
 
 
 def _spec_from_dict(d: dict) -> MountSpec:
-    return MountSpec(source=Path(d["source"]), target=d["target"], sandbox_sid=d["sandbox_sid"])
+    # Metadata from the shared-account model names a synthetic SID instead.
+    sid = d.get("account_sid") or d["sandbox_sid"]
+    return MountSpec(source=Path(d["source"]), target=d["target"], account_sid=sid)
 
 
 @dataclass
@@ -50,10 +49,10 @@ class MountRepair:
         return cls(**{k: [_spec_from_dict(s) for s in v] for k, v in d.items()})
 
 
-def _workspace(
-    sandbox_name: str, workspace_root: Path | None = None
-) -> Path:
-    return (workspace_root or SANDBOX_USER_HOME) / sandbox_name
+def _workspace(sandbox_name: str, workspace_root: Path) -> Path:
+    """Bind links live in the <name> folder under workspace_root — the
+    sandbox account's profile."""
+    return Path(workspace_root) / sandbox_name
 
 
 def _meta_dir(meta_root: Path | None = None) -> Path:
@@ -110,12 +109,10 @@ def _link(ws: Path, spec: MountSpec) -> None:
 
 def _grant(spec: MountSpec) -> None:
     try:
-        # Sandbox SID: restricted-SID check. Group: normal check.
-        for sid in (spec.sandbox_sid, _group_sid()):
-            _set_access(str(spec.source), sid, grant=True)
+        _set_access(str(spec.source), spec.account_sid, grant=True)
     except OSError as e:
         raise MountError(f"failed to set ACL on {spec.source}: {e}")
-    log.info("granted SID %s access to %s", spec.sandbox_sid, spec.source)
+    log.info("granted %s access to %s", spec.account_sid, spec.source)
 
 
 def _mount(ws: Path, spec: MountSpec) -> None:
@@ -146,25 +143,19 @@ def _unmount(ws: Path, spec: MountSpec, revoke: list[str]) -> None:
             log.warning("failed to remove ACL from %s: %s", spec.source, e)
 
 
-def _revocable(
-    spec: MountSpec, sandbox_name: str, still_mounted: list[MountSpec],
-    meta_root: Path | None,
-) -> list[str]:
-    """SIDs to revoke from a source this sandbox stops mounting: its own SID
-    unless another of its mounts keeps the source, the group unless any
-    sandbox still mounts it."""
+def _revocable(spec: MountSpec, still_mounted: list[MountSpec]) -> list[str]:
+    """SIDs to revoke from a source this sandbox stops mounting: its account,
+    unless another of its own mounts keeps the source. Other sandboxes have
+    their own ACEs there."""
     if any(s.source == spec.source for s in still_mounted):
         return []
-    sids = [spec.sandbox_sid]
-    if str(spec.source) not in _sources_of_others(sandbox_name, meta_root):
-        sids.append(_group_sid())
-    return sids
+    return [spec.account_sid]
 
 
 def create(
     sandbox_name: str,
     specs: list[MountSpec],
-    workspace_root: Path | None = None,
+    workspace_root: Path,
     meta_root: Path | None = None,
 ) -> None:
     ws = _workspace(sandbox_name, workspace_root)
@@ -175,13 +166,13 @@ def create(
 
 def destroy(
     sandbox_name: str,
-    workspace_root: Path | None = None,
+    workspace_root: Path,
     meta_root: Path | None = None,
 ) -> None:
     ws = _workspace(sandbox_name, workspace_root)
     specs = _load_specs(sandbox_name, meta_root)
     for i, spec in enumerate(specs):
-        _unmount(ws, spec, _revocable(spec, sandbox_name, specs[i + 1:], meta_root))
+        _unmount(ws, spec, _revocable(spec, specs[i + 1:]))
 
     if ws.exists():
         try:
@@ -232,18 +223,17 @@ def _link_live(virtual: Path, backing: Path) -> bool:
 def inspect(
     sandbox_name: str,
     specs: list[MountSpec],
-    workspace_root: Path | None = None,
+    workspace_root: Path,
     meta_root: Path | None = None,
 ) -> MountRepair:
     """Diff the config's mounts against stored metadata; check the kept
     mounts' ACEs and bind links. Unprivileged."""
     add, remove, kept = _diff(specs, _load_specs(sandbox_name, meta_root))
     ws = _workspace(sandbox_name, workspace_root)
-    group = _group_sid()
     return MountRepair(
         add=add,
         remove=remove,
-        regrant=[s for s in kept if not _has_aces(s.source, [s.sandbox_sid, group])],
+        regrant=[s for s in kept if not _has_aces(s.source, [s.account_sid])],
         relink=[s for s in kept if not _link_live(ws / s.target, s.source)],
     )
 
@@ -259,7 +249,7 @@ def differs(
 def repair(
     sandbox_name: str,
     fix: MountRepair,
-    workspace_root: Path | None = None,
+    workspace_root: Path,
     meta_root: Path | None = None,
 ) -> None:
     """Apply a MountRepair and rewrite the metadata. Requires elevation."""
@@ -269,7 +259,7 @@ def repair(
              if (s.target, s.source) not in removed] + fix.add
     # Removals first: a changed mount frees its target for the add.
     for spec in fix.remove:
-        _unmount(ws, spec, _revocable(spec, sandbox_name, specs, meta_root))
+        _unmount(ws, spec, _revocable(spec, specs))
     for spec in fix.add:
         _mount(ws, spec)
     for spec in fix.relink:
@@ -277,14 +267,6 @@ def repair(
     for spec in fix.regrant:
         _grant(spec)
     _save_meta(sandbox_name, specs, meta_root)
-
-
-def _group_sid() -> str:
-    from sbx.identity import SANDBOX_GROUP
-    try:
-        return winapi.account_sid(SANDBOX_GROUP)
-    except OSError:
-        raise MountError(f"group {SANDBOX_GROUP} missing — run: sbx install")
 
 
 def _set_access(path: str, sid: str, grant: bool) -> None:
@@ -296,17 +278,6 @@ def _set_access(path: str, sid: str, grant: bool) -> None:
             winapi.remove_sid_access(path, sid_ptr)
     finally:
         winapi.kernel32.LocalFree(sid_ptr)
-
-
-def _sources_of_others(
-    sandbox_name: str, meta_root: Path | None = None,
-) -> set[str]:
-    """Mount sources used by every other sandbox — their group ACE stays."""
-    sources: set[str] = set()
-    for meta in _meta_dir(meta_root).glob("*.json"):
-        if meta.stem != sandbox_name:
-            sources |= {e["source"] for e in json.loads(meta.read_text(encoding="utf-8"))}
-    return sources
 
 
 def _rmtree(path: Path) -> None:
