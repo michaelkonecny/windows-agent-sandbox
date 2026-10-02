@@ -11,10 +11,17 @@ Deviations from `plan.md` and the spec, and follow-ups noticed while implementin
 - `setup_test_env` (integration shortcut) now creates the group, its runner grants and one sandbox account; integration tests delete the account with `unregister_sandbox`.
 - System test 130 now runs just before 80 (it uninstalls and reinstalls, which drops the session-scoped sandboxes 81–141 use).
 - Fixed on the way: `winapi.get_token_restricted_sids` read past the buffer for an empty list.
+- Found by the first full system run (2026-10-02), each fixed in its own commit:
+  - The shell's children got a default DACL the proxy (host user) couldn't open, so every cmd/PowerShell connection was denied as "no policy" — children now get the shell's DACL (spec updated).
+  - Profile deletion right after a session hit a sharing violation and left the folder; each re-register then got a new suffixed profile (`.VM-UNSENSITIVE.NNN`) — now retried for up to 30 s, then the folder removed.
+  - A leftover account's bind links weren't taken down before the account was replaced.
+  - A runner dying before connecting made `start` wait, or hang closing pipes with connects pending — now fails fast.
 
 ## Follow-ups
 
 - Runner log — `C:\Users\Public\sbx-runner.log` sits in a folder `sbx-users` may not create files in (system-dir lock); a runner writes it only if the file already exists. One log shared by every sandbox account. A per-account log (in the profile) or a host-created file would be cleaner.
-- Runner crash vs host wait — while the WinINet bug crashed the runner (heap corruption), the host side of `start_sandbox` waited far beyond its pipe-connect timeout. Worth a look: a runner that dies before connecting should fail the start promptly.
+- Orphaned proxy — a proxy whose PID file is gone (here: deleted by the system suite's wipe while an old proxy still ran) keeps the fixed port 47480; new proxies can't bind, and every start then fails with "proxy failed to start within 5 seconds". Sessions killed without deregistering also keep a proxy from ever idling out. `stop_proxy` (uninstall) could fall back to terminating the port's listener when it's an `sbx _proxy` process.
+- Cygwin process DACLs — processes the Cygwin runtime creates (bash, sleep, MSYS tools like `/usr/bin/ssh`) carry Cygwin's own DACLs, which the unelevated host can't open. Stop and status work through the Job Object, but the proxy can't attribute connections from MSYS-runtime programs (native ones like git and curl are fine). System test 77 uses cmd for owner/elevation checks because of this.
+- Locked profile folders — after the clean-up on 2026-10-02, `C:\Users\sbx-user`, `sbx-piped-7696` (two) and `sbx-sbxsys-c.VM-UNSENSITIVE.010` couldn't be removed (in use); likely gone after a reboot.
 - Phase 3 (managed-machine policy check) is still to be run by you; a failure there means revisiting this work.
 - Python 3.13+ owner-only temp dirs — pytest's `tmp_path` grants only `OWNER RIGHTS`; files an elevated helper writes there are unreadable to the unelevated test. Tests that hand such paths to elevated ops use a plainly created temp folder instead.

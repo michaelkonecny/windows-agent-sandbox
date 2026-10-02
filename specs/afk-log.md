@@ -4,6 +4,12 @@ Branch: `user-per-sbx` (from `afk/tui`; neither merged into main).
 
 - Started with phase 6 code done and unit/integration/TUI green; the full system suite was running (you OK'd wiping your live `test-sbx`).
 - Plan for the window: see the system suite through, fix failures in code or tests, record findings in `specs/user-per-sbx/notes.md`.
+- First full run was killed at the tool's 10-minute background limit; reran detached (PowerShell `Start-Process`), verbose. Result: 29 failed / 109 passed.
+- Killed PID 7612, an orphaned `sbx _proxy` I had started during the phase 1 spike: its PID file was wiped but it held port 47480, so every proxy test failed with "proxy failed to start". Logged the robustness gap as a follow-up rather than fixing it now.
+- Fixed, each in its own commit: children of the shell get the shell's DACL; profile deletion retried, then folder removed; leftover account's mounts torn down before replacement; runner dying before connecting fails fast. Spec and architecture updated for the DACL. Details in `specs/user-per-sbx/notes.md`.
+- Test-only: 77 checks owner/elevation on a cmd shell (Cygwin's DACLs lock the host out) and restores init's config bytes for 79; 139 waits for B's job.
+- The fail-fast fix landed while the first run was in progress, so that run tested a mix; the rerun is clean.
+- Cleaned up leftovers of test runs: deleted my probe account `sbx-pdel-probe`; `DeleteProfileW` for profile entries under `C:\Users\sbx-*` whose account no longer exists (incl. 14 from old-model `sbx-user` runs); removed unreferenced `sbx-*` folders. Four folders are locked and stay.
 
 # AFK log — 2026-09-26, 8 h window, `/implement tui`
 
