@@ -20,7 +20,7 @@ from sbx.config import (
 from sbx import mounts, winapi
 from sbx.elevation import run_elevated
 from sbx.errors import ProcessError, SandboxError
-from sbx.identity import generate_sid, is_installed
+from sbx.identity import check_sandbox_name, is_installed
 from sbx.mounts import MountSpec
 from sbx.process import SHELL_EXECUTABLES, StartHandle, resolve_shell
 from sbx.store import SandboxRecord, SandboxState, Session, Store
@@ -109,37 +109,39 @@ class Engine:
 
         if name is None:
             name = project_path.name
+        check_sandbox_name(name)
 
-        existing = self.store.get_by_name(name)
+        existing = self.store.get_by_name(name)   # case-insensitive, like account names
         if existing is not None:
             raise SandboxError(f"sandbox name '{name}' already exists")
 
-        sid = generate_sid()
-
-        specs = [
-            MountSpec(source=m.source, target=m.target, sandbox_sid=sid)
-            for m in cfg.mounts
-        ]
-        self._elevate("create_mounts", {
+        # One elevation: the account, its profile and the mounts, all or nothing.
+        result = self._elevate("register_sandbox", {
             "sandbox_name": name,
-            "specs": [
-                {"source": str(s.source), "target": s.target, "sandbox_sid": s.sandbox_sid}
-                for s in specs
-            ],
+            "specs": [{"source": str(m.source), "target": m.target} for m in cfg.mounts],
         })
 
         record = SandboxRecord(
             project_path=project_path,
             name=name,
             state=SandboxState.registered,
-            synthetic_sid=sid,
+            account=result["account"],
+            profile_path=Path(result["profile_path"]),
             config_path=config_path,
             sessions=[],
             created_at=datetime.now(),
         )
         self.store.add(record)
-        log.info("registered sandbox %s (SID %s)", name, sid)
+        log.info("registered sandbox %s (account %s)", name, record.account)
         return record
+
+    def name_problem(self, name: str) -> str | None:
+        """Why `name` can't be a sandbox name, or None. Pure — for UIs."""
+        try:
+            check_sandbox_name(name)
+        except SandboxError as e:
+            return str(e)
+        return None
 
     def prepare_start(self, sandbox: str | Path) -> PreparedStart:
         """Checks for a new session. A sandbox that isn't running is brought
@@ -151,12 +153,17 @@ class Engine:
             raise SandboxError(f"{e} — register one with: sbx register")
         if not is_installed():
             raise SandboxError("sbx is not installed — run: sbx install")
+        if record.legacy:
+            raise SandboxError(
+                f"sandbox {record.name} was registered by an older sbx — "
+                f"unregister it and register it again")
         record = self._prune(record)
 
         cfg = load_config(record.config_path, project_root=record.project_path)
         shell_path = resolve_shell(cfg.shell)
+        account_sid = winapi.account_sid(record.account)
         specs = [
-            MountSpec(source=m.source, target=m.target, sandbox_sid=record.synthetic_sid)
+            MountSpec(source=m.source, target=m.target, account_sid=account_sid)
             for m in cfg.mounts
         ]
         attaching = record.state == SandboxState.running
@@ -170,10 +177,11 @@ class Engine:
                     record.name,
                 )
         else:
-            fix = mounts.inspect(record.name, specs)
+            fix = mounts.inspect(record.name, specs, workspace_root=record.profile_path)
             if not fix.empty():
                 self._elevate("repair_mounts", {
                     "sandbox_name": record.name, "repair": fix.to_dict(),
+                    "workspace_root": str(record.profile_path),
                 })
         return PreparedStart(record, attaching, differ, cfg, shell_path)
 
@@ -197,7 +205,7 @@ class Engine:
 
         handle = process.start_sandbox(
             sandbox_name=record.name,
-            sandbox_sid=record.synthetic_sid,
+            account=record.account,
             shell=prepared.shell_path,
             network_preset=cfg.network,
             proxy_port=proxy_port,
@@ -276,7 +284,12 @@ class Engine:
         if record.state == SandboxState.running:
             self.stop(record.name)
 
-        self._elevate("destroy_mounts", {"sandbox_name": record.name})
+        # Mounts, then the account with its profile and credentials. A legacy
+        # (shared-account) record has mounts only.
+        self._elevate("unregister_sandbox", {
+            "sandbox_name": record.name, "account": record.account,
+            "workspace_root": str(record.profile_path),
+        })
         self.store.remove(project_path)
         log.info("unregistered sandbox %s", record.name)
 
@@ -317,7 +330,7 @@ class Engine:
         result = {
             "name": record.name,
             "state": record.state.value,
-            "sid": record.synthetic_sid,
+            "account": record.account,
             "project_path": str(record.project_path),
             "config_path": str(record.config_path),
             "created_at": record.created_at.isoformat(),

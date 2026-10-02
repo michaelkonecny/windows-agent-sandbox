@@ -94,34 +94,18 @@ def _op_fail(**kwargs) -> dict:
     raise ElevationError("intentional failure")
 
 
-@register("install_user")
-def _op_install_user(**kwargs) -> dict:
-    from sbx.identity import install_user
-
-    credentials_path = kwargs.get("credentials_path")
-    if credentials_path:
-        from pathlib import Path
-        credentials_path = Path(credentials_path)
-    install_user(credentials_path=credentials_path)
-    return {"installed": True}
-
-
 @register("install")
 def _op_install(**kwargs) -> dict:
-    """Everything `sbx install` needs admin for: the sandbox account and
-    the firewall rules scoped to it."""
-    from sbx.identity import (
-        SANDBOX_GROUP, SANDBOX_USER, grant_runner_access, install_user,
-        lock_system_dirs,
-    )
+    """Everything `sbx install` needs admin for: the sbx-users group, its
+    runner grants and system-dir locks, the firewall rules naming it."""
+    from sbx.identity import grant_runner_access, install_group, lock_system_dirs
     from sbx.network import install_wfp_rules
     from sbx.proxy import PROXY_PORT
 
-    install_user()
-    sid = winapi.account_sid(SANDBOX_USER)
-    grant_runner_access(sid)
-    lock_system_dirs(winapi.account_sid(SANDBOX_GROUP))
-    install_wfp_rules(sid, PROXY_PORT)
+    group_sid = install_group()
+    grant_runner_access(group_sid)
+    lock_system_dirs(group_sid)
+    install_wfp_rules(group_sid, PROXY_PORT)
     return {"installed": True}
 
 
@@ -129,7 +113,7 @@ def _op_install(**kwargs) -> dict:
 def _op_grant_access(**kwargs) -> dict:
     import subprocess
     path = kwargs["path"]
-    user = kwargs.get("user", "sbx-user")
+    user = kwargs.get("user", "sbx-users")
     subprocess.run(
         ["icacls", path, "/grant", f"{user}:(OI)(CI)RX", "/T"],
         check=True, capture_output=True, text=True,
@@ -137,73 +121,91 @@ def _op_grant_access(**kwargs) -> dict:
     return {"granted": True}
 
 
-@register("create_mounts")
-def _op_create_mounts(**kwargs) -> dict:
-    from sbx.mounts import MountSpec, create as mounts_create
-    specs = [
-        MountSpec(
-            source=Path(s["source"]),
-            target=s["target"],
-            sandbox_sid=s["sandbox_sid"],
-        )
-        for s in kwargs["specs"]
-    ]
-    mounts_create(kwargs["sandbox_name"], specs)
-    return {"created": True}
+def _mount_specs(specs: list[dict], account: str) -> list:
+    from sbx.mounts import MountSpec
+    sid = winapi.account_sid(account)
+    return [MountSpec(source=Path(s["source"]), target=s["target"], account_sid=sid)
+            for s in specs]
+
+
+@register("register_sandbox")
+def _op_register_sandbox(**kwargs) -> dict:
+    """The sandbox's account and profile, then its mounts — all or nothing:
+    a failure after the account exists deletes it again."""
+    from sbx import mounts
+    from sbx.identity import create_sandbox_account, delete_sandbox_account
+
+    name = kwargs["sandbox_name"]
+    creds = Path(kwargs["credentials_path"]) if kwargs.get("credentials_path") else None
+    account, profile = create_sandbox_account(name, creds)
+    try:
+        mounts.create(name, _mount_specs(kwargs["specs"], account), workspace_root=profile)
+    except BaseException:
+        delete_sandbox_account(account, creds)
+        raise
+    return {"account": account, "profile_path": str(profile)}
 
 
 @register("repair_mounts")
 def _op_repair_mounts(**kwargs) -> dict:
     from sbx.mounts import MountRepair, repair
-    repair(kwargs["sandbox_name"], MountRepair.from_dict(kwargs["repair"]))
+    repair(kwargs["sandbox_name"], MountRepair.from_dict(kwargs["repair"]),
+           workspace_root=Path(kwargs["workspace_root"]))
     return {"repaired": True}
 
 
-@register("destroy_mounts")
-def _op_destroy_mounts(**kwargs) -> dict:
-    from sbx.mounts import destroy as mounts_destroy
-    mounts_destroy(kwargs["sandbox_name"])
-    return {"destroyed": True}
+@register("unregister_sandbox")
+def _op_unregister_sandbox(**kwargs) -> dict:
+    """Mounts, then the account with its profile and credentials. A legacy
+    (shared-account) sandbox has no account of its own."""
+    from sbx import mounts
+    from sbx.identity import delete_sandbox_account
+
+    mounts.destroy(kwargs["sandbox_name"], workspace_root=Path(kwargs["workspace_root"]))
+    if kwargs.get("account"):
+        creds = Path(kwargs["credentials_path"]) if kwargs.get("credentials_path") else None
+        delete_sandbox_account(kwargs["account"], creds)
+    return {"unregistered": True}
 
 
 @register("uninstall_cleanup")
 def _op_uninstall_cleanup(**kwargs) -> dict:
+    """After every sandbox is unregistered: leftover sandbox accounts, the
+    firewall rules, the group's grants and locks, the group, and the shared
+    account of the restricted-token model if it's still there."""
     from sbx.identity import (
-        SANDBOX_GROUP, SANDBOX_USER, revoke_runner_access, uninstall_user,
-        unlock_system_dirs,
+        LEGACY_USER, SANDBOX_GROUP, delete_sandbox_account, leftover_accounts,
+        remove_legacy_user, revoke_runner_access, uninstall_group, unlock_system_dirs,
     )
     from sbx.network import uninstall_wfp_rules
+
     uninstall_wfp_rules()
-    if winapi.user_exists(SANDBOX_USER):
-        revoke_runner_access(winapi.account_sid(SANDBOX_USER))
-    try:
-        unlock_system_dirs(winapi.account_sid(SANDBOX_GROUP))
-    except OSError:
-        pass  # group already gone
-    uninstall_user()
+    for account in leftover_accounts():
+        delete_sandbox_account(account)
+    if winapi.group_exists(SANDBOX_GROUP):
+        group_sid = winapi.account_sid(SANDBOX_GROUP)
+        revoke_runner_access(group_sid)
+        try:
+            unlock_system_dirs(group_sid)
+        except OSError:
+            pass
+        uninstall_group()
+    if winapi.user_exists(LEGACY_USER):
+        revoke_runner_access(winapi.account_sid(LEGACY_USER))
+        remove_legacy_user()
     return {"uninstalled": True}
 
 
 @register("setup_test_env")
 def _op_setup_test_env(**kwargs) -> dict:
-    import secrets
-    import subprocess
-    from sbx import winapi
-    from sbx.identity import SANDBOX_USER
+    """Integration-test shortcut: the group with its runner grants, and one
+    sandbox account. Returns the account."""
+    from sbx.identity import (
+        create_sandbox_account, grant_runner_access, install_group,
+    )
 
-    password = secrets.token_urlsafe(32)
-    created = winapi.create_user(SANDBOX_USER, password)
-    if not created:
-        winapi.set_user_password(SANDBOX_USER, password)
-    # The group `install` creates: start's mount checks look it up.
-    from sbx.identity import SANDBOX_GROUP
-    winapi.create_local_group(SANDBOX_GROUP, "sbx sandbox account")
-    winapi.add_local_group_member(SANDBOX_GROUP, SANDBOX_USER)
-
-    user = kwargs.get("user", SANDBOX_USER)
-    for path in kwargs.get("grant_paths", []):
-        subprocess.run(
-            ["icacls", path, "/grant", f"{user}:(OI)(CI)RX", "/T"],
-            check=True, capture_output=True, text=True,
-        )
-    return {"password": password}
+    group_sid = install_group()
+    grant_runner_access(group_sid)
+    creds = Path(kwargs["credentials_path"]) if kwargs.get("credentials_path") else None
+    account, profile = create_sandbox_account(kwargs["sandbox_name"], creds)
+    return {"account": account, "profile_path": str(profile)}
