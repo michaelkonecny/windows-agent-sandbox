@@ -18,16 +18,17 @@ WFP_BLOCK_RULE = f"{WFP_RULE_PREFIX}block-egress"
 WFP_ALLOW_RULE = f"{WFP_RULE_PREFIX}allow-proxy"
 
 
-def install_wfp_rules(user_sid: str, proxy_port: int) -> None:
-    """Install WFP firewall rules scoped to sbx-user.
+def install_wfp_rules(group_sid: str, proxy_port: int) -> None:
+    """Install WFP firewall rules scoped to the sbx-users group.
 
-    Blocks all outbound traffic for the user except loopback to proxy_port.
-    Uses PowerShell New-NetFirewallRule with -LocalUser for per-user scoping.
-    Requires elevation.
+    Blocks all outbound traffic sent by any member — every sandbox account —
+    except loopback to proxy_port. PowerShell New-NetFirewallRule with
+    -LocalUser naming the group; a new sandbox account is covered by joining
+    it. Requires elevation.
     """
     _remove_rules_quiet()
 
-    sddl = f"D:(A;;CC;;;{user_sid})"
+    sddl = f"D:(A;;CC;;;{group_sid})"
 
     _run_ps_firewall(
         "New-NetFirewallRule"
@@ -48,7 +49,7 @@ def install_wfp_rules(user_sid: str, proxy_port: int) -> None:
         f" -Enabled True"
     )
 
-    log.info("WFP rules installed for SID %s, proxy port %d", user_sid, proxy_port)
+    log.info("WFP rules installed for %s, proxy port %d", group_sid, proxy_port)
 
 
 def uninstall_wfp_rules() -> None:

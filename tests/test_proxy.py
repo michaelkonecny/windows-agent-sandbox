@@ -299,3 +299,75 @@ def test_control_requires_secret():
         await server.stop()
 
     asyncio.run(_test())
+
+
+# ── Plain HTTP (certificate revocation) ────────────────────
+
+
+async def _http_get_via_proxy(proxy_port, url):
+    reader, writer = await asyncio.open_connection("127.0.0.1", proxy_port)
+    host = url.split("/")[2]
+    writer.write(f"GET {url} HTTP/1.1\r\nHost: {host}\r\nProxy-Connection: keep-alive\r\n\r\n".encode())
+    await writer.drain()
+    response = await asyncio.wait_for(reader.read(65536), timeout=5)
+    writer.close()
+    return response
+
+
+async def _origin_server():
+    """A plain-HTTP upstream that records the request it got."""
+    seen = []
+
+    async def handler(r, w):
+        seen.append(await r.read(4096))
+        w.write(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nocsp!")
+        await w.drain()
+        w.close()
+
+    srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+    return srv, srv.sockets[0].getsockname()[1], seen
+
+
+def _with_policy(server, preset):
+    server.policies["test-job"] = NetworkPolicy(preset)
+    server._resolve_pid = lambda p: 999
+    server._lookup_policy_for_pid = lambda pid: server.policies.get("test-job")
+
+
+def test_plain_http_get_forwarded_and_refused():
+    """Test 144: absolute-form GET for an allowed host is forwarded in origin
+    form (proxy headers dropped) and the response relayed; a host the policy
+    doesn't allow gets 403; `none` refuses everything."""
+    async def _test():
+        srv, port, seen = await _origin_server()
+        server = await _start_test_server(port)
+        _with_policy(server, NetworkPreset.all)
+        resp = await _http_get_via_proxy(server.proxy_port, "http://anything.example/x?y=1")
+        assert resp.startswith(b"HTTP/1.1 200") and resp.endswith(b"ocsp!")
+        request = seen[0].decode()
+        assert request.startswith("GET /x?y=1 HTTP/1.1\r\n")
+        assert "Proxy-Connection" not in request and "Host: anything.example" in request
+
+        _with_policy(server, NetworkPreset.claude_api_only)
+        assert b"403" in (await _http_get_via_proxy(server.proxy_port, "http://evil.example/"))[:20]
+        _with_policy(server, NetworkPreset.none)
+        assert b"403" in (await _http_get_via_proxy(server.proxy_port, "http://c.pki.goog/x"))[:20]
+        srv.close()
+        await server.stop()
+
+    asyncio.run(_test())
+
+
+def test_claude_api_only_allows_ca_hosts_over_plain_http_only():
+    """Test 145: plain-HTTP GET to the CAs' hosts passes; CONNECT to them and
+    plain-HTTP GET elsewhere don't."""
+    from sbx.proxy import is_http_allowed
+
+    policy = NetworkPolicy(NetworkPreset.claude_api_only)
+    for host in ("c.pki.goog", "ocsp.digicert.com", "x1.c.lencr.org"):
+        assert is_http_allowed(host, policy), host
+        assert not is_domain_allowed(host, policy), host
+    for host in ("example.com", "pki.goog.evil.com", "api.anthropic.com"):
+        assert not is_http_allowed(host, policy), host
+    assert is_http_allowed("anything", NetworkPolicy(NetworkPreset.all))
+    assert not is_http_allowed("c.pki.goog", NetworkPolicy(NetworkPreset.none))
