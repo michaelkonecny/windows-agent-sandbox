@@ -91,6 +91,32 @@ def test_create_and_delete_sandbox_account(group, tmp_path):
 
 @pytest.mark.elevation
 @pytest.mark.integration
+def test_profile_deleted_right_after_use(group, tmp_path):
+    """Test 23: the profile goes even when the account ran something moments
+    before — Windows keeps it locked briefly after a logon ends."""
+    import os
+    creds = tmp_path / "creds.json"
+    account = identity.account_name("itest-used")
+    identity.delete_sandbox_account(account, creds)
+    _, profile = identity.create_sandbox_account("itest-used", creds)
+    _, password = identity.get_credentials(account, creds)
+    bash = r"C:\Program Files\Git\bin\bash.exe"
+    commands = ["cmd.exe /c echo hi > %TEMP%\\x.txt"]
+    if os.path.isfile(bash):
+        commands.append(f'"{bash}" -c "echo hi > ~/x.txt"')
+    for cmd in commands:
+        proc, thread, _, _ = winapi.create_process_with_logon(
+            account, ".", password, cmd, winapi.CREATE_NO_WINDOW, cwd=r"C:\Windows")
+        winapi.close_handle(thread)
+        winapi.wait_for_process(proc, 30_000)
+        winapi.close_handle(proc)
+    identity.delete_sandbox_account(account, creds)
+    assert not winapi.user_exists(account)
+    assert not profile.exists(), f"{profile} left behind"
+
+
+@pytest.mark.elevation
+@pytest.mark.integration
 def test_leftover_and_foreign_accounts(group, tmp_path):
     """Test 141 (unit side): a marked leftover is replaced; an unmarked
     account of the same name is refused and left untouched."""
