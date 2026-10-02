@@ -61,8 +61,10 @@ def test_130_tui_journey(installed):
         # Start: the shell takes the terminal; exit hands it back.
         shell = Shell("git-bash")          # what Initialize scaffolds
         c.type(ENTER)
+        # Keys typed before the shell is up go to the TUI, not the shell.
+        c.expect("MINGW64", 120)           # git-bash's own prompt
         c.line(shell.set_prompt())
-        c.expect("SBX>", 120)
+        c.expect("SBX>", 30)
         c.line("exit 7")
         c.expect(r"Session ended \(exit 7\)", 60)
 
