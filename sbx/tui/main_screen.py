@@ -198,13 +198,18 @@ class MainScreen(SbxScreen):
         """All checks (and any mount repair) with the TUI up, then the
         terminal goes to the session until its shell exits."""
         app = self.app
+        starting = WaitOverlay(f"Starting {name}…")
+        await app.push_screen(starting)   # keeps the screen's bindings off
+        app.collect_type_ahead()
         try:
             prepared = await app.engine_call(app.engine.prepare_start, name)
-        except ElevationCancelled:
-            self.set_status(CANCELLED)
-            return
-        except SandboxError as e:
-            await app.push_screen_wait(MessageDialog(str(e)))
+        except (ElevationCancelled, SandboxError) as e:
+            app.drop_type_ahead()
+            await starting.dismiss()
+            if isinstance(e, ElevationCancelled):
+                self.set_status(CANCELLED)
+            else:
+                await app.push_screen_wait(MessageDialog(str(e)))
             return
         if prepared.attaching:
             notice = ATTACH_NOTICE
@@ -217,9 +222,11 @@ class MainScreen(SbxScreen):
         try:
             code = app.hand_over(prepared)
         except SandboxError as e:
+            await starting.dismiss()
             await app.push_screen_wait(MessageDialog(str(e)))
             await self.reload()
             return
+        await starting.dismiss()
         await self.reload()
         if code == app.runner_failed:
             await app.push_screen_wait(

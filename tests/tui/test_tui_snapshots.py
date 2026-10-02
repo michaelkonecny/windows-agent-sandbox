@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import threading
 from pathlib import Path
 
 import pytest
@@ -199,6 +200,20 @@ def test_waiting_overlay(snap_compare, project):
 
     async def run_before(pilot):
         await pilot.app.push_screen(WaitOverlay(WAITING))
+
+    assert snap(snap_compare, app, run_before)
+
+
+def test_starting_overlay(snap_compare, project):
+    engine = two_sandboxes(project)
+    engine.hold.clear()
+    app = make_app(engine, project)
+
+    async def run_before(pilot):
+        await pilot.press("down", "enter")
+        await until_dialog(pilot, WaitOverlay)
+        # Release the parked start shortly after the screenshot is taken.
+        threading.Timer(1.0, engine.hold.set).start()
 
     assert snap(snap_compare, app, run_before)
 
