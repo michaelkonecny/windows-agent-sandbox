@@ -179,22 +179,15 @@ def test_install_warns_missing_shells(engine):
 @pytest.mark.integration
 def test_interactive_shell(tmp_path):
     """Test 68: Engine.start returns a handle providing an interactive shell."""
-    import sys
     from sbx import winapi
     from sbx.elevation import run_elevated
-    from sbx.identity import store_credentials, SANDBOX_USER
 
-    python_dir = str(Path(sys.executable).parent)
-    project_dir = str(Path(__file__).parent.parent)
-
+    # A real account (and the group's runner grants); register's own
+    # elevated mount step stays mocked.
     try:
-        result = run_elevated("setup_test_env", {
-            "grant_paths": [python_dir, project_dir],
-        })
-    except Exception:
-        pytest.skip("cannot set up test environment (UAC denied)")
-
-    store_credentials(SANDBOX_USER, result["password"])
+        account = run_elevated("setup_test_env", {"sandbox_name": "itest"})
+    except Exception as e:
+        pytest.skip(f"cannot set up test environment: {e}")
 
     store = Store(tmp_path / "store.json")
     engine = Engine(store=store)
@@ -210,7 +203,7 @@ def test_interactive_shell(tmp_path):
         "network": "none",
     }))
 
-    with mock.patch("sbx.engine.run_elevated", side_effect=fake_elevated):
+    with mock.patch("sbx.engine.run_elevated", return_value=account):
         engine.register(config_file.parent.parent, name="itest")
 
     handle = _start(engine, project)
@@ -239,6 +232,9 @@ def test_interactive_shell(tmp_path):
         engine.stop(project)
         winapi.wait_for_process(handle.runner_process)
         handle.close()
+        run_elevated("unregister_sandbox", {
+            "sandbox_name": "itest", "account": account["account"],
+            "workspace_root": account["profile_path"]})
 
 
 def test_resolve_by_name_project_or_config(engine, config_path, tmp_project):

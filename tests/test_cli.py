@@ -57,23 +57,19 @@ def test_e2e_cli_lifecycle(tmp_path):
     """Test 72: end-to-end CLI lifecycle — init, register, start (send
     command, read output), stop, unregister.  Exercises the same flow a
     user hits manually."""
-    import sys
     from sbx import winapi
     from sbx.elevation import run_elevated
-    from sbx.identity import store_credentials, SANDBOX_USER
     from sbx.store import Store
 
-    python_dir = str(Path(sys.executable).parent)
-    project_dir = str(Path(__file__).parent.parent)
-
+    # A real account (and the group's runner grants); register's own
+    # elevated mount step stays mocked.
     try:
-        result = run_elevated("setup_test_env", {
-            "grant_paths": [python_dir, project_dir],
-        })
-    except Exception:
-        pytest.skip("cannot set up test environment (UAC denied)")
-
-    store_credentials(SANDBOX_USER, result["password"])
+        account = run_elevated("setup_test_env", {"sandbox_name": "e2e-proj"})
+    except Exception as e:
+        pytest.skip(f"cannot set up test environment: {e}")
+    request_cleanup = lambda: run_elevated("unregister_sandbox", {
+        "sandbox_name": "e2e-proj", "account": account["account"],
+        "workspace_root": account["profile_path"]})
 
     project = (tmp_path / "e2e-proj").resolve()
     project.mkdir()
@@ -96,8 +92,8 @@ def test_e2e_cli_lifecycle(tmp_path):
             "network": "none",
         }))
 
-        # register (mock elevation for mount operations)
-        with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+        # register (elevated step mocked: the account already exists)
+        with mock.patch("sbx.engine.run_elevated", return_value=account):
             res = runner.invoke(main, ["register", str(project)])
         assert res.exit_code == 0, res.output
 
@@ -138,37 +134,39 @@ def test_e2e_cli_lifecycle(tmp_path):
         rec = Store(store_file).get(project)
         assert rec.state == SandboxState.stopped
 
-        # unregister (mock elevation for mount cleanup)
-        with mock.patch("sbx.engine.run_elevated", return_value={"destroyed": True}):
+        # unregister (elevated step mocked; the account goes in cleanup)
+        with mock.patch("sbx.engine.run_elevated", return_value={}):
             res = runner.invoke(main, ["unregister", str(project)])
         assert res.exit_code == 0, res.output
 
         # verify sandbox removed from store
         assert Store(store_file).get(project) is None
+    request_cleanup()
 
 
 @pytest.fixture
 def piped_sandbox(tmp_path):
     """A registered cmd sandbox whose store and credentials live under a
     temp LOCALAPPDATA, so a `python -m sbx start` subprocess can find it."""
-    import sys
     from sbx.elevation import run_elevated
-    from sbx.identity import store_credentials, SANDBOX_USER
     from sbx.store import Store
 
-    python_dir = str(Path(sys.executable).parent)
     project_dir = str(Path(__file__).parent.parent)
+    # Not under tmp_path: pytest makes it owner-only (OWNER RIGHTS), and the
+    # credentials file the elevated helper writes is owned by Administrators —
+    # unreadable to us there. A plain mkdir inherits the user's full access.
+    import shutil, tempfile
+    appdata = Path(tempfile.gettempdir()) / f"sbx-piped-{os.getpid()}"
+    shutil.rmtree(appdata, ignore_errors=True)
+    creds = appdata / "sbx" / "credentials.json"
+    creds.parent.mkdir(parents=True)
+    name = f"piped-{os.getpid() % 100000}"
     try:
-        result = run_elevated("setup_test_env", {
-            "grant_paths": [python_dir, project_dir],
+        account = run_elevated("setup_test_env", {
+            "sandbox_name": name, "credentials_path": str(creds),
         })
-    except Exception:
-        pytest.skip("cannot set up test environment (UAC denied)")
-
-    appdata = tmp_path / "appdata"
-    store_credentials(
-        SANDBOX_USER, result["password"], appdata / "sbx" / "credentials.json",
-    )
+    except Exception as e:
+        pytest.skip(f"cannot set up test environment: {e}")
 
     project = (tmp_path / "piped").resolve()
     (project / ".sandbox").mkdir(parents=True)
@@ -178,9 +176,8 @@ def piped_sandbox(tmp_path):
         "shell": "cmd",
         "network": "none",
     }))
-    name = f"piped-{os.getpid()}"
     engine = Engine(store=Store(appdata / "sbx" / "sandboxes.json"))
-    with mock.patch("sbx.engine.run_elevated", return_value={"created": True}):
+    with mock.patch("sbx.engine.run_elevated", return_value=account):
         engine.register(project, name=name)
 
     env = dict(os.environ, LOCALAPPDATA=str(appdata), PYTHONPATH=project_dir)
@@ -189,6 +186,10 @@ def piped_sandbox(tmp_path):
         engine.stop(name)
     except Exception:
         pass
+    run_elevated("unregister_sandbox", {
+        "sandbox_name": name, "account": account["account"],
+        "workspace_root": account["profile_path"], "credentials_path": str(creds)})
+    shutil.rmtree(appdata, ignore_errors=True)
 
 
 def _sbx_start(project, env, script: bytes):
