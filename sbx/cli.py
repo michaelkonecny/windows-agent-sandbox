@@ -296,7 +296,7 @@ def register(
     ctx: click.Context, project_path: str, config_path: str | None, name: str | None,
 ) -> None:
     record = _engine(ctx).register(project_path, config_path, name)
-    click.echo(f"sandbox registered: {record.name} (SID {record.synthetic_sid})")
+    click.echo(f"sandbox registered: {record.name} (account {record.account})")
 
 
 def _attach_notice() -> None:
