@@ -725,3 +725,38 @@ async def test_f39_refused_start_discards_type_ahead(tmp_path, project, attach):
         assert isinstance(app.screen, MainScreen)
         assert attach.prepared == [] and engine.called("stop") == []
         assert app._type_ahead is None
+
+
+# ── Sandbox names ─────────────────────────────────────────────
+
+
+async def test_f41_name_rules(tmp_path):
+    """F41: a name breaking a rule → warning naming it, no register; the
+    folder-name prefill is checked on Enter; a fixed name registers."""
+    project = tmp_path / "a-folder-name-too-long"
+    project.mkdir()
+    engine = FakeEngine()
+    app = make_app(engine, project)
+    async with app.run_test(size=SIZE) as pilot:
+        await open_wizard(pilot)
+        await pilot.press("enter")          # folder → config choice
+        await pilot.pause()
+        await pilot.press("enter")          # Initialize
+        await pilot.pause()
+        assert isinstance(app.screen, NameStep)
+        await pilot.press("enter")          # the prefilled folder name
+        await pilot.pause()
+        assert "at most 16 characters" in text_of(app.screen)
+        for bad, rule in (("x" * 17, "at most 16 characters"),
+                          ("bad name", "letters, digits"),
+                          (".hidden", "start or end")):
+            await type_into(pilot, "#name", bad)
+            await pilot.press("enter")
+            await pilot.pause()
+            assert rule in text_of(app.screen), bad
+            assert "--name" not in text_of(app.screen)
+        assert engine.called("register") == []
+        await type_into(pilot, "#name", "short-name")
+        await pilot.press("enter")
+        await settle(pilot)
+        assert engine.called("register") == [(project, None, "short-name")]

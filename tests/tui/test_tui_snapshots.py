@@ -287,6 +287,22 @@ def test_wizard_name(snap_compare, project):
     assert snap(snap_compare, wizard_app(project), press=OPEN_WIZARD + ["enter", "enter"])
 
 
+def test_wizard_name_breaks_rule(snap_compare, project):
+    with_config(project)
+    app = wizard_app(project)
+
+    async def run_before(pilot):
+        for key in OPEN_WIZARD + ["enter", "enter"]:
+            await pilot.press(key)
+        await pilot.pause()
+        field = pilot.app.screen.query_one("#name")
+        field.value = "a-name-far-too-long"
+        field.cursor_position = len(field.value)
+        await pilot.press("enter")
+
+    assert snap(snap_compare, app, run_before)
+
+
 def test_wizard_name_taken(snap_compare, project):
     engine = FakeEngine(records=[record("my-project", project.parent / "elsewhere")])
     app = wizard_app(project, engine)

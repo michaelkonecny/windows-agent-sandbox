@@ -19,7 +19,8 @@ def record(name: str, project: Path, state: str = "registered", sessions: int = 
         project_path=project,
         name=name,
         state=SandboxState(state),
-        synthetic_sid="S-1-42-1-2-3-4",
+        account=f"sbx-{name}",
+        profile_path=Path(f"C:/Users/sbx-{name}"),
         config_path=config or project / ".sandbox" / "config.json",
         sessions=[Session(f"s{i}", 1000 + i, f"job-{i}") for i in range(sessions)],
         created_at=datetime(2026, 9, 26),
@@ -59,6 +60,10 @@ class FakeEngine:
 
     def is_installed(self) -> bool:
         return self.installed
+
+    def name_problem(self, name: str) -> str | None:
+        from sbx.engine import Engine
+        return Engine.name_problem(self, name)
 
     def shell_found(self, kind) -> bool:
         return kind.value not in self.missing_shells
