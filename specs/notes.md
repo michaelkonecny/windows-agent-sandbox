@@ -130,7 +130,23 @@ Pass: dropping RestrictedSids alone makes Schannel work through the proxy; the a
 
 Side findings, independent of the account model:
 - WinINet/WinHTTP clients (Windows PowerShell 5.1 `Invoke-WebRequest` without `-Proxy`, .NET Framework) ignore `HTTPS_PROXY`, go direct, and are blocked by WFP ("Unable to connect").
-- Certificate revocation (CRL/OCSP) fetched by CryptoAPI ignores `HTTPS_PROXY` too; strict clients (System32 curl's default) fail with `CRYPT_E_REVOCATION_OFFLINE`. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
+- Certificate revocation (CRL/OCSP) fetched by CryptoAPI ignores `HTTPS_PROXY` too; strict clients (System32 curl's default) fail with `CRYPT_E_REVOCATION_OFFLINE`.
+
+### Isolation between two accounts (user-per-sbx phase 2, 2026-10-02)
+
+`poc/user_per_sbx_proto.py`, elevated: accounts `sbx-p1`, `sbx-p2` (never-expiring passwords, hidden from sign-in, in a test group), folders with protected DACLs per account, probes via `CreateProcessWithLogonW` (full standard-user token, no privilege stripping). All checks pass:
+
+| check | result |
+|---|---|
+| files | p1 reads its own folder; can't list or read p2's ("File Not Found" / "Access is denied"); reverse holds |
+| processes | p2's `taskkill` on p1's process refused; process kept running |
+| Cygwin signalling | p2's `kill -TERM` on p1's bash → `Permission denied`, bash survives. `kill -0` succeeds across accounts — it only tests existence, not permission |
+| profiles | HOME/TEMP: `C:\Users\sbx-p1\…` vs `C:\Users\sbx-p2\…` |
+| TLS | System32 curl → HTTP 404 for both (direct, no firewall rule) |
+| firewall rule naming the group | `New-NetFirewallRule -LocalUser 'D:(A;;CC;;;<group SID>)'` accepted; blocks both accounts, host unaffected |
+| first logon (profile creation) | 0.5–0.7 s; later logons 0.2 s |
+
+Cleanup removed accounts, profiles, group, folders, rule. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
 
 ## Spikes
 
