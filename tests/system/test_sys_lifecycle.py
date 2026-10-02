@@ -7,7 +7,7 @@ from pathlib import Path
 import hostwin
 from probes import Shell
 from syshelp import (
-    SBX_HOME, LiveSession, account, host_curl, job_names, profile, sbx, sbx_list,
+    SBX_HOME, LiveSession, account, configure, host_curl, job_names, profile, sbx, sbx_list,
     sbx_status, wait_until, workspace,
 )
 
@@ -72,10 +72,14 @@ def test_76_init_register(installed):
 
 
 def test_77_start_unprivileged(installed):
+    """cmd, not the default git-bash: Cygwin sets its own process DACLs,
+    which shut the host out of owner and elevation queries."""
     a = installed.a
-    s = LiveSession(a.path, DEFAULT_SHELL)
+    cmd = Shell("cmd")
+    configure(a.path, shell=cmd.name)
+    s = LiveSession(a.path, cmd)
     try:
-        s.send([DEFAULT_SHELL.ready()])
+        s.send([cmd.ready()])
         assert s.wait_probe("ready") == "OK"
 
         pids = sbx_status(a.path).get("pids")
@@ -94,6 +98,9 @@ def test_77_start_unprivileged(installed):
     except BaseException:
         s.kill()
         raise
+    finally:
+        # Back to init's bytes: test 79 compares the project to its snapshot.
+        configure(a.path, shell=DEFAULT_SHELL.name)
     assert s.close() == 0
 
 
