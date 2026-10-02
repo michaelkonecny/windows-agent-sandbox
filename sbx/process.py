@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,9 @@ RUNNER_LOG = Path(r"C:\Users\Public") / "sbx-runner.log"
 # Pseudo-console size when the host has no console to measure (piped
 # stdin, tests). Wide, so long command lines don't wrap in the output.
 DEFAULT_SIZE = (200, 50)
+
+# How long the host waits for a launched runner to connect its pipes.
+CONNECT_TIMEOUT_S = 15
 
 # Resize requests travel in band on the input pipe as a private-use OSC
 # sequence — no third pipe needed. 9999 is unregistered, so it can't
@@ -232,21 +236,39 @@ def start_sandbox(
         except OSError as e:
             connect_errors.append(f"{name}: {e}")
 
-    t_in = threading.Thread(target=_connect_with_timeout, args=(pipe_in, "in"))
-    t_out = threading.Thread(target=_connect_with_timeout, args=(pipe_out, "out"))
+    t_in = threading.Thread(target=_connect_with_timeout, args=(pipe_in, "in"), daemon=True)
+    t_out = threading.Thread(target=_connect_with_timeout, args=(pipe_out, "out"), daemon=True)
     t_in.start()
     t_out.start()
 
-    t_in.join(timeout=15)
-    t_out.join(timeout=15)
+    # Wait for both connects, but give up at once if the runner dies first.
+    runner_code = None
+    deadline = time.monotonic() + CONNECT_TIMEOUT_S
+    while (t_in.is_alive() or t_out.is_alive()) and time.monotonic() < deadline:
+        runner_code = winapi.wait_for_process(proc_h, 200)
+        if runner_code is not None:
+            break
 
     if t_in.is_alive() or t_out.is_alive() or connect_errors:
+        # Closing a pipe while ConnectNamedPipe waits on it blocks; connect
+        # our own client end first to release the wait.
+        for thread, name, access in ((t_in, pipe_in_name, winapi.GENERIC_READ),
+                                     (t_out, pipe_out_name, winapi.GENERIC_WRITE)):
+            if thread.is_alive():
+                try:
+                    winapi.close_handle(winapi.open_file(name, access))
+                except OSError:
+                    pass
+                thread.join(timeout=5)
         winapi.close_handle(proc_h)
         winapi.close_handle(pipe_in)
         winapi.close_handle(pipe_out)
+        if runner_code is not None:
+            raise ProcessError(
+                f"runner exited with code {runner_code} before connecting — see {RUNNER_LOG}")
         if connect_errors:
             raise ProcessError(f"pipe connect failed: {connect_errors}")
-        raise ProcessError("runner did not connect to pipes within 15s")
+        raise ProcessError(f"runner did not connect to pipes within {CONNECT_TIMEOUT_S}s")
 
     log.info("runner connected, pid=%d", pid)
     return StartHandle(
