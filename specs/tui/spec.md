@@ -174,6 +174,8 @@ Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once registe
 
 ### 3. Name
 
+- Enter refuses a name that breaks the sandbox-name rules (main spec, Sandbox names) and shows the broken rule in the warning line, e.g. `! Name too long — at most 16 characters (use a shorter name)`. The folder-name prefill is checked the same way when Enter is pressed.
+
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  New sandbox — Name                                        3/3 │
