@@ -428,3 +428,19 @@ def test_runner_sets_account_windows_proxy(sandbox_name, account, credentials_pa
         winapi.wait_for_process(handle.runner_process)
         handle.close()
     assert winapi.get_wininet_proxy() == host_before
+
+
+@pytest.mark.integration
+def test_runner_dying_before_connecting_fails_fast(sandbox_name, account, credentials_path,
+                                                   monkeypatch):
+    """A runner that exits before connecting its pipes fails the start
+    promptly, naming its exit code — no wait for the connect timeout, no
+    hang closing pipes with connects still pending."""
+    from sbx import process
+    from sbx.errors import ProcessError
+
+    monkeypatch.setattr(process, "_runner_cmd", lambda *a, **kw: "cmd.exe /c exit 3")
+    t0 = time.monotonic()
+    with pytest.raises(ProcessError, match="exited with code 3"):
+        _start(sandbox_name, account, credentials_path)
+    assert time.monotonic() - t0 < 8
