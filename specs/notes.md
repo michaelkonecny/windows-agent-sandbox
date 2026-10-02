@@ -101,6 +101,15 @@ Deviations from `plan.md` and follow-ups noticed during implementation.
   mattered. System tests probe connectivity with CONNECT + plain HTTP instead
   of TLS.
 
+### Schannel under restricted tokens (2026-10-02)
+
+Question: is there one denied object we could grant to make Schannel work (option 1)?
+- Process Monitor trace of System32 curl failing in a sandbox: lsass touched no file or registry key during curl's lifetime; curl's only `ACCESS DENIED`s were the Safer policy key and `WinSock2\Parameters`, neither TLS-related.
+- In-process `AcquireCredentialsHandle` (Schannel, outbound) while impersonating a copy of an admin token: plain → `SEC_E_OK`; restricted with RestrictedSids = all 16 SIDs the token already has → `SEC_E_NO_CREDENTIALS`; same but `WRITE_RESTRICTED` → `SEC_E_NO_CREDENTIALS`.
+- A RestrictedSids list holding every SID can't deny anything the normal check allows, so no grant can fix it. Inferred: LSA's Schannel refuses restricted tokens as such (not documented, not seen inside lsass).
+
+Conclusion: neither grants nor write-restricted tokens make TLS work. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
+
 ## Spikes
 
 ### Bind links across reboot (poc3)
