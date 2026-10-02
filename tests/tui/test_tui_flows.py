@@ -35,6 +35,15 @@ async def wait_for(pilot, screen_type) -> None:
     raise AssertionError(f"{screen_type.__name__} never showed; on {pilot.app.screen}")
 
 
+async def wait_for_text(pilot, text: str) -> None:
+    """Until the top screen shows `text` — overlays stack during a start."""
+    for _ in range(100):
+        if text in text_of(pilot.app.screen):
+            return
+        await pilot.pause(0.02)
+    raise AssertionError(f"{text!r} never showed; on {pilot.app.screen}")
+
+
 def text_of(screen) -> str:
     """Every visible Static/Label text on a screen, joined — what the user reads."""
     from textual.widgets import Static
@@ -228,7 +237,7 @@ async def test_f11_attach_notice(tmp_path, project, attach, monkeypatch):
     app = make_app(engine, tmp_path, attach)
     async with app.run_test(size=SIZE) as pilot:
         await pilot.press("enter")
-        await wait_for(pilot, WaitOverlay)
+        await wait_for_text(pilot, "Sandbox already running")
         shown = text_of(app.screen)
         assert "Sandbox already running — opening another session" in shown
         assert "mounts changed" in shown
@@ -244,8 +253,7 @@ async def test_f12_start_repair_overlay_and_cancel(tmp_path, project, attach):
     app = make_app(engine, tmp_path, attach)
     async with app.run_test(size=SIZE) as pilot:
         await pilot.press("enter")
-        await wait_for(pilot, WaitOverlay)
-        assert "Repairing mounts — asks for admin" in text_of(app.screen)
+        await wait_for_text(pilot, "Repairing mounts — asks for admin")
         engine.fail["prepare_start"] = ElevationCancelled("cancelled")
         engine.hold.set()
         await settle(pilot)
@@ -679,3 +687,41 @@ async def test_f37_confirm_keys():
         await pilot.press("escape")
         await pilot.pause()
     assert results == ["Cancel"]
+
+
+# ── Type-ahead ────────────────────────────────────────────────
+
+
+async def test_f38_type_ahead_goes_to_the_shell(tmp_path, project, attach):
+    engine = FakeEngine(records=[record("a", project)])
+    engine.hold.clear()                      # start checks still running
+    app = make_app(engine, tmp_path, attach)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("enter")
+        await wait_for(pilot, WaitOverlay)
+        assert "Starting a…" in text_of(app.screen)
+        await pilot.press("l", "s", "space", "x", "enter", "up", "delete")
+        await pilot.pause()
+        assert engine.called("stop") == [] and engine.called("unregister") == []
+        engine.hold.set()
+        await settle(pilot)
+        assert attach.type_ahead == [b"ls x\r\x1b[A\x1b[3~"]
+        assert isinstance(app.screen, MainScreen)
+
+
+async def test_f39_refused_start_discards_type_ahead(tmp_path, project, attach):
+    engine = FakeEngine(records=[record("a", project)])
+    engine.fail["prepare_start"] = SandboxError("shell not found: pwsh")
+    engine.hold.clear()
+    app = make_app(engine, tmp_path, attach)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("enter")
+        await wait_for(pilot, WaitOverlay)
+        await pilot.press("x", "y")
+        engine.hold.set()
+        await wait_for(pilot, MessageDialog)
+        await pilot.press("enter")           # dismisses the dialog
+        await settle(pilot)
+        assert isinstance(app.screen, MainScreen)
+        assert attach.prepared == [] and engine.called("stop") == []
+        assert app._type_ahead is None

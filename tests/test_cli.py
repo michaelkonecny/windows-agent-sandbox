@@ -339,3 +339,20 @@ def test_console_input_pump_stops_on_flag(monkeypatch):
     t.join(2)
     assert not t.is_alive()
     assert len(waits) == 3
+
+
+def test_attach_session_sends_type_ahead_first(monkeypatch):
+    """E9: type-ahead bytes reach the session's input before any relaying."""
+    from sbx import cli
+
+    events = []
+    engine = _start_engine()
+    handle = engine.run_session.return_value
+    handle.pipe_in = 42
+    monkeypatch.setattr("sbx.cli._open_console", lambda: None)
+    monkeypatch.setattr("sbx.winapi.write_file",
+                        lambda h, data: events.append(("write", h, data)))
+    monkeypatch.setattr("sbx.cli._session",
+                        lambda handle, console: events.append("relay") or 0)
+    assert cli.attach_session(engine, engine.prepare_start.return_value, b"ls\r") == 0
+    assert events == [("write", 42, b"ls\r"), "relay"]

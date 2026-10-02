@@ -19,9 +19,11 @@ class Attach:
     def __init__(self) -> None:
         self.code = 0
         self.prepared = []
+        self.type_ahead = []
 
-    def __call__(self, engine, prepared) -> int:
+    def __call__(self, engine, prepared, type_ahead: bytes = b"") -> int:
         self.prepared.append(prepared)
+        self.type_ahead.append(type_ahead)
         return self.code
 
 

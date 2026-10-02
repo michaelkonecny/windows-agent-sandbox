@@ -194,10 +194,11 @@ def _session(handle, console: tuple[int, int] | None) -> int:
     return handle.exit_code()
 
 
-def attach_session(engine: Engine, prepared) -> int:
+def attach_session(engine: Engine, prepared, type_ahead: bytes = b"") -> int:
     """Open a session in a prepared sandbox on this process's terminal and
     relay I/O until its shell exits. Returns the shell's exit code. Shared
-    by `sbx start` and the TUI (inside its suspend)."""
+    by `sbx start` and the TUI (inside its suspend). `type_ahead`: keys the
+    TUI took while the start ran; they reach the shell before the console's."""
     from sbx import winapi
     from sbx.process import DEFAULT_SIZE
 
@@ -211,6 +212,8 @@ def attach_session(engine: Engine, prepared) -> int:
                 pass
         handle = engine.run_session(prepared, size=size)
         try:
+            if type_ahead:
+                winapi.write_file(handle.pipe_in, type_ahead)
             return _session(handle, console)
         finally:
             handle.close()

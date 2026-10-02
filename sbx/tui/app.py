@@ -4,12 +4,14 @@ import asyncio
 from pathlib import Path
 from typing import Callable
 
+from textual import events
 from textual.app import App
 from textual.binding import Binding
 
 from sbx.errors import ElevationCancelled, SandboxError
 from sbx.tui.base import CANCELLED, SbxScreen
 from sbx.tui.dialogs import MessageDialog, WaitOverlay
+from sbx.tui.keys import key_bytes
 
 REFRESH_S = 2.0
 
@@ -44,6 +46,7 @@ class SbxApp(App):
         self.runner_failed = RUNNER_FAILED
         self.runner_log = RUNNER_LOG
         self._wait: WaitOverlay | None = None
+        self._type_ahead: bytearray | None = None
 
     def on_mount(self) -> None:
         self.engine.on_elevate = self._on_elevate
@@ -107,10 +110,31 @@ class SbxApp(App):
                 screen.set_status(text)
                 return
 
+    def collect_type_ahead(self) -> None:
+        """From now until the hand-over, keys go to the shell, not the TUI."""
+        self._type_ahead = bytearray()
+
+    def drop_type_ahead(self) -> None:
+        self._type_ahead = None
+
+    def on_key(self, event: events.Key) -> None:
+        if self._type_ahead is not None:
+            self._type_ahead += key_bytes(event)
+            event.stop()
+            event.prevent_default()
+
+    def on_paste(self, event: events.Paste) -> None:
+        if self._type_ahead is not None:
+            self._type_ahead += event.text.encode("utf-8")
+            event.stop()
+
     def hand_over(self, prepared) -> int:
-        """The terminal goes to a new session until its shell exits."""
+        """The terminal goes to a new session until its shell exits; keys
+        typed during the start go first."""
+        type_ahead = bytes(self._type_ahead or b"")
+        self.drop_type_ahead()
         with self.suspend():
-            return self._attach(self.engine, prepared)
+            return self._attach(self.engine, prepared, type_ahead)
 
     # ── navigation ────────────────────────────────────────────
 
