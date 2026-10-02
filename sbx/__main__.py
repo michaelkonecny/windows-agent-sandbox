@@ -8,13 +8,13 @@ elif len(sys.argv) >= 2 and sys.argv[1] == "_proxy":
     from sbx.proxy import run_proxy_main
 
     run_proxy_main()
-elif len(sys.argv) >= 10 and sys.argv[1] == "_run":
+elif len(sys.argv) >= 9 and sys.argv[1] == "_run":
     from sbx.process import execute_runner
 
-    name, sid, shell, port, nonce, host_sid, cols, rows = sys.argv[2:10]
+    name, shell, port, nonce, host_sid, cols, rows = sys.argv[2:9]
     port = None if port == "-" else int(port)
     sys.exit(execute_runner(
-        name, sid, shell, port, nonce, host_sid, (int(cols), int(rows)),
+        name, shell, port, nonce, host_sid, (int(cols), int(rows)),
     ))
 else:
     from sbx.cli import main
