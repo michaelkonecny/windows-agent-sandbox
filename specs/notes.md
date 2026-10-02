@@ -146,7 +146,16 @@ Side findings, independent of the account model:
 | firewall rule naming the group | `New-NetFirewallRule -LocalUser 'D:(A;;CC;;;<group SID>)'` accepted; blocks both accounts, host unaffected |
 | first logon (profile creation) | 0.5–0.7 s; later logons 0.2 s |
 
-Cleanup removed accounts, profiles, group, folders, rule. Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
+Cleanup removed accounts, profiles, group, folders, rule.
+
+### Windows proxy setting and certificate revocation (user-per-sbx phase 2b, 2026-10-02)
+
+`poc/user_per_sbx_revocation_spike.py`, elevated: one throwaway account, group egress blocked by a firewall rule, a logging proxy on loopback (CONNECT + plain-HTTP forwarding).
+
+- Writing `ProxyEnable`/`ProxyServer` under the account's `Internet Settings` key isn't enough — `Invoke-WebRequest` still went direct ("Unable to connect"). Setting it through the WinINet API (`InternetSetOption`, `INTERNET_OPTION_PER_CONNECTION_OPTION`, as the account — `poc/set_wininet_proxy.ps1`) works: `Invoke-WebRequest https://github.com` → 200 with no `-Proxy`.
+- Certificate revocation follows that setting. With the account's revocation cache cleared (`certutil -urlcache * delete`), System32 curl with default (strict) revocation: github.com 200 after `GET http://ocsp.sectigo.com/…`; wikipedia.org 200 after `GET http://x1.c.lencr.org/`, `x2…`, `ye…`, `ye2.c.lencr.org/96.crl`; api.anthropic.com 404, no fetch (stapled or cached). Revocation requests are plain-HTTP GETs — the sbx proxy (CONNECT only today) would need plain-HTTP forwarding.
+- www.microsoft.com failed with `server closed abruptly (missing close_notify)` and no revocation request — attributed to the spike's minimal proxy; inconclusive.
+- Revocation endpoints of the `claude-api-only` domains' certificates (2026-10-02): api.anthropic.com — Google Trust Services (`c.pki.goog`, `i.pki.goog`); sentry.io — DigiCert (`ocsp.digicert.com`, `crl3/crl4.digicert.com`, `cacerts.digicert.com`); statsigapi.net — Let's Encrypt (`yr2.c.lencr.org`, `yr2.i.lencr.org`). Remaining routes need a token without RestrictedSids — one account per sandbox, or AppContainer.
 
 ## Spikes
 
