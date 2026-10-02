@@ -9,6 +9,7 @@ import struct
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from sbx.config import NetworkPreset
 from sbx.errors import ProxyError
@@ -33,13 +34,36 @@ class NetworkPolicy:
     allowed_domains: list[str] | None = None
 
 
+# Certificate authorities serving ANTHROPIC_DOMAINS' certificates (checked
+# 2026-10-02): plain-HTTP revocation checks (CRL/OCSP) to these pass under
+# claude-api-only. Revisit when one of those domains changes CA.
+CA_DOMAINS = [
+    "pki.goog",        # api.anthropic.com — Google Trust Services
+    "digicert.com",    # sentry.io — DigiCert
+    "lencr.org",       # statsigapi.net — Let's Encrypt
+]
+
+
+def _matches(host: str, domains: list[str]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
 def is_domain_allowed(domain: str, policy: NetworkPolicy) -> bool:
+    """CONNECT (HTTPS tunnel) to `domain`."""
     if policy.preset == NetworkPreset.all:
         return True
     if policy.preset == NetworkPreset.none:
         return False
-    domains = policy.allowed_domains or ANTHROPIC_DOMAINS
-    return any(domain == d or domain.endswith("." + d) for d in domains)
+    return _matches(domain, policy.allowed_domains or ANTHROPIC_DOMAINS)
+
+
+def is_http_allowed(host: str, policy: NetworkPolicy) -> bool:
+    """Plain-HTTP GET to `host` — certificate revocation checks."""
+    if policy.preset == NetworkPreset.all:
+        return True
+    if policy.preset == NetworkPreset.none:
+        return False
+    return _matches(host, CA_DOMAINS)
 
 
 def parse_sni(data: bytes) -> str | None:
@@ -105,6 +129,34 @@ def parse_connect_request(line: bytes) -> tuple[str, int] | None:
         return None
 
 
+@dataclass(frozen=True)
+class PlainGet:
+    host: str
+    port: int
+    path: str                  # origin form: /path?query
+    version: str
+
+
+def parse_plain_get(line: bytes) -> PlainGet | None:
+    """Parse 'GET http://host[:port]/path HTTP/1.x' (absolute form, as sent to
+    a proxy). Only GET: revocation checks (CRL/OCSP) are all it's for."""
+    try:
+        method, target, version = line.decode("ascii").strip().split()
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if method != "GET" or not target.lower().startswith("http://"):
+        return None
+    u = urlsplit(target)
+    if not u.hostname:
+        return None
+    try:
+        port = u.port or 80
+    except ValueError:
+        return None
+    path = (u.path or "/") + (f"?{u.query}" if u.query else "")
+    return PlainGet(u.hostname, port, path, version)
+
+
 class ProxyServer:
     def __init__(self) -> None:
         self.policies: dict[str, NetworkPolicy] = {}
@@ -168,13 +220,14 @@ class ProxyServer:
             writer.close()
             return
         parsed = parse_connect_request(line)
-        if parsed is None:
+        plain = parse_plain_get(line) if parsed is None else None
+        if parsed is None and plain is None:
             writer.write(b"HTTP/1.1 400 Bad Request\r\n\r\n")
             await writer.drain()
             writer.close()
             return
-        target_host, target_port = parsed
 
+        headers: list[bytes] = []
         while True:
             try:
                 hdr = await asyncio.wait_for(reader.readline(), timeout=5)
@@ -183,9 +236,14 @@ class ProxyServer:
                 return
             if hdr in (b"\r\n", b"\n", b""):
                 break
+            headers.append(hdr)
 
         pid = self._resolve_pid(peername) if peername else None
         policy = self._lookup_policy_for_pid(pid) if pid else None
+        if plain is not None:
+            await self._forward_plain(plain, headers, writer, policy, pid)
+            return
+        target_host, target_port = parsed
         if policy is None:
             log.info("deny (no policy): %s:%d pid=%s", target_host, target_port, pid)
             writer.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
@@ -218,6 +276,40 @@ class ProxyServer:
             _relay_stream(up_reader, writer),
             return_exceptions=True,
         )
+        up_writer.close()
+        writer.close()
+
+    async def _forward_plain(
+        self, request: PlainGet, headers: list[bytes],
+        writer: asyncio.StreamWriter, policy: NetworkPolicy | None, pid: int | None,
+    ) -> None:
+        """One plain-HTTP GET, sent upstream in origin form; the response is
+        relayed until the upstream closes."""
+        if policy is None or not is_http_allowed(request.host, policy):
+            log.info("deny http (%s): %s pid=%s",
+                     "no policy" if policy is None else "policy", request.host, pid)
+            writer.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            await writer.drain()
+            writer.close()
+            return
+        try:
+            up_reader, up_writer = await asyncio.wait_for(
+                self._connect_upstream(request.host, request.port), timeout=10,
+            )
+        except Exception:
+            writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
+            await writer.drain()
+            writer.close()
+            return
+        kept = [h for h in headers
+                if not h.lower().startswith((b"proxy-", b"connection:"))]
+        up_writer.write(
+            f"GET {request.path} {request.version}\r\n".encode("latin-1")
+            + b"".join(kept) + b"Connection: close\r\n\r\n"
+        )
+        await up_writer.drain()
+        log.info("http: %s pid=%s", request.host, pid)
+        await _relay_stream(up_reader, writer)
         up_writer.close()
         writer.close()
 
