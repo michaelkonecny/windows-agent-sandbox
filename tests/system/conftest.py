@@ -22,6 +22,7 @@ from syshelp import SBX_HOME, sbx, sbx_list, write_config
 HERE = Path(__file__).resolve().parent
 OPT_IN = "SBX_SYSTEM_TESTS"
 RELAUNCHED = "SBX_SYSTEM_RELAUNCHED"
+RELAUNCH_START_S = 60  # the relaunched pytest must have created its output file by then
 
 CHANGES = """\
 The system tests change this machine. They are meant for a disposable VM.
@@ -66,8 +67,10 @@ def pytest_collection_modifyitems(session, config, items) -> None:
 
 
 def _relaunch_unprivileged(config: pytest.Config) -> int:
-    """Rerun this pytest invocation through a one-shot LIMITED scheduled task
-    as the logged-on user; relay its output; return its exit code."""
+    """Rerun this pytest invocation unprivileged; relay its output; return
+    its exit code. explorer.exe runs as the logged-on user at Medium
+    integrity, so what it opens is unelevated yet can still elevate. (A
+    LIMITED scheduled task, the earlier route, could sit in `Queued`.)"""
     work = Path(tempfile.mkdtemp(prefix="sbxsys-relaunch-"))
     out, rc = work / "out.txt", work / "rc.txt"
     args = " ".join(f'"{a}"' for a in config.invocation_params.args)
@@ -81,18 +84,19 @@ def _relaunch_unprivileged(config: pytest.Config) -> int:
         f'> "{rc}" echo %ERRORLEVEL%\r\n',  # `echo 0>` would redirect fd 0
         encoding="utf-8",
     )
-    task = f"sbxsys-relaunch-{uuid.uuid4().hex[:8]}"
     tw = config.get_terminal_writer()
-    tw.line(f"elevated — relaunching unprivileged via scheduled task {task}")
+    tw.line("elevated — relaunching unprivileged via explorer.exe")
     try:
-        subprocess.run(
-            ["schtasks", "/create", "/tn", task, "/tr", f'"{wrapper}"',
-             "/sc", "once", "/st", "00:00", "/rl", "LIMITED", "/it", "/f"],
-            check=True, capture_output=True,
-        )
-        subprocess.run(["schtasks", "/run", "/tn", task], check=True, capture_output=True)
+        # explorer.exe hands the file to the desktop's shell and returns at
+        # once; its exit code says nothing about the run.
+        subprocess.run(["explorer.exe", str(wrapper)])
+        started_by = time.monotonic() + RELAUNCH_START_S
         pos = 0
         while True:
+            if not out.exists() and time.monotonic() > started_by:
+                tw.line(f"relaunch never started within {RELAUNCH_START_S}s "
+                        "(is someone logged on to the desktop?)", red=True)
+                return 1
             done = rc.exists() and rc.read_text().strip()
             if out.exists():
                 with out.open("rb") as f:
@@ -106,7 +110,6 @@ def _relaunch_unprivileged(config: pytest.Config) -> int:
                 return int(rc.read_text().strip())
             time.sleep(0.5)
     finally:
-        subprocess.run(["schtasks", "/delete", "/tn", task, "/f"], capture_output=True)
         shutil.rmtree(work, ignore_errors=True)
 
 

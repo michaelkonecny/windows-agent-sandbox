@@ -17,7 +17,7 @@ Meant for a disposable VM. The suite:
 2. `set SBX_SYSTEM_TESTS=1`. Setting it acknowledges the list above; without it, every test skips.
 3. `python -m pytest tests/system -v`
 
-Run it from an unprivileged shell. If it is launched elevated, it relaunches itself unprivileged via a one-shot scheduled task (`schtasks`, run level `LIMITED`), relays that run's output and exits with its exit code.
+Run it from an unprivileged shell. If it is launched elevated, it relaunches itself unprivileged through `explorer.exe` (Medium integrity, as the logged-on user — needs a desktop session), relays that run's output and exits with its exit code. The relaunched run opens its own, empty console window; its output goes to the original terminal.
 
 Preconditions, checked at session start: `EnableLUA=1`, `ConsentPromptBehaviorAdmin=0`, current user in `Administrators`.
 
