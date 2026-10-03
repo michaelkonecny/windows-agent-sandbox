@@ -16,6 +16,12 @@ Deviations from `plan.md` and the spec, and follow-ups noticed while implementin
   - Profile deletion right after a session hit a sharing violation and left the folder; each re-register then got a new suffixed profile (`.VM-UNSENSITIVE.NNN`) — now retried for up to 30 s, then the folder removed.
   - A leftover account's bind links weren't taken down before the account was replaced.
   - A runner dying before connecting made `start` wait, or hang closing pipes with connects pending — now fails fast.
+- Found by the second full run (6 failed / 132 passed), each fixed in its own commit:
+  - Schannel checks revocation from `lsass`, outside any sandbox's Job Object, so the proxy refused it as "no policy". Your call: plain-HTTP GET to the CA hosts passes for any caller outside every job; every session now registers with the proxy (`none` included, policy none) so sandbox processes can't pass as outside callers. Spec updated.
+  - WinINet's cache stays open briefly after logoff; the profile folder survived — its removal is now retried too.
+  - TUI: keys typed between Enter and the start worker were lost (`echo` arrived as `ho`) — collection now starts at the Enter.
+  - Tests only: 77 checks the shell with `whoami` (the host can't open its token), 138's pattern, 141's `net user` password (over 14 characters it prompts Y/N and hangs).
+- Verification (2026-10-03): rerun of the affected tests plus the 74–80 chain — all pass (138 after a second pattern fix). The rest of the suite passed in the second full run.
 
 ## Follow-ups
 

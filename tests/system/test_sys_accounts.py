@@ -71,8 +71,9 @@ def test_138_git_default_schannel(pair):
         ])
     finally:
         configure(b.path, network="claude-api-only")
-    # The pseudo-console may move the cursor between hash and HEAD.
-    assert re.search(r"\b[0-9a-f]{40}(?:\s|\x1b\[[0-9;]*[A-Za-z])+HEAD", res.stdout), \
+    # The pseudo-console may move the cursor between hash and HEAD, and the
+    # echoed window title can run straight into the hash (no word boundary).
+    assert re.search(r"[0-9a-f]{40}(?:\s|\x1b\[[0-9;]*[A-Za-z])+HEAD", res.stdout), \
         res.stdout[-2000:]
     assert "T138=0" in res.stdout
 
