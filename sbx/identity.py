@@ -276,10 +276,16 @@ def delete_sandbox_account(account: str, credentials_path: Path | None = None) -
         winapi.delete_user(account)
     except OSError as e:
         raise IdentityError(f"failed to delete account {account}: {e}")
-    if profile is not None and profile.exists():
-        # DeleteProfileW gave up (or never knew the folder); it's this
-        # account's own profile, so take the rest.
-        shutil.rmtree(profile, ignore_errors=True)
+    if profile is not None:
+        # DeleteProfileW leaves what's still open (WinINet's cache, for a
+        # moment after logoff); it's this account's own profile, so retry.
+        deadline = time.monotonic() + PROFILE_UNLOCK_S
+        while profile.exists() and time.monotonic() < deadline:
+            shutil.rmtree(profile, ignore_errors=True)
+            if profile.exists():
+                time.sleep(0.5)
+        if profile.exists():
+            log.warning("could not remove all of %s's profile at %s", account, profile)
     log.info("deleted sandbox account %s", account)
 
 
