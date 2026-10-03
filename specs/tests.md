@@ -205,6 +205,8 @@ Harness:
 97. Control command without the proxy's secret — rejected, policy table unchanged.
 144. Plain-HTTP `GET` in absolute form (`GET http://host/path`) — forwarded for a host the sandbox's policy allows, response relayed; refused with 403 for one it doesn't; `none` refuses all.
 145. `claude-api-only` — plain-HTTP `GET` to `c.pki.goog`, `ocsp.digicert.com`, `x1.c.lencr.org` forwarded; `CONNECT` to those hosts refused; plain-HTTP `GET` to `example.com` refused.
+148. Caller in no registered Job Object (as `lsass` is for revocation) — plain-HTTP `GET` to a CA host forwarded; plain-HTTP `GET` elsewhere and any `CONNECT` refused. A `none` session's process (registered, policy none) — CA `GET` refused.
+149. `run_session` registers the session with the proxy for every preset, `none` included (policy none).
 
 ## network
 
