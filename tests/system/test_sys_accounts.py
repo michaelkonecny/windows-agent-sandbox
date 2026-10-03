@@ -71,7 +71,9 @@ def test_138_git_default_schannel(pair):
         ])
     finally:
         configure(b.path, network="claude-api-only")
-    assert re.search(r"\b[0-9a-f]{40}\s+HEAD", res.stdout), res.stdout[-2000:]
+    # The pseudo-console may move the cursor between hash and HEAD.
+    assert re.search(r"\b[0-9a-f]{40}(?:\s|\x1b\[[0-9;]*[A-Za-z])+HEAD", res.stdout), \
+        res.stdout[-2000:]
     assert "T138=0" in res.stdout
 
 
@@ -154,7 +156,8 @@ def test_141_leftover_and_foreign_accounts(installed):
 
     d = installed.project("sbxsys-d")
     write_config(d.path, [{"source": ".", "target": "repo"}], CMD.name, "none")
-    run_elevated_cmd("net", "user", account(d.name), f"Fx-{secrets.token_hex(8)}!", "/add")
+    # At most 14 characters: a longer password makes `net user` ask Y/N and wait.
+    run_elevated_cmd("net", "user", account(d.name), f"Fx-{secrets.token_hex(4)}!", "/add")
     try:
         assert hostwin.local_user(account(d.name)), "could not create the foreign account"
         res = sbx("register", str(d.path))
