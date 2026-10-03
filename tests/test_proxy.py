@@ -371,3 +371,27 @@ def test_claude_api_only_allows_ca_hosts_over_plain_http_only():
         assert not is_http_allowed(host, policy), host
     assert is_http_allowed("anything", NetworkPolicy(NetworkPreset.all))
     assert not is_http_allowed("c.pki.goog", NetworkPolicy(NetworkPreset.none))
+
+
+def test_unknown_caller_gets_ca_hosts_only():
+    """Test 148: a caller in no registered Job Object (lsass, doing Schannel's
+    revocation check) may GET the CA hosts — nothing else; a registered `none`
+    session may not."""
+    async def _test():
+        srv, port, seen = await _origin_server()
+        server = await _start_test_server(port)
+        server._resolve_pid = lambda p: 999
+        server._lookup_policy_for_pid = lambda pid: None          # not in any job
+        resp = await _http_get_via_proxy(server.proxy_port, "http://c.pki.goog/we1/x.crl")
+        assert resp.startswith(b"HTTP/1.1 200"), resp[:40]
+        assert b"403" in (await _http_get_via_proxy(server.proxy_port, "http://example.com/"))[:20]
+        _, writer, resp = await _connect_proxy(server.proxy_port, "c.pki.goog")
+        assert b"403" in resp
+        writer.close()
+
+        _with_policy(server, NetworkPreset.none)                 # registered none session
+        assert b"403" in (await _http_get_via_proxy(server.proxy_port, "http://c.pki.goog/x"))[:20]
+        srv.close()
+        await server.stop()
+
+    asyncio.run(_test())

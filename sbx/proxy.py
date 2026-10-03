@@ -285,7 +285,12 @@ class ProxyServer:
     ) -> None:
         """One plain-HTTP GET, sent upstream in origin form; the response is
         relayed until the upstream closes."""
-        if policy is None or not is_http_allowed(request.host, policy):
+        # A caller in no sandbox's job may still reach the CA hosts: Schannel
+        # checks revocation from lsass, which no job contains. Sandbox
+        # sessions all register (none included), so they never land here.
+        allowed = (_matches(request.host, CA_DOMAINS) if policy is None
+                   else is_http_allowed(request.host, policy))
+        if not allowed:
             log.info("deny http (%s): %s pid=%s",
                      "no policy" if policy is None else "policy", request.host, pid)
             writer.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
