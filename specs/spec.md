@@ -250,12 +250,12 @@ Group-scoped WFP backstop, proxy-based policy. Fail-safe by design — three lay
 #### Layers
 
 1. WFP — static rules scoped to the `sbx-users` group block all egress sent by its members — every sandbox account — except loopback to the proxy port. The proxy listens on a fixed loopback port (47480) so the rule, installed once at install time, can name it. Always on, never changes per sandbox; new sandbox accounts are covered by joining the group. This is the backstop — if the proxy is down or a tool ignores the proxy settings, traffic is blocked.
-2. Proxy — a local proxy on loopback that enforces per-sandbox domain filtering: TLS SNI inspection for `CONNECT` tunnels, the request's host for plain-HTTP `GET`s. No TLS interception. Defaults to deny-all when no policy is configured.
+2. Proxy — a local proxy on loopback that enforces per-sandbox domain filtering: TLS SNI inspection for `CONNECT` tunnels, the request's host for plain-HTTP `GET`s. No TLS interception. Defaults to deny-all when no policy is configured, with one exception: plain-HTTP `GET` to the certificate authorities' hosts passes for a caller outside every sandbox's Job Object. Windows checks certificate revocation for Schannel inside `lsass` (SYSTEM), which isn't in any job but uses the sandbox account's Windows proxy setting. Every session, `none` included, registers its Job Object with the proxy, so a sandbox's own processes are never "outside".
 3. Proxy settings — on each start, the shell gets `HTTPS_PROXY` (tools with their own HTTP stack: Node, Python, Git, curl), and the runner sets the sandbox account's Windows proxy (WinINet per-connection settings, through `InternetSetOption` — writing the registry values alone doesn't take). Windows' own HTTP stack (Windows PowerShell, .NET Framework, WinHTTP/WinINet) and certificate revocation checks follow the Windows setting, not `HTTPS_PROXY`.
 
 #### Per preset
 
-- `none` — no `HTTPS_PROXY`; the Windows proxy set to direct. WFP blocks all direct TCP/UDP egress. Even if a tool somehow connects to the proxy port, the proxy's default deny-all policy rejects it.
+- `none` — no `HTTPS_PROXY`; the Windows proxy set to direct. WFP blocks all direct TCP/UDP egress. The session is still registered with the proxy, under a deny-everything policy, so a tool that connects to the proxy port anyway is refused.
 - `claude-api-only` — proxy allowlists `api.anthropic.com` (and related Anthropic domains) for `CONNECT`, and plain-HTTP `GET` to the certificate authorities serving those domains — `pki.goog`, `digicert.com`, `lencr.org` and their subdomains (as of 2026-10-02; revisit when a domain changes CA). Both proxy settings point at the proxy.
 - `all` — proxy forwards everything, `CONNECT` and plain HTTP. Both proxy settings point at the proxy.
 
