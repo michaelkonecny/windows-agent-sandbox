@@ -328,6 +328,11 @@ def launch(monkeypatch):
     monkeypatch.setattr("sbx.winapi.process_alive", lambda pid: pid in stub.alive)
     monkeypatch.setattr("sbx.network.deregister_sandbox", lambda job: None)
     monkeypatch.setattr("sbx.process.stop_job", lambda job: None)
+    monkeypatch.setattr("sbx.network.ensure_proxy_running", lambda: None)
+    monkeypatch.setattr("sbx.proxy.read_pid_file", lambda: {"proxy_port": 47480})
+    stub.registered = []
+    monkeypatch.setattr("sbx.network.register_sandbox",
+                        lambda job, preset: stub.registered.append((job, preset)))
     return stub
 
 
@@ -527,3 +532,10 @@ def test_name_problem(engine):
     """The TUI asks the engine whether a name is usable."""
     assert engine.name_problem("ok-name") is None
     assert "16 characters" in engine.name_problem("x" * 17)
+
+
+def test_every_session_registers_with_the_proxy(engine, launch, registered):
+    """Test 149: preset none registers too (policy none), so the proxy never
+    takes a sandbox process for an unknown caller."""
+    _start(engine, registered)
+    assert launch.registered == [("job-1", NetworkPreset.none)]

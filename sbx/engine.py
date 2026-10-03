@@ -194,15 +194,16 @@ class Engine:
         from sbx import process
         from sbx.network import register_sandbox
 
+        from sbx.network import ensure_proxy_running
+        from sbx.proxy import read_pid_file
+
         record, cfg = prepared.record, prepared.config
-        proxy_port = None
-        if cfg.network != NetworkPreset.none:
-            from sbx.network import ensure_proxy_running
-            from sbx.proxy import read_pid_file
-            ensure_proxy_running()
-            info = read_pid_file()
-            if info:
-                proxy_port = info.get("proxy_port")
+        # Every session registers, none included: the proxy lets callers in no
+        # sandbox's job reach the CA hosts (Schannel's revocation runs in
+        # lsass), so a sandbox's own processes must always be known.
+        ensure_proxy_running()
+        info = read_pid_file()
+        proxy_port = info.get("proxy_port") if info else None
 
         handle = process.start_sandbox(
             sandbox_name=record.name,
@@ -213,8 +214,7 @@ class Engine:
             **({"size": size} if size else {}),
         )
 
-        if cfg.network != NetworkPreset.none:
-            register_sandbox(handle.job_name, cfg.network)
+        register_sandbox(handle.job_name, cfg.network)
 
         self.store.add_session(
             record.project_path,
