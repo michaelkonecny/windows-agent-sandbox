@@ -760,3 +760,17 @@ async def test_f41_name_rules(tmp_path):
         await pilot.press("enter")
         await settle(pilot)
         assert engine.called("register") == [(project, None, "short-name")]
+
+
+async def test_f38_keys_right_after_enter_are_kept(tmp_path, project, attach):
+    """F38: keys typed in the same burst as Enter — before the start worker
+    runs — still reach the shell, first ones included."""
+    engine = FakeEngine(records=[record("a", project)])
+    engine.hold.clear()
+    app = make_app(engine, tmp_path, attach)
+    async with app.run_test(size=SIZE) as pilot:
+        await pilot.press("enter", "e", "c", "h", "o")
+        await wait_for(pilot, WaitOverlay)
+        engine.hold.set()
+        await settle(pilot)
+        assert attach.type_ahead == [b"echo"]
