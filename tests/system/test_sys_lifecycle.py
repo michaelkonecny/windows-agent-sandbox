@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import hostwin
 from probes import Shell
 from syshelp import (
     SBX_HOME, LiveSession, account, configure, host_curl, job_names, profile, sbx, sbx_list,
-    sbx_status, wait_until, workspace,
+    sbx_status, wait_output, wait_until, workspace,
 )
 
 DEFAULT_SHELL = Shell("git-bash")  # what `sbx init` scaffolds
@@ -72,8 +73,8 @@ def test_76_init_register(installed):
 
 
 def test_77_start_unprivileged(installed):
-    """cmd, not the default git-bash: Cygwin sets its own process DACLs,
-    which shut the host out of owner and elevation queries."""
+    """The runner is checked host-side; the shell from inside, with whoami —
+    the host may only query a shell (and synchronize), not open its token."""
     a = installed.a
     cmd = Shell("cmd")
     configure(a.path, shell=cmd.name)
@@ -93,8 +94,10 @@ def test_77_start_unprivileged(installed):
         assert len(shells) == 1, f"expected one shell under runner {runner}, got {shells}"
         shell = shells[0]
         assert shell in in_job, "shell is not in the sandbox Job Object"
-        assert hostwin.process_owner(shell).lower() == account(a.name)
-        assert not hostwin.process_elevated(shell)
+        s.send(["whoami /user", "whoami /groups | find \"Mandatory Label\""])
+        wait_output(s, rf"\\{re.escape(account(a.name))}\s+S-1-5-21-", timeout=20)
+        label = wait_output(s, r"Mandatory Label\\(\w+) Mandatory Level", timeout=20).group(1)
+        assert label == "Medium", f"shell runs at {label} integrity"
     except BaseException:
         s.kill()
         raise
