@@ -151,6 +151,9 @@ class MainScreen(SbxScreen):
             from sbx.tui.wizard import FolderStep
             self.app.push_screen(FolderStep())
         elif isinstance(event.item, SandboxItem):
+            # Collect from this very key on: the start worker runs a moment
+            # later, and keys typed meanwhile would otherwise hit this screen.
+            self.app.collect_type_ahead()
             self.start(event.item.sandbox_name)
 
     def action_settings(self) -> None:
@@ -200,7 +203,6 @@ class MainScreen(SbxScreen):
         app = self.app
         starting = WaitOverlay(f"Starting {name}…")
         await app.push_screen(starting)   # keeps the screen's bindings off
-        app.collect_type_ahead()
         try:
             prepared = await app.engine_call(app.engine.prepare_start, name)
         except (ElevationCancelled, SandboxError) as e:
