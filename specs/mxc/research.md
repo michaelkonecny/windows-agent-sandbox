@@ -127,8 +127,10 @@ Checked 2026-11-27:
 
 Leaning: C#. It optimises for maintainers, the closest TUI port and an official SDK. It gives up saife's code, a smaller binary and possibly earlier MXC features. Confidence medium. Rust wins if the team has Rust people or we want to fork saife's proxy and VM harness wholesale.
 
+Maintainers (answered 2026-11-27): mostly the project owner plus coding agents. Team skills drop out as a factor; the owner's review becomes the oversight.
+
 Settle with:
-- Who maintains and security-reviews the code after the rewrite, and in which languages they work.
+- Pick Rust if the owner reviews Rust comfortably (saife reuse, single exe, native SDK); otherwise pick C#. Code the reviewer can't read well is weak oversight.
 - Spike: both launchers attaching to the console with the Claude Code TUI and our bash build.
 - Spike: binary size and startup time of a C# NativeAOT build that uses the MXC SDK and Terminal.Gui, if AOT works at all.
 
