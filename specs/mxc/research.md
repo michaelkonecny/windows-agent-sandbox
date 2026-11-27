@@ -100,12 +100,37 @@ Goal: rework the whole project onto MXC's ProcessContainer backend, on branch `m
 
 - Bundle a private portable Git for Windows with `msys-2.0.dll` built from git-for-windows/msys2-runtime#148. Keep `git-bash` as the default shell.
 - Develop and test on a Windows 11 24H2+ VM. The current box (22H2, build 22621) can't run ProcessContainer.
-- Keep the engine in Python. Call `mxc_ffi.dll`, MXC's C API shipped in every release, through `ctypes`. Launch with `mxc_spawn_extended_json` in `MXC_SPAWN_STDIO_INHERIT` mode, so the sandbox shell takes over the caller's console like today.
-  - Pin and bundle the DLL. The C API is what the .NET SDK binds to, but its crate is `publish = false` and it isn't documented for third parties.
-  - Build one MXC JSON request in the engine. Keep `wxc-exec.exe` as a drop-in fallback adapter for the same request.
-  - Exports read on `main` on 2026-11-27, not at the v1.1.0 tag. Behaviour not run yet.
+- Rewrite the project in C# or Rust, using MXC's official SDK for that language. Language not chosen yet; see Language choice. This replaces the earlier plan to stay in Python with `ctypes`.
+  - Launch with `SpawnStdio.Inherit` (C#) or `SpawnStdio::Inherit` (Rust), so the sandbox shell takes over the caller's console like today.
 - Order: spike (`/experiment` on the VM) → `/pre-spec-analysis` → rewrite spec and architecture → `/implement`.
 - Spike covers: inherit console with the Claude Code TUI (colours, resize, Ctrl+C), `pwsh`, our #148 bash build, git workflow (`init` / `add` / `status` / `fetch`), proxy round trip, network presets.
+- Spike also builds a minimal launcher in both C# and Rust, so the language choice rests on evidence.
+- Keep the black-box system tests (`tests/system`) in Python. They check the rewrite against the installed tool.
+
+## Language choice: C# vs Rust (open)
+
+Checked 2026-11-27:
+- Both official SDKs support attaching to the caller's console for ProcessContainer: .NET `SpawnWithExtendedOptions` + `SpawnStdio.Inherit`; Rust `spawn_with_extended_options` + `SpawnStdio::Inherit`.
+- The .NET SDK binds to MXC's C API (`mxc_ffi.dll`); Microsoft maintains that binding.
+- Terminal.Gui v2 is stable (v2.6.0, 2026-11-21). ratatui is 0.x (0.30.2, 2026-06-19).
+
+| factor | Rust | C# |
+|---|---|---|
+| MXC SDK | native; the SDK is written in Rust, so new features likely land here first (inferred) | official; wraps the same C API; has attach-to-console |
+| TUI library | ratatui: redraws the whole screen each frame (immediate mode); forms, text inputs and dialogs need add-on crates or our own code | Terminal.Gui v2: ready-made widgets, dialogs and wizards (retained mode), close to Textual |
+| Distribution | one small exe, no runtime | self-contained single file (size not measured); NativeAOT support in the MXC SDK and Terminal.Gui not verified |
+| Windows APIs | `windows-rs` | CsWin32 |
+| Proxy | tokio / hyper | sockets / Kestrel, async/await |
+| Reuse from saife | code can be lifted directly (MIT) | ideas only |
+| Maintenance and review | needs Rust skills | likely matches the company's main language (inferred, not checked) |
+| Build prerequisites | Rust toolchain + MSVC build tools | .NET SDK |
+
+Leaning: C#. It optimises for maintainers, the closest TUI port and an official SDK. It gives up saife's code, a smaller binary and possibly earlier MXC features. Confidence medium. Rust wins if the team has Rust people or we want to fork saife's proxy and VM harness wholesale.
+
+Settle with:
+- Who maintains and security-reviews the code after the rewrite, and in which languages they work.
+- Spike: both launchers attaching to the console with the Claude Code TUI and our bash build.
+- Spike: binary size and startup time of a C# NativeAOT build that uses the MXC SDK and Terminal.Gui, if AOT works at all.
 
 Take from [saife](https://github.com/GandalfIX/saife) (MIT; solo 0.x project, so ideas only, not a dependency):
 - Proxy-probe guardrail (ADR-0004): pass a session only if something inside the container reached the proxy and authenticated.
