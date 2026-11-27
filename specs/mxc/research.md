@@ -66,6 +66,30 @@ Workarounds available today. All are third-party or degraded:
 - Overlap: MXC's per-container WFP egress and proxy cover what our network presets do.
 - Watch v1.1.0's "Windows diagnostic data" note: four required telemetry events that request settings and admin policy cannot turn off.
 
+## Using the MSYS fix ourselves (inference, not tested)
+
+Goal: run Git Bash inside ProcessContainer before the fix ships in Git for Windows.
+
+Evidence:
+- Fix author: 11/11 checks green under MXC (fork, pipelines, file I/O, job control).
+- Independent tester ran #403 in an AppContainer: pipelines, command substitution, loops work.
+- Not reported by anyone: full git workflow (`git init` / `add` / `status`), Claude Code's Bash tool. #1729 lists these as broken under an earlier, unspecified fix.
+
+How:
+- Build `msys-2.0.dll` ourselves from git-for-windows/msys2-runtime#148. Don't use the third-party prebuilt DLL — it grants ALL APPLICATION PACKAGES (every AppContainer on the machine); #148 grants only the container's own package SID.
+- Ship a private portable Git for Windows carrying that DLL. Never patch `C:\Program Files\Git` — that changes the host's Git Bash, and the next Git update overwrites it.
+- Point Claude Code at the bundled bash via `CLAUDE_CODE_GIT_BASH_PATH` (env var not re-verified on 2026-11-27).
+- Flag every MSYS DLL in the bundle as `DYNAMICBASE` if #403's fork remap doesn't cover forced ASLR. Possible because the bundle is ours.
+
+Costs:
+- Carry an unmerged fork. It may change in review; re-apply it on each Git for Windows release until it lands upstream.
+- Need a Windows 11 24H2+ VM or machine to develop and test.
+- Fixes bash only. No Python SDK, 24H2+ only and the always-on telemetry still apply.
+
+Recommendation:
+- Stay on separate accounts until #403 / #148 merge and a Git for Windows release ships them.
+- For evidence sooner: on a 24H2 VM, run `wxc-exec.exe` with our own #148 build and a portable Git; exercise the git workflow and a Claude Code session. Define it with `/experiment` before writing engine code.
+
 ## Re-check
 
 - Re-check #403 / #148 merge state and the next Git for Windows release notes for "AppContainer".
