@@ -93,3 +93,21 @@ Recommendation:
 ## Re-check
 
 - Re-check #403 / #148 merge state and the next Git for Windows release notes for "AppContainer".
+
+## Rework decisions (2026-11-27)
+
+Goal: rework the whole project onto MXC's ProcessContainer backend, on branch `mxc` (from `user-per-sbx`).
+
+- Bundle a private portable Git for Windows with `msys-2.0.dll` built from git-for-windows/msys2-runtime#148. Keep `git-bash` as the default shell.
+- Develop and test on a Windows 11 24H2+ VM. The current box (22H2, build 22621) can't run ProcessContainer.
+- Keep the engine in Python. Call `mxc_ffi.dll`, MXC's C API shipped in every release, through `ctypes`. Launch with `mxc_spawn_extended_json` in `MXC_SPAWN_STDIO_INHERIT` mode, so the sandbox shell takes over the caller's console like today.
+  - Pin and bundle the DLL. The C API is what the .NET SDK binds to, but its crate is `publish = false` and it isn't documented for third parties.
+  - Build one MXC JSON request in the engine. Keep `wxc-exec.exe` as a drop-in fallback adapter for the same request.
+  - Exports read on `main` on 2026-11-27, not at the v1.1.0 tag. Behaviour not run yet.
+- Order: spike (`/experiment` on the VM) → `/pre-spec-analysis` → rewrite spec and architecture → `/implement`.
+- Spike covers: inherit console with the Claude Code TUI (colours, resize, Ctrl+C), `pwsh`, our #148 bash build, git workflow (`init` / `add` / `status` / `fetch`), proxy round trip, network presets.
+
+Take from [saife](https://github.com/GandalfIX/saife) (MIT; solo 0.x project, so ideas only, not a dependency):
+- Proxy-probe guardrail (ADR-0004): pass a session only if something inside the container reached the proxy and authenticated.
+- Per-session log of the isolation tier MXC actually applied.
+- Threat-model comparison of AppContainer vs separate-account isolation (`docs/design/comparison-agent-win-sandbox.md`).
