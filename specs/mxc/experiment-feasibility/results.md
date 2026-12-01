@@ -57,6 +57,8 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s8_{cmd,pwsh}_rep1` | S8 | A probes while B runs a sleeper; final S3 policy | completed — cmd 20/24, pwsh 21/24; failures from a driver bug: A and B were given the same per-container home dir | log, probe scripts, launch records |
 | `s8_{cmd,pwsh}_rep2` | S8 | one home per workspace | completed — pwsh 24/24; cmd 23/24 (98: write into `%TEMP%` fails; TEMP = the AppContainer temp dir, not created) | as above |
 | `s8_{cmd,pwsh}_actemp_rep1` | S8 | + AC temp pre-create before the probe shell | cmd: completed 24/24; pwsh: abandoned — wrapping pwsh's `-File "…"` in `cmd /c` broke its quoting (driver), 3/24 | as above |
+| `s9_heartbeat_rep1` | S9 smoke | 0.05 h (3 min), cmd shell in the S2 harness, no container timeout, python heartbeat every 60 s | completed — smoke only (3 heartbeats, max gap 60 s); not the 8 h check | log, heartbeat.log, session |
+| `s9_heartbeat_rep2` | S9 | 8 h, same setup; started 17:25 on 2026-12-01 | running — console log `s9-8h-console.log` at the run root | (in progress) |
 | `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
@@ -305,4 +307,9 @@ Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the C
 
 ## Answer
 
-Pending — S0–S2 and S5–S8 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up); S9 not started. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
+Pending — S0–S2 and S5–S8 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up); S9's 8 h heartbeat running (started 17:25), its console-close and sleep/resume observations need the owner.
+
+Where it leans, on the evidence so far (not the answer — S3, S4 and S9 are open):
+- No stage has ended `blocker`. Every stage with a verdict needed workarounds that meet the design's rules.
+- Two open items could still decide it: S3's GUI clipboard (container-specific failure, foreground-gated by inference) and S4's interactive Git Bash on ConPTY (fails as built; workaround unreliable). If S4 ends `blocker` and everything else holds, the design's answer is "No for now".
+- Independently of the stage verdicts, S6 found that the proxied presets block loopback inside a container (`claude-api-only` included), with no exception possible in SDK 1.1.0. The design's checks only run that workload under preset `all`, so it doesn't decide the answer, but it limits what a `claude-api-only` sandbox can run. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
