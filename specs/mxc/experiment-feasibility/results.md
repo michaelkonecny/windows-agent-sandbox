@@ -38,6 +38,9 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s4_git-bash_rep1` | S4 interactive | S2 harness, launch line contained an unescaped `&&` | abandoned — harness bug: the host cmd split the typed line and ran bash on the host, not in the container; its 102–105 results and 2.5 s time to prompt are invalid | log, transcripts (kept as evidence) |
 | `s4_git-bash_ptybridge_rep1` | S4 interactive | `--pty-bridge` launcher mode + `ptybridge.exe` (own Cygwin pty helper), launcher attached to ConPTY during spawn | completed — 2/6 (102, 105 pass; 103 ×3, 104 never reach a prompt); time to prompt: first launch hung, loop stopped | log, transcripts |
 | `s4_isolation_git-bash_ptybridge_rep1` | S4 | isolation re-check | abandoned — driver has no git-bash probe runner (KeyError); dir holds only run.json | run.json |
+| `s4_git-bash_ptybridge-fixed_rep1`, `_rep2` (first two attempts) | S4 interactive | launcher fix 1 (streams taken before `Wait()`); then ptybridge child-exit watch | completed — 0/6 each: every session reached `SBX>` and the checks' interactive parts worked, but the launcher never returned after `exit` | log, transcripts |
+| `s4_git-bash_ptybridge-fixed_rep3`, `_rep4` | S4 interactive | + launcher fix 2 (console handles not closed under a pending read); launcher build `bin-dev\mxclaunch.exe` (`bin\` held by S9's run) | completed — 6/6 each; time to prompt median 2611 / 2589 ms | log, transcripts, timing.json |
+| `s4_isolation_git-bash_ptybridge-fixed_rep1` | S4 | git-bash probes via the S4 launch, S4 policy | completed — 6/6 (83, 84 read/write DENIED; listing B OK, as in S3) | log, launch record |
 | diagnostics (no run dirs) | S1–S4 | see `diagnostics.md` and `diag-scripts\` at the run root | investigations behind the findings below, not design checks | scripts, printed results, `s4-conpty-strace.txt` |
 | `s5_cmd_none_rep1`, `s5_cmd_{claude-api-only,all}_rep1` | S5 | cmd; first attempt | none: completed 3/3; claude-api-only, all: abandoned — launcher rejected by the SDK (`networkProxy requires network.ingress.default='allow'`) | log, launch records, `s5-proxy-635b5e.log` |
 | `s5_cmd_{claude-api-only,all}_rep2` | S5 | + ingress default allow | abandoned — SDK: proxy without `allowedProxyPeer` requires `ingress.hostLoopback='allow'` | log, launch records |
@@ -70,7 +73,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S0 baseline | pass | 5/5 (rep1 and rep2) | — |
 | S1 native launch | pass | 7/7 programs start at R4enabled; 82/83/84 equivalents 6/6 per shell (cmd, powershell, pwsh) | — (R4 is a `pass` rung by the design) |
 | S2 console handoff | workaround | 8/8 per shell (cmd, pwsh) under the workaround; plain: cmd 7/8, pwsh 6/8 | `EnumeratePaths=[C:\]` (list rights on the whole drive tree; run `enumroot-psrl`); pwsh started with PSReadLine history saving off. The tighter `+ DeniedPaths=[C:\Users]` also passes S2 but breaks MSBuild in S3, so it isn't the policy carried forward |
-| S4 patched Git Bash | pending — 3.5 h of the 8 h timebox used; interactive checks failing, workaround search not finished | bash starts 1/1, fork 5/5 patterns at 300/300, git workflow 1/1; interactive 102–105: 2/6 with the best workaround so far | so far: `usr\bin\bash.exe --login` instead of Git's `bin\bash.exe` stub; AppContainer temp dir pre-created; `post-install.bat` run at install time; interactive bash on a Cygwin pty via own `ptybridge` (unreliable) |
+| S4 patched Git Bash | workaround | bash starts 1/1, fork 5/5 patterns at 300/300, git workflow 1/1, interactive 102–105 6/6 (two reps); isolation 6/6 | `usr\bin\bash.exe --login` instead of Git's `bin\bash.exe` stub; AppContainer temp dir pre-created; `post-install.bat` run at install time; interactive bash on a Cygwin pty: own `ptybridge.exe` in the bundle + launcher `--pty-bridge` relaying the host console (raw VT) over pipes. About 5 h of the 8 h timebox used |
 | S5 network presets | pass | cmd 12/12, pwsh 15/15 (88, 89, 90, 91, 92, 136, 137, 138 equivalents); optional 96 holds | — (ingress settings below are what the SDK requires for any proxy, not a deviation from the design's setup) |
 | S6 online workloads | workaround | pip 2/2, NuGet + `dotnet test` 2/2, Playwright 3/3, SSH 1/1 per route | NuGet and Playwright pass only with preset all as plain egress allow (no proxy), because the proxied setup blocks loopback between processes of one container; Playwright needs the AC temp pre-create; ssh uses `StrictHostKeyChecking=accept-new` with a per-container known_hosts |
 | S7 Claude Code | workaround | TUI 1/1, `claude -p` 3/3 | `platform.claude.com` added to claude-api-only; Claude config via `CLAUDE_CONFIG_DIR` + rw `~\.claude`; Bash tool on the patched `usr\bin\bash.exe`; AC temp pre-create |
@@ -200,8 +203,8 @@ Build: git-for-windows/msys2-runtime #148 at `684e54446e68aa0206bca49190a17b9375
 | bash starts (`echo ok`) | pass |
 | fork loop, 300 iterations each: subshell, pipeline, command substitution, background job, `uname` | 300/300 on all five (fork reliability bar met: rules out a ≥1% failure rate at 95% confidence) |
 | git `init` / `add` / `commit` / `status` / `log` in the workspace | pass |
-| interactive 102 / 103 ×3 / 104 / 105 in the S2 harness | fail as designed (bash hangs); with the pty-bridge workaround 2/6: 102 and 105 pass, the rest never reach a prompt |
-| time to prompt | not measured validly: the only full measurement (2.5 s) came from the harness bug run with bash on the host |
+| interactive 102 / 103 ×3 / 104 / 105 in the S2 harness | fail as designed (bash hangs on ConPTY); with the pty-bridge workaround after the launcher fixes: 6/6, two reps |
+| time to prompt | 2611 / 2589 ms median of 5 (`ptybridge-fixed_rep3` / `rep4`). The earlier 2.5 s came from the harness-bug run with bash on the host and is discarded |
 
 Findings:
 - Stock runtime under MXC fails as research.md predicted (`NtCreateDirectoryObject … 0xC0000022`). The patched runtime fixes startup, fork and git.
@@ -273,7 +276,14 @@ Notes:
 - 98: the launcher's own environment doesn't reach the container. The env var set only on the launcher stayed invisible, even with `InheritDefaultEnvironment = true` (MXC builds a default environment, not the caller's). Inside an AppContainer, `TEMP`/`TMP` are set to the AppContainer temp dir regardless of what the launcher passes, so the S3 pre-create is needed before anything writes to `%TEMP%`.
 - 78: the Cygwin processes seen surviving during S4's diagnostics came from hung ConPTY sessions killed via the harness. Not reproduced here with native processes; unexplained.
 
-Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the ConPTY attachment again: container processes inherit it even with piped stdio), or report to #148 and record `blocker`. If S4 ends `blocker`, the design's rule applies: continue S6–S9 with `pwsh`; best reachable answer becomes No for now.
+Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, diagnostics in `s4-bridge-traces\` and `s4-bridge-relaylogs\` at the run root):
+- The bridge over pipes was always reliable (32/32 over two runs, with and without a login profile). The stalls were in my launcher's relay, not in Cygwin or MXC:
+  1. Output pumps fetched `proc.StandardOutput` inside their tasks, racing with `proc.Wait()` on the main thread. In ~half the launches the pumps never started (relay log: no "pump start"). Fixed by taking both streams before `Wait()`. Afterwards: 16/16 launches reach the prompt, with or without detaching the launcher's console during spawn.
+  2. After the shell exited, the launcher hung closing `CONIN$` while its input thread was blocked in `ReadFile` on it. Fixed by restoring console modes and leaving the handles for process exit.
+  3. `ptybridge` now also watches for the child's exit (SIGCHLD + 200 ms poll), because Cygwin's `select` on the pty master didn't report the slave closing while stdin stayed open, plus a 300 ms drain grace.
+- Result: interactive 102 (echo, Backspace, Up, Tab completion), 103 ×3 (Ctrl+C on `sleep 600`), 104 (`ESC[31m` reaches the host), 105 (width 150) pass 6/6, twice. Time to prompt median 2.6 s (5 launches each rep), under the 3 s flag but the slowest shell measured (cmd 0.5 s, pwsh 1.8 s).
+- The underlying defect stays: Cygwin programs with a ConPTY console as their std handles hang inside the container. The bridge avoids it rather than fixing it. Worth reporting to #148's author with `s4-conpty-strace.txt`. The spec should treat the relay (or an upstream fix) as a required part of the Git Bash shell.
+- Spec note: these launcher bugs (stream/Wait race, handle close under a pending read) are the kind the rewrite must test for. Both showed up only under a real console (ConPTY harness), not over pipes.
 
 ## Deviations from the approved design
 
@@ -307,9 +317,9 @@ Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the C
 
 ## Answer
 
-Pending — S0–S2 and S5–S8 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up); S9's 8 h heartbeat running (started 17:25), its console-close and sleep/resume observations need the owner.
+Pending — S0–S2 and S4–S8 have verdicts; S3 pending its GUI checks; S9's 8 h heartbeat running (started 17:25), its console-close and sleep/resume observations need the owner.
 
-Where it leans, on the evidence so far (not the answer — S3, S4 and S9 are open):
-- No stage has ended `blocker`. Every stage with a verdict needed workarounds that meet the design's rules.
-- Two open items could still decide it: S3's GUI clipboard (container-specific failure, foreground-gated by inference) and S4's interactive Git Bash on ConPTY (fails as built; workaround unreliable). If S4 ends `blocker` and everything else holds, the design's answer is "No for now".
+Where it leans, on the evidence so far (not the answer — S3 and S9 are open):
+- No stage has ended `blocker`. Every stage with a verdict passed, some only with workarounds that meet the design's rules. S4's fork reliability is 300/300 on every pattern; S1's rung and every later policy keep 83 and 84 DENIED.
+- One open item could still decide it: S3's GUI clipboard (fails only in the container; foreground-gated by inference) plus the screenshot and input-injection checks that can't be judged without the owner at the desktop.
 - Independently of the stage verdicts, S6 found that the proxied presets block loopback inside a container (`claude-api-only` included), with no exception possible in SDK 1.1.0. The design's checks only run that workload under preset `all`, so it doesn't decide the answer, but it limits what a `claude-api-only` sandbox can run. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
