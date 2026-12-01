@@ -156,7 +156,7 @@ Not an A/B comparison. Within a stage, runs vary only:
 - shell: `cmd`, `pwsh`, `powershell`, patched `git-bash`;
 - policy rung (S1 only);
 - network preset (S5 only);
-- SSH credential route (S6 only).
+- SSH network route (S6 only).
 
 Repeats:
 - Deterministic checks: 1 run each.
@@ -193,7 +193,7 @@ Steps:
    - `run --rw <dir>... --ro <dir>... --deny <dir>... [--ui <variant>] [--net none|proxy:<port>|all] [--egress-allow <ip:port>...] [--capture-denials] -- <command line>` → `MxcContainer.Run`, writes `launch.json` (exit code, stdout, stderr, warnings, tier).
    - `shell` with the same policy flags → `MxcContainer.SpawnWithExtendedOptions` with `SpawnStdio.Inherit`; exits with the workload's exit code.
 2. Write sample projects in `poc/mxc-feasibility/samples/`: MSVC `.sln` (lib + exe), Fortran one-file program, Python script, .NET console app, WinForms/WPF window app (clipboard read/write, `SendInput` to its own text box), Playwright script plus a static page.
-3. Write Python drivers in `poc/mxc-feasibility/drivers/`, importing `tests/system/probes.py` and `tests/system/console.py` (read-only reuse, no edits). One driver per stage: `s0.py` … `s8.py`. Each writes `checks.json` and its stage-specific logs into its run dir.
+3. Write Python drivers in `poc/mxc-feasibility/drivers/`, importing `tests/system/probes.py` and `tests/system/console.py` (read-only reuse, no edits). One driver per stage: `s0.py` … `s9.py`. Each writes `checks.json` and its stage-specific logs into its run dir.
 4. Run each stage in order: `python poc/mxc-feasibility/drivers/s<k>.py --out <run dir>`, then take its verdict and apply the continue/stop rule. Stage-specific setup:
    - S1: driver climbs R1→R5, with `--capture-denials` on failing rungs.
    - S2: driver hosts cmd in a ConsoleSession and types the `launcher shell` command for `cmd` and `pwsh`.
@@ -209,13 +209,13 @@ Steps:
 ## Artifacts
 
 - Run root: `C:\Users\michael\code\experiments_output\experiment-feasibility\`
-- Run dir naming: `s<stage>_<shell or workload>[_r<rung>|_<preset>|_<route>]_rep<i>`, e.g. `s1_cmd_r2_rep1`, `s3_msvc_rep2`, `s6_ssh_agent_rep1`.
+- Run dir naming: `s<stage>_<shell or workload>[_r<rung>|_<preset>|_<route>]_rep<i>`, e.g. `s1_cmd_r2_rep1`, `s3_msvc_rep2`, `s6_ssh_proxycommand_rep1`.
 - Heavy artifacts: patched `msys-2.0.dll` plus portable Git copy (~400 MB, once, under `poc/mxc-feasibility/git/`, gitignored); msys2-runtime build tree (~1 GB, once, under the run root); Playwright Chromium (~150 MB, in the workspace); build outputs of samples (small).
 
 ## Total budget estimate
 
 - Runs: each takes seconds to minutes; the cost is writing drivers and samples and debugging failures.
-- Agent time: ~20 hours if every stage passes (sum of estimates); up to ~40 hours worst case with every timebox used.
+- Agent time: ~21 hours if every stage passes (sum of estimates); up to ~42 hours worst case with every timebox used. Plus 8 h of unattended wall time for S9.
 - API cost: S7 only, a few Claude Code requests.
 
 ## What counts as an answer — committed before any data is seen
