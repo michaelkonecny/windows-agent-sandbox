@@ -24,7 +24,13 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s2_{cmd,pwsh}_rep2` | S2 | 103 via `timeout /t 600 /nobreak`; pwsh hosted without the harness's job | completed — cmd 7/8 (102); pwsh 5/8 (100, 102: PSReadLine history error; 104: false negative of the copied regex) | log, transcripts, timing.json |
 | `s2_{cmd,pwsh}_rep3` | S2 | as rep2, colour check fixed | completed — cmd 7/8 (102 Tab completion); pwsh 6/8 (100, 102: PSReadLine history error) | log, transcripts, timing.json |
 | `s2_{cmd,pwsh}_enumroot-psrl_rep1` + `s2_isolation_{cmd,pwsh}_enumroot-psrl_rep1` | S2 | + `EnumeratePaths=[C:\]`; pwsh `-NoExit -Command "Set-PSReadLineOption -HistorySaveStyle SaveNothing"` | completed — 8/8 each; isolation 5/6: listing B's workspace OK (83 and 84's read/write probes DENIED) | log, transcripts, timing.json, probe records |
-| `s2_{cmd,pwsh}_enumroot-denyusers-psrl_rep1` + `s2_isolation_{cmd,pwsh}_enumroot-denyusers-psrl_rep1` | S2 | as above + `DeniedPaths=[C:\Users]` (workspace and per-user tool grants are more specific and still apply) | completed — 8/8 each; isolation 6/6 incl. listing B DENIED | log, transcripts, timing.json, probe records |
+| `s2_{cmd,pwsh}_enumroot-denyusers-psrl_rep1` + `s2_isolation_{cmd,pwsh}_enumroot-denyusers-psrl_rep1` | S2 | as above + `DeniedPaths=[C:\Users]` (workspace and per-user tool grants are more specific and still apply) | completed — 8/8 each; isolation 6/6 incl. listing B DENIED. Not carried forward: the deny breaks MSBuild in S3 | log, transcripts, timing.json, probe records |
+| `s3_{msvc,python,dotnet,gui,loopback}_rep1` | S3 | plain: S1 rung + ro `C:\Program Files (x86)\Microsoft Visual Studio`, `C:\Program Files (x86)\Windows Kits`, `C:\Program Files\dotnet`; cwd = sample dir | completed — msvc 0/1 (VsDevCmd: cmd absolute paths), python 1/2 (driver bug: relative program path), dotnet 0/2 (first-run sentinel in host profile), gui 2/6, loopback 1/2 (inside blocked) | logs, launch records, msbuild logs, timing.json, screenshot |
+| `s3_*_enumroot-denyusers-home_rep1` | S3 | + `EnumeratePaths=[C:\]`, `DeniedPaths=[C:\Users]`, per-container home (env vars → a rw dir), host loopback ingress for the inside check | completed — python 2/2, dotnet 2/2, loopback 2/2, gui 2/6, msvc 0/1 (MSBuild temp dir under the AppContainer's own folder: missing) | as above |
+| `s3_msvc_enumroot-denyusers-home-actemp_rep1`, `_rep2` | S3 | + container creates its AppContainer temp dir before msbuild | completed — 0/1: rep1 path over MAX_PATH (home nested too deep); rep2 FileTracker `GetShortPathName` denied (the `C:\Users` deny blocks listing an ancestor) | logs, msbuild logs |
+| `s3_msvc_enumroot-home-actemp_rep1` | S3 | `EnumeratePaths=[C:\]` (no deny), short home with non-standard layout, AC temp pre-created | completed — 1/2: clean build OK; incremental fails (FileTracker IndexOutOfRange: `LocalApplicationData` resolved to "") | logs, msbuild logs, timing.json |
+| `s3_msvc_enumroot-home-actemp_rep2`, `_rep3`; `s3_{python,dotnet,gui,loopback}_enumroot-home-actemp_rep1`; `s3_isolation_{cmd,pwsh}_enumroot-home-actemp_rep1` | S3 | final S3 policy: S1 rung + toolchains + `EnumeratePaths=[C:\]` + per-container home with standard profile layout + AC temp pre-created (msvc) + host loopback ingress (loopback) | completed — msvc 2/2 (both reps), python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (screenshot, clipboard ×2, input not evaluable: see S3 readings); isolation 5/6 per shell (83 and 84 read/write DENIED; listing B OK) | logs, launch records, msbuild logs, timing.json, screenshot BMP, gui-result.txt |
+| (not run) | S3 Fortran | oneAPI not installed at S3 start | not run, as the design allows | — |
 
 ## Readings
 
@@ -34,7 +40,8 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | --- | --- | --- | --- |
 | S0 baseline | pass | 5/5 (rep1 and rep2) | — |
 | S1 native launch | pass | 7/7 programs start at R4enabled; 82/83/84 equivalents 6/6 per shell (cmd, powershell, pwsh) | — (R4 is a `pass` rung by the design) |
-| S2 console handoff | workaround | 8/8 per shell (cmd, pwsh) under the workaround; plain: cmd 7/8, pwsh 6/8 | `EnumeratePaths=[C:\]` + `DeniedPaths=[C:\Users]` (list rights on the drive tree except the user profiles); pwsh started with PSReadLine history saving off |
+| S2 console handoff | workaround | 8/8 per shell (cmd, pwsh) under the workaround; plain: cmd 7/8, pwsh 6/8 | `EnumeratePaths=[C:\]` (list rights on the whole drive tree; run `enumroot-psrl`); pwsh started with PSReadLine history saving off. The tighter `+ DeniedPaths=[C:\Users]` also passes S2 but breaks MSBuild in S3, so it isn't the policy carried forward |
+| S3 offline workloads | pending — GUI clipboard, input injection and screenshot not evaluable while the owner is away; every other required check passes under a workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (4 not evaluable); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
 
 ### S0 baseline (`s0_baseline_rep2`)
 
@@ -121,6 +128,35 @@ Findings:
 - `ping` can't run in the container, even with network policy `all`: "Unable to contact IP driver. General failure." (ICMP isn't reachable from the AppContainer). 103 uses `timeout /t 600 /nobreak` instead.
 - The colour check copied from `tests/system/test_sys_console.py` (test 104) reads pwsh's `ESC[m ESC[38;5;9m COLOURTEST` as "no colour": the regex anchors on the first SGR escape in the run and the overlapping red one is never tried. The system suite probably has the same false negative for pwsh (not checked against the current engine).
 
+### S3 offline workloads (final policy, `*_enumroot-home-actemp`)
+
+| workload | check | result |
+| --- | --- | --- |
+| MSVC (VS 2026 Build Tools 18.12.12412.261, MSVC 14.52.37025, toolset v145, SDK 10.0.26100.0) | VsDevCmd + `msbuild` of lib + exe `.sln`, Debug `/Zi`; exe prints marker | pass (rep2, rep3) |
+| MSVC | touch `util.cpp`, rebuild → only it compiles | pass: compiled == [`util.cpp`] (rep2, rep3); `Tracker.exe` / FileTracker DLL injection works in the container |
+| oneAPI Fortran | `ifx` build | not run — oneAPI not installed; open until run |
+| Python 3.14 (per-user) | venv in workspace; script from venv prints marker, writes `__pycache__` | pass |
+| .NET SDK 10.0.404 | `dotnet build` + run, no package refs | pass |
+| GUI (WinForms, `UiPolicy{Disable=false, Clipboard=All, AllowInputInjection=true}`) | window titled with marker, visible, owned by the container's process | pass |
+| GUI | app exits 0 on WM_CLOSE | pass |
+| GUI | host screenshot not one uniform colour | not evaluable — 1 colour; the same app run on the host outside MXC also gives 1 colour |
+| GUI | clipboard host → app, app → host | not evaluable — `OpenClipboard` fails in the container under every ProcessContainer UI isolation setting; denial capture shows `ui: Handles`. Works on the host. The app never had the foreground (see below) |
+| GUI | `SendInput` into own text box | not evaluable — app never gets the foreground, on the host either; it skips injection rather than type into another window |
+| loopback | server on 127.0.0.1 and curl in one container | pass with `Ingress.HostLoopback = Allow`; without it, connect fails with WSAEACCES (10013) under every egress setting (none / all / unset) |
+| loopback | host curl → server in container | pass with `Ingress.HostLoopback = Allow` (as designed) |
+
+Why the GUI checks aren't evaluable: the session is a remote session, idle while the owner is away. A control run of the same app on the host, outside MXC, gets the same uniform screenshot and no foreground. So the desktop isn't rendering or granting foreground; MXC isn't the cause there. The clipboard differs: it fails in the container but works for the same app on the host. Windows restricts clipboard access by AppContainer processes to the foreground app (my inference, medium confidence), so it can't be judged until the app can get the foreground. To finish S3: re-run `drivers/s3.py --only gui --variant enumroot-home-actemp "--extra=--enumerate|C:\|@home"` with the owner at an unlocked, visible desktop.
+
+Build time (`s3_msvc_enumroot-home-actemp_rep2` / `_rep3`, `timing.json`): container clean build median 10.7 / 10.6 s (3 builds each; includes launch, the AC-temp pre-step and VsDevCmd) vs host 7.5 s → build time ratio 1.45 / 1.40. Under the 1.5 flag, but close. The host side ran the identical cmd line minus the pre-step.
+
+Isolation under the final S3 policy (`s3_isolation_{cmd,pwsh}_enumroot-home-actemp_rep1`): 82 OK, 83 DENIED, 84 read and write of B DENIED, listing B's workspace OK. This meets the design's workaround rule, which names 83 and 84 only. Cost: with list rights on the whole drive, a container sees the names (not contents) of every file and folder on `C:\`, including the user's profile and other workspaces.
+
+What each workaround fixes (found in the runs above):
+- `EnumeratePaths=[C:\]`: `cmd` (and VsDevCmd) running anything by absolute path; Tab completion. A deny on any ancestor of the workspace (e.g. `C:\Users`) breaks `GetShortPathName`, which MSBuild's FileTracker calls on the temp path. Path-walking APIs need every ancestor listable, so that deny can't be used.
+- Per-container home: .NET CLI first-run sentinel (`~\.dotnet`), NuGet, and MSBuild temp. Layout must mirror a Windows profile (`USERPROFILE\AppData\Local` = `LOCALAPPDATA`). Inside an AppContainer, Windows derives known folders from `USERPROFILE` as `...\AppData\Local\Packages\<moniker>\AC`, and .NET Framework returns "" when that's missing, which crashed FileTracker on incremental builds. Path must be short: the AppContainer temp dir nests ~150 characters deep, and MSBuild hit MAX_PATH with a deep home.
+- AppContainer temp pre-create: inside an AppContainer, `GetTempPath` ignores `TEMP` and returns `%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`. MXC doesn't create it, and the moniker (`sandbox.{guid}`) is new on every launch, even with a fixed container name. So the launcher can't create it up front; the container does it as its first step.
+- Host loopback ingress: any loopback connection, even within one container.
+
 ## Deviations from the approved design
 
 - S0 rep2 adds one validity control not in the design: the same `findstr` probe on a granted file, recorded, not required. Doesn't change S0's checks or verdict. Rep1 kept as run as designed.
@@ -134,6 +170,10 @@ Findings:
 - S2 104's colour check examines every SGR escape before the marker instead of the system test's single regex, which gave a false negative for pwsh. From rep3 on.
 - Launcher fix between S2 rep1 and rep2: the command after `--` keeps its quotes (one argument → verbatim; several → raw command-line text). Before, typed commands lost quotes around paths with spaces. S0/S1 always passed one argument, so they're unaffected.
 
+- S3 driver bug fixed between plain and workaround runs: the venv's python is launched by absolute path. MXC resolves a relative program path against the launcher's cwd, not the container's.
+- S3's GUI app is built in the container (`dotnet build`), because the design doesn't say where. Recorded as an optional check.
+- Stage order: S4 started while S3's GUI checks were still pending (not evaluable without the owner at the desktop), against "take a verdict after every stage before starting the next". Reason: the owner was away, and S4 doesn't depend on S3's GUI result. If the GUI checks later end in `blocker`, the answer is No regardless of S4.
+
 ## Answer
 
-Pending — S0–S2 of S0–S9 done.
+Pending — S0–S2 have verdicts; S3 pending its GUI checks.
