@@ -39,6 +39,11 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s4_git-bash_ptybridge_rep1` | S4 interactive | `--pty-bridge` launcher mode + `ptybridge.exe` (own Cygwin pty helper), launcher attached to ConPTY during spawn | completed — 2/6 (102, 105 pass; 103 ×3, 104 never reach a prompt); time to prompt: first launch hung, loop stopped | log, transcripts |
 | `s4_isolation_git-bash_ptybridge_rep1` | S4 | isolation re-check | abandoned — driver has no git-bash probe runner (KeyError); dir holds only run.json | run.json |
 | diagnostics (no run dirs) | S1–S4 | see `diagnostics.md` and `diag-scripts\` at the run root | investigations behind the findings below, not design checks | scripts, printed results, `s4-conpty-strace.txt` |
+| `s5_cmd_none_rep1`, `s5_cmd_{claude-api-only,all}_rep1` | S5 | cmd; first attempt | none: completed 3/3; claude-api-only, all: abandoned — launcher rejected by the SDK (`networkProxy requires network.ingress.default='allow'`) | log, launch records, `s5-proxy-635b5e.log` |
+| `s5_cmd_{claude-api-only,all}_rep2` | S5 | + ingress default allow | abandoned — SDK: proxy without `allowedProxyPeer` requires `ingress.hostLoopback='allow'` | log, launch records |
+| `s5_cmd_{claude-api-only,all}_rep3` | S5 | + host loopback ingress | completed — 6/6, 3/3 | log, launch records, `s5-proxy-0134a8.log` |
+| `s5_{cmd,pwsh}_{none,claude-api-only,all}_rep*` (latest rep per shell/preset; proxy log `s5-proxy-646652.log`) | S5 | final: S3 policy + `--net none` (none) or `--net proxy:<port>` + ingress default allow + host loopback ingress; container root process in a named job registered with `sbx/proxy.py` (unchanged, in-process) | completed — cmd 3/3, 6/6, 3/3; pwsh 4/4, 8/8, 3/3 | log, launch records, probe scripts, proxy log |
+| `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
 
@@ -50,6 +55,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S1 native launch | pass | 7/7 programs start at R4enabled; 82/83/84 equivalents 6/6 per shell (cmd, powershell, pwsh) | — (R4 is a `pass` rung by the design) |
 | S2 console handoff | workaround | 8/8 per shell (cmd, pwsh) under the workaround; plain: cmd 7/8, pwsh 6/8 | `EnumeratePaths=[C:\]` (list rights on the whole drive tree; run `enumroot-psrl`); pwsh started with PSReadLine history saving off. The tighter `+ DeniedPaths=[C:\Users]` also passes S2 but breaks MSBuild in S3, so it isn't the policy carried forward |
 | S4 patched Git Bash | pending — 3.5 h of the 8 h timebox used; interactive checks failing, workaround search not finished | bash starts 1/1, fork 5/5 patterns at 300/300, git workflow 1/1; interactive 102–105: 2/6 with the best workaround so far | so far: `usr\bin\bash.exe --login` instead of Git's `bin\bash.exe` stub; AppContainer temp dir pre-created; `post-install.bat` run at install time; interactive bash on a Cygwin pty via own `ptybridge` (unreliable) |
+| S5 network presets | pass | cmd 12/12, pwsh 15/15 (88, 89, 90, 91, 92, 136, 137, 138 equivalents); optional 96 holds | — (ingress settings below are what the SDK requires for any proxy, not a deviation from the design's setup) |
 | S3 offline workloads | pending — GUI clipboard, input injection and screenshot not evaluable while the owner is away; every other required check passes under a workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (4 not evaluable); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
 
 ### S0 baseline (`s0_baseline_rep2`)
@@ -187,6 +193,30 @@ Findings:
 - Claude Code's Bash tool runs bash with piped stdio, which works under ConPTY, so S7 isn't blocked by this (inferred; S7 tests it).
 - Seen in passing: container processes (bash, ptybridge) outlived their killed launcher and hosting console. That bears on S8's stop check (78).
 
+### S5 network presets (final runs)
+
+Setup: `sbx/proxy.py` `ProxyServer` unchanged, started in-process on loopback by the driver. Per container: MXC egress default deny + `RuntimeConfig.NetworkProxy = http://127.0.0.1:<port>` (presets claude-api-only / all), or egress deny with no proxy (none). The launcher creates a named Job Object, assigns the container's root process right after spawn, and the driver registers that name with the proxy under the preset. That's how the unchanged proxy's PID → job lookup identifies the container.
+
+| check (system test equivalent) | expected | cmd | pwsh |
+| --- | --- | --- | --- |
+| 88 none: `HTTPS_PROXY` unset; direct to example.com | unset; fails | unset; DENIED | unset; DENIED |
+| 89 none: example.com explicitly via the proxy port | rejected | DENIED (port unreachable) | DENIED |
+| 90 claude-api-only: api.anthropic.com / example.com via `HTTPS_PROXY` | OK / rejected | OK / DENIED | OK / DENIED |
+| 91 claude-api-only: direct to api.anthropic.com (`--noproxy`) | fails | DENIED | DENIED |
+| 92 all: example.com via `HTTPS_PROXY` | OK | OK | OK |
+| 136 claude-api-only: System32 curl, Schannel, strict revocation, no proxy flag | api OK; example refused | OK; DENIED | OK; DENIED |
+| 137 Invoke-WebRequest without `-Proxy` | claude-api-only: api OK, example refused; none: fails | — (pwsh only) | OK, DENIED; none DENIED |
+| 138 all: `git ls-remote https://github.com/git/git HEAD` (Schannel) | hash | OK | OK |
+| 96 (optional) container → proxy control port | can't widen or stop | — | control port unreachable; policy unchanged |
+
+Proxy log (`s5-proxy-646652.log`): every allow and deny is the proxy's own policy decision by job (`tunnel` / `deny (policy)`). Revocation fetches to `c.pki.goog` come from a process in no job (Schannel's revocation check; the proxy's CA allowance for unregistered callers covers it, as designed for test 148).
+
+Findings:
+- MXC sets `HTTPS_PROXY` / `HTTP_PROXY` in the container itself when `NetworkProxy` is set, and WinHTTP-based clients (curl with Schannel, Invoke-WebRequest, git) use the proxy without flags.
+- SDK 1.1.0 rejects a proxied request unless `network.ingress.default = allow` and, without an `allowedProxyPeer`, `ingress.hostLoopback = allow`. So a proxied container accepts inbound connections by default, and host loopback ingress is on. Inbound exposure (from other containers or the LAN) wasn't tested here; S8 should probe cross-container loopback. `allowedProxyPeer`'s format isn't documented in the package, so it wasn't tried.
+- Under egress default deny, the container reaches only the configured proxy port on loopback; other loopback ports (e.g. the proxy's control port) are refused. That's stronger than today's engine, where loopback isn't firewalled and the control secret is the guard.
+- Policy lookup needs the container in a named job created by the launcher (MXC's own job isn't nameable). Children started before the launcher assigns the root process would escape it; for shells that start children later this didn't occur, but a production design should start the container suspended or use MXC's identity instead (not available in SDK 1.1.0, inferred).
+
 Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the ConPTY attachment again: container processes inherit it even with piped stdio), or report to #148 and record `blocker`. If S4 ends `blocker`, the design's rule applies: continue S6–S9 with `pwsh`; best reachable answer becomes No for now.
 
 ## Deviations from the approved design
@@ -210,7 +240,10 @@ Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the C
 - S4 install-time step: PortableGit's `post-install.bat` ran once on the host. One of its steps tried to write into `C:\Program Files\Git` and was refused (not elevated); nothing there changed (checked by modification time).
 - S4 interactive: 102's expected line is `system32` with an optional trailing `/`. Git Bash's login profile aliases `ls` to `ls -F`, which adds the slash.
 - S4 interactive git-bash launch lines escape `&&` as `^&^&` because they're typed into the host cmd (bug found in `s4_git-bash_rep1`).
+- S5: `sbx/proxy.py` runs in-process in the driver (its `ProxyServer` class, code unchanged) instead of as `sbx`'s background process, so no PID file lands in the real `%LOCALAPPDATA%\sbx`. Policies are put straight into its policy table rather than sent over the control socket; same effect, no secret round-trip.
+- S5: the container joins a launcher-created named job (launcher `--job-name`), which the unchanged proxy needs for its policy lookup. Under the hood, `run` with a job name uses `MxcContainer.Spawn` + wait instead of `MxcContainer.Run`, to learn the PID.
+- S5 started before S3 and S4 had verdicts, extending the stage-order deviation logged for S4 (owner away; S5 doesn't depend on either).
 
 ## Answer
 
-Pending — S0–S2 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up).
+Pending — S0–S2 and S5 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up). S5 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
