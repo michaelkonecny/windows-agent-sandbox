@@ -316,10 +316,11 @@ Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, di
 - S7 `s7_print_rep1` re-scored from its saved transcript. The driver's check demanded that the `git status` call itself succeed; the design asks for a Bash tool call that succeeded. Calls: `git status; …; ls specs/.secret-spec …` (exit 2 from the `ls`, git status output present), `printf 'hi' > hello.txt` (success), `git commit` (failed: no git identity in the container). Driver check corrected for later runs.
 - S7 TUI marker: "input prompt" is detected by the input footer: `? for shortcuts`, or `shift+tab to cycle` (what 2.1.333 shows). First-run screens are answered with Enter, folder trust with Down + Enter; a login prompt aborts the check.
 - S7 claude-api-only includes `platform.claude.com` (`--allow-domain`) in the final runs.
+- S9 sleep/resume not run here: the test machine is a Hyper-V VM, and `powercfg /a` lists no sleep state (S1–S3, S0 Low Power Idle, hibernate: "the system firmware does not support"), so the design's `SetSuspendState` can't suspend it. Owner's decision: run the observation later on a physical machine with S3 or Modern Standby. `rep2`'s two VM pauses (container and job survived) are a hypervisor pause, not a guest OS sleep, and aren't counted as the observation.
 
 ## Answer
 
-Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep3` running (started 19:24), console-close and sleep/resume observations need the owner.
+Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep3` running (started 19:24), console-close observation after it; sleep/resume deferred to a physical machine (see Deviations).
 
 Where it leans, on the evidence so far (not the answer — S9 is open):
 - No stage has ended `blocker`. Every stage with a verdict passed, some only with workarounds that meet the design's rules. S4's fork reliability is 300/300 on every pattern; S1's rung and every later policy keep 83 and 84 DENIED.
