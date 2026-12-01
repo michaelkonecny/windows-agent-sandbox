@@ -34,7 +34,7 @@ Stage verdicts, recorded per stage:
 Continue/stop after each stage:
 - `pass` or `workaround` → start the next stage.
 - `blocker` in any stage except S4 → stop. Write results; the answer is No.
-- `blocker` in S4 → continue with `pwsh` as the sandbox shell in S6–S8; the best reachable answer becomes Yes without Git Bash.
+- `blocker` in S4 → continue with `pwsh` as the sandbox shell in S6–S9; Git Bash is required, so the best reachable answer becomes No for now (see What counts as an answer).
 
 Acceptable workarounds:
 - Keep elevation out of every launch; install-time elevation is fine.
@@ -60,6 +60,7 @@ S1 native launch — programs: `whoami /user`, `git.exe --version`, `pwsh -c 1`,
 - R5: read-only `C:\` + denied `C:\Users`, except the workspace and the R3 per-user dirs.
 - At each failing rung, capture denials (`captureDenials` / Learning Mode) and record what was denied.
 - Required: all programs start at some rung, and checks 82, 83, 84 (equivalents) hold at that rung.
+- Verdict: R1–R4 → `pass`; R5 → `workaround`. For R5, record what each program was denied at R4, so the spec can replace the broad grant with exact per-tool folders.
 
 S2 console handoff — `cmd` and `pwsh`, launched with `SpawnStdio.Inherit` inside a `console.py` ConsoleSession:
 - Equivalents of 100 (prompt appears, command output, exit code returns to host), 102 (line editing), 103 (Ctrl+C stops command, session survives), 104 (colour escape reaches host intact), 105 (resize reported), 106 (host console modes restored).
@@ -79,7 +80,7 @@ S3 offline workloads — S1's rung plus read-only on each toolchain's install di
 
 S4 patched Git Bash — portable Git for Windows 2.56.1 with `msys-2.0.dll` built from #148 at a recorded head SHA, inside the spike directory:
 - Bash starts (`echo ok`).
-- Fork loop: subshell `(echo x)`, pipeline `echo a | tr a b`, command substitution `$(echo x)`, background job `sleep 1 & wait`, `uname` — 50 iterations each.
+- Fork loop: subshell `(echo x)`, pipeline `echo a | tr a b`, command substitution `$(echo x)`, background job `sleep 0.1 & wait`, `uname` — 300 iterations each.
 - Git workflow in the workspace: `git init`, `add`, `commit`, `status`, `log`.
 - Interactive: equivalents of 102, 103, 104, 105 for git-bash in the S2 harness.
 - If fork fails with "Loaded to different address": set `DYNAMICBASE` on every MSYS DLL in our copy and repeat once (allowed workaround, recorded).
@@ -131,8 +132,8 @@ S9 long run — `TimeoutMs` left unset (no timeout), `cmd` shell via the S2 harn
 
 ### fork reliability
 - Answers: S4 — whether patched bash forks reliably, not just once (MSYS2-packages#6789 saw 2/50 under forced ASLR).
-- Quantity: successful iterations / 50, per fork pattern.
-- Aggregation: per pattern; S4 requires 50/50 on every pattern.
+- Quantity: successful iterations / 300, per fork pattern.
+- Aggregation: per pattern; S4 requires 300/300 on every pattern — catches a 1% failure rate with 95% confidence (0.99^300 ≈ 0.049).
 - Read from: S4 run dir, `fork.log` (one line per iteration: pattern, index, ok/fail, stderr excerpt).
 - Provenance: new; iteration count mirrors MSYS2-packages#6789.
 
@@ -160,7 +161,7 @@ Not an A/B comparison. Within a stage, runs vary only:
 
 Repeats:
 - Deterministic checks: 1 run each.
-- Fork loop: 50 iterations — catches intermittent fork failures.
+- Fork loop: 300 iterations per pattern — catches intermittent fork failures down to ~1%.
 - Time to prompt: 5 launches; build time: 3 builds per side — enough for a median, no statistical claim.
 - Ctrl+C (103 equivalents): 3 repeats — timing-sensitive.
 
@@ -220,8 +221,8 @@ Steps:
 
 ## What counts as an answer — committed before any data is seen
 
-- Yes if: every stage S0–S9 ends `pass` or `workaround`, with S1's chosen rung keeping 83 and 84 DENIED and S4's fork reliability at 50/50 on every pattern.
-- Yes without Git Bash if: S4 ends `blocker`, and every other stage ends `pass` or `workaround` with `pwsh` as the shell, including S7's Claude Code task.
+- Yes if: every stage S0–S9 ends `pass` or `workaround`, with S1's chosen rung keeping 83 and 84 DENIED and S4's fork reliability at 300/300 on every pattern.
+- No for now if: S4 ends `blocker`, and every other stage ends `pass` or `workaround` with `pwsh` as the shell, including S7's Claude Code task. Means: everything but Git Bash works; the rework waits on a working MSYS runtime.
 - No if: any stage other than S4 ends `blocker`; or S7 can't complete the task with any available shell.
 - Fortran `not run` doesn't change the answer; results list it as open until run.
 - Time to prompt and build time ratio don't change the answer; report them. Flag a time to prompt median above 3 s, or a build time ratio above 1.5, as concerns for the spec.
