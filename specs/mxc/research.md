@@ -99,15 +99,16 @@ Recommendation:
 Goal: rework the whole project onto MXC's ProcessContainer backend, on branch `mxc` (from `user-per-sbx`).
 
 - Bundle a private portable Git for Windows with `msys-2.0.dll` built from git-for-windows/msys2-runtime#148. Keep `git-bash` as the default shell.
-- Develop and test on a Windows 11 24H2+ VM. The current box (22H2, build 22621) can't run ProcessContainer.
-- Rewrite the project in C# or Rust, using MXC's official SDK for that language. Language not chosen yet; see Language choice. This replaces the earlier plan to stay in Python with `ctypes`.
-  - Launch with `SpawnStdio.Inherit` (C#) or `SpawnStdio::Inherit` (Rust), so the sandbox shell takes over the caller's console like today.
+- Develop and test on a Windows 11 24H2+ machine. Dev machine since 2026-12-01: 26H2 build 26300.9974, above the ProcessContainer minimum (26300.9550).
+- Rewrite the project in C# with the official .NET SDK (`Microsoft.Mxc.Sdk`), decided 2026-12-01; see Language choice. Replaces the earlier plan to stay in Python with `ctypes`.
+  - Launch with `SpawnStdio.Inherit`, so the sandbox shell takes over the caller's console like today.
 - Order: spike (`/experiment` on the VM) → `/pre-spec-analysis` → rewrite spec and architecture → `/implement`.
 - Spike covers: inherit console with the Claude Code TUI (colours, resize, Ctrl+C), `pwsh`, our #148 bash build, git workflow (`init` / `add` / `status` / `fetch`), proxy round trip, network presets.
-- Spike also builds a minimal launcher in both C# and Rust, so the language choice rests on evidence.
 - Keep the black-box system tests (`tests/system`) in Python. They check the rewrite against the installed tool.
 
-## Language choice: C# vs Rust (open)
+## Language choice: C# (decided 2026-12-01)
+
+Chosen: C#. Easier for the owner to review, and teammates can review it too. Comparison kept below for the record.
 
 Checked 2026-11-27:
 - Both official SDKs support attaching to the caller's console for ProcessContainer: .NET `SpawnWithExtendedOptions` + `SpawnStdio.Inherit`; Rust `spawn_with_extended_options` + `SpawnStdio::Inherit`.
