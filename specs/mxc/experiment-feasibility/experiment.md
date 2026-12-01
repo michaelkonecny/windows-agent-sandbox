@@ -18,12 +18,13 @@ Explore incrementally. Order stages by risk to the whole rework divided by cost,
 | S0 baseline | re-run the 2026-12-01 probe under these rules | cheap; confirms the platform | 0.25 |
 | S1 native launch | which policy lets ordinary programs start — system tools, tools in Program Files, tools installed per user under `C:\Users\michael` — and the root cause of `0xC0000142` | if programs need read access that exposes the host secret, read confinement — MXC's main gain — is lost | 1.5 |
 | S2 console handoff | `SpawnStdio.Inherit` gives a usable terminal: typing, line editing, Ctrl+C, colour, resize, exit code | Claude Code is a TUI; a broken console kills the interactive product | 2 |
-| S3 offline workloads | MSVC C++ build, oneAPI Fortran build, Python app, .NET build, GUI and GPU apps, loopback server — no network needed | high, cheap-to-find risks: DLL injection by MSBuild's `Tracker.exe`, compiler server processes over named pipes, window and GPU access | 3 |
+| S3 offline workloads | MSVC C++ build, oneAPI Fortran build, Python app, .NET build, GUI app with clipboard and input injection, loopback server reachable inside and from the host — no network needed | high, cheap-to-find risks: DLL injection by MSBuild's `Tracker.exe`, compiler server processes over named pipes, window access | 3 |
 | S4 patched Git Bash | our build of git-for-windows/msys2-runtime#148 runs bash, fork, pipelines, git under MXC | default shell and Claude Code's Bash tool; most expensive stage, so after the cheaper killers | 4 |
 | S5 network presets | per-container egress deny plus our allowlist proxy reproduce `none` / `claude-api-only` / `all` | core feature; MXC proxy plumbing unproven end to end | 2 |
-| S6 online workloads | `pip install`, NuGet restore + `dotnet test`, Playwright with Chromium, SSH authentication to GitHub | needs S5; adds package managers, a nested browser sandbox, non-HTTP egress and credentials | 3 |
+| S6 online workloads | `pip install`, NuGet restore + `dotnet test`, Playwright with Chromium, SSH handshake to GitHub | needs S5; adds package managers, a nested browser sandbox, non-HTTP egress | 3 |
 | S7 Claude Code | Claude Code runs in the container, renders its TUI, completes a task using its Bash tool | product goal; needs S2, S4, S5 | 2 |
 | S8 isolation parity | two containers can't see or kill each other, env not leaked, stop kills the tree | lower risk; MXC is designed for this | 2 |
+| S9 long run | a container with no timeout keeps running for hours; behaviour when its console closes and across sleep | needed for hours-to-days agent tasks; last because it takes 8 h of wall time, little agent time | 1 (+ 8 h wall) |
 
 Stage verdicts, recorded per stage:
 - `pass` — every required check of the stage gives its expected result.
@@ -68,9 +69,12 @@ S3 offline workloads — S1's rung plus read-only on each toolchain's install di
 - oneAPI Fortran: after `setvars.bat`, `ifx` builds and runs a one-file program → prints its marker. Required only if oneAPI is installed when S3 starts; otherwise record `not run` and run it once oneAPI is installed.
 - Python: per-user Python creates a venv in the workspace; a stdlib-only script run from the venv prints its marker and writes `__pycache__`.
 - .NET: `dotnet build` and run of a console project with no package references → prints its marker.
-- GUI: a WinForms or WPF test app opens a window titled with a marker. Host side finds a visible top-level window with that title owned by the container's process; a host screenshot of it is not one uniform colour; the app exits 0 when told to close.
-- GPU: a probe app reports D3D11 hardware device creation succeeds with an adapter other than "Microsoft Basic Render Driver", and an OpenGL context whose `GL_RENDERER` is not "GDI Generic".
-- Loopback: `python -m http.server` on `127.0.0.1` inside the container; `curl` inside the same container fetches a file from it.
+- GUI — UI policy: UI enabled (`ui.disable: false`), clipboard `all`, input injection allowed:
+  - A WinForms or WPF test app opens a window titled with a marker. Host side finds a visible top-level window with that title owned by the container's process; a host screenshot of it is not one uniform colour; the app exits 0 when told to close.
+  - Clipboard: the host puts a token on the clipboard, the app reads it; the app puts a second token on the clipboard, the host reads it.
+  - Input injection: the app sends keystrokes to its own text box with `SendInput`; the text box then holds them.
+- Loopback, inside: `python -m http.server` on `127.0.0.1` inside the container; `curl` inside the same container fetches a file from it.
+- Loopback, from the host: with host loopback ingress allowed, `curl` on the host fetches a file from the server inside the container.
 - Record: MSVC build wall time in the container vs the same build on the host (time to build).
 
 S4 patched Git Bash — portable Git for Windows 2.56.1 with `msys-2.0.dll` built from #148 at a recorded head SHA, inside the spike directory:
@@ -88,7 +92,7 @@ S6 online workloads — preset `all` through the proxy, so failures point at the
 - pip: `pip install requests` into the S3 venv; a script imports it and fetches `https://example.com` → HTTP 200.
 - NuGet: `dotnet new xunit`, `dotnet test` against nuget.org → tests pass.
 - Playwright: `pip install playwright`, `playwright install chromium`, a headless script loads a page from an in-container loopback server and reads its title → marker title. Chromium runs its own sandbox; record whether it needed `--no-sandbox` (allowed workaround only if the default fails).
-- SSH: `ssh -T git@github.com` (Windows OpenSSH) → output contains "successfully authenticated". Try both credential routes and record each: (a) the experiment key file granted read-only; (b) the host's `ssh-agent` (named pipe `\\.\pipe\openssh-ssh-agent`). Required: at least one route works. Network route for port 22: a direct-address egress rule for GitHub's SSH endpoint, or `ProxyCommand` through the proxy's CONNECT — record which worked.
+- SSH egress, no credentials: `ssh -T -o BatchMode=yes git@github.com` (Windows OpenSSH) → output contains "Permission denied (publickey)", proving the SSH handshake reached GitHub. Network route for port 22: a direct-address egress rule for GitHub's SSH endpoint, or `ProxyCommand` through the proxy's CONNECT — record which worked.
 
 S7 Claude Code — `claude.exe` (the version installed on the host), `claude-api-only` preset, Claude config dir granted read-write, git-bash from S4 (or `pwsh` if S4 blocked):
 - TUI renders in the S2 harness: its input prompt appears within 30 s.
@@ -97,6 +101,10 @@ S7 Claude Code — `claude.exe` (the version installed on the host), `claude-api
 S8 isolation parity — two containers A and B, each with its own workspace:
 - Equivalents of 81, 82, 83, 84, 85, 86, 98, 139 (cross-container kill refused).
 - Stop: killing the launcher's process (or `MxcProcess.Kill`) → every process of the container gone within 5 s (equivalent of 78).
+
+S9 long run — `TimeoutMs` left unset (no timeout), `cmd` shell via the S2 harness:
+- A background job in the container appends a timestamp to `heartbeat.log` in the workspace every 60 s; after 8 h the log has ≥ 475 lines and no gap over 180 s.
+- Record (no expectation): what happens to the container and the job when the hosting console closes; whether the job survives sleep and resume of the machine (one cycle, ≥ 5 min asleep).
 
 ## Metrics
 
@@ -167,7 +175,8 @@ Repeats:
 - Python 3.14.10, per-user install.
 - Claude Code: version installed at S7 start, recorded (2.1.333 on 2026-12-01).
 - Proxy: `sbx/proxy.py` at the `mxc` branch commit recorded at S5 start.
-- SSH: Windows OpenSSH client; a dedicated ed25519 key generated for this experiment, its public half registered on the owner's GitHub account.
+- SSH: Windows OpenSSH client, no keys.
+- Credentials: none granted, except Claude Code's own config dir in S7 (it can't run logged out).
 - Fixtures: `sbxsys-a`, `sbxsys-b` workspaces with `secret.txt` tokens and `~\sbxsys-host-secret.txt`, same as the system suite.
 - MXC telemetry: left at SDK defaults; not varied.
 
@@ -177,15 +186,13 @@ Spike code lives in `poc/mxc-feasibility/` on branch `mxc` (throwaway, not produ
 
 Prerequisites, done before S0:
 - Visual Studio 2026 Build Tools with the C++ workload installed.
-- Experiment SSH key generated (`ssh-keygen -t ed25519 -f ~\.ssh\sbx_experiment`); the owner adds its public half to GitHub; the host `ssh-agent` service holds it.
-- `gh auth login` done on the host.
 
 Steps:
 1. Build the launcher: `dotnet new console` in `poc/mxc-feasibility/launcher`, add `Microsoft.Mxc.Sdk` 1.1.0. Subcommands:
    - `probe` → platform support, backends, and `MxcContainer.Probe` of the request, as JSON.
    - `run --rw <dir>... --ro <dir>... --deny <dir>... [--ui <variant>] [--net none|proxy:<port>|all] [--egress-allow <ip:port>...] [--capture-denials] -- <command line>` → `MxcContainer.Run`, writes `launch.json` (exit code, stdout, stderr, warnings, tier).
    - `shell` with the same policy flags → `MxcContainer.SpawnWithExtendedOptions` with `SpawnStdio.Inherit`; exits with the workload's exit code.
-2. Write sample projects in `poc/mxc-feasibility/samples/`: MSVC `.sln` (lib + exe), Fortran one-file program, Python script, .NET console app, WinForms/WPF window app, GPU probe (D3D11 + OpenGL), Playwright script plus a static page.
+2. Write sample projects in `poc/mxc-feasibility/samples/`: MSVC `.sln` (lib + exe), Fortran one-file program, Python script, .NET console app, WinForms/WPF window app (clipboard read/write, `SendInput` to its own text box), Playwright script plus a static page.
 3. Write Python drivers in `poc/mxc-feasibility/drivers/`, importing `tests/system/probes.py` and `tests/system/console.py` (read-only reuse, no edits). One driver per stage: `s0.py` … `s8.py`. Each writes `checks.json` and its stage-specific logs into its run dir.
 4. Run each stage in order: `python poc/mxc-feasibility/drivers/s<k>.py --out <run dir>`, then take its verdict and apply the continue/stop rule. Stage-specific setup:
    - S1: driver climbs R1→R5, with `--capture-denials` on failing rungs.
@@ -193,9 +200,10 @@ Steps:
    - S3: driver copies each sample into the workspace, builds and runs it in the container; repeats the MSVC clean build 3× in the container and 3× on the host.
    - S4: clone git-for-windows/msys2-runtime, check out PR #148's head, record the SHA; build `msys-2.0.dll` in MSYS2 (`C:\msys64`) following the repo's build instructions, recording the commands; copy PortableGit 2.56.1 to `poc/mxc-feasibility/git/` and replace its `usr\bin\msys-2.0.dll`; then run `s4.py`.
    - S5: start `sbx/proxy.py` on the host with each preset's allowlist, then run `s5.py`.
-   - S6: proxy with preset `all`; `s6.py` runs pip, NuGet, Playwright, then SSH via each credential route and each network route.
+   - S6: proxy with preset `all`; `s6.py` runs pip, NuGet, Playwright, then the SSH handshake via each network route.
    - S7: `s7.py` launches `claude.exe` in the S2 harness (TUI check), then `claude -p` with the fixed prompt.
    - S8: `s8.py` launches containers A and B concurrently and runs the parity checks.
+   - S9: `s9.py` starts the heartbeat session and checks the log after 8 h; then a second session for the console-close and sleep/resume observations (sleep via `rundll32 powrprof.dll,SetSuspendState 0,1,0`, wake by the owner or a wake timer).
 5. After any `blocker` outside S4, stop and go to write-up.
 
 ## Artifacts
@@ -212,7 +220,7 @@ Steps:
 
 ## What counts as an answer — committed before any data is seen
 
-- Yes if: every stage S0–S8 ends `pass` or `workaround`, with S1's chosen rung keeping 83 and 84 DENIED and S4's fork reliability at 50/50 on every pattern.
+- Yes if: every stage S0–S9 ends `pass` or `workaround`, with S1's chosen rung keeping 83 and 84 DENIED and S4's fork reliability at 50/50 on every pattern.
 - Yes without Git Bash if: S4 ends `blocker`, and every other stage ends `pass` or `workaround` with `pwsh` as the shell, including S7's Claude Code task.
 - No if: any stage other than S4 ends `blocker`; or S7 can't complete the task with any available shell.
 - Fortran `not run` doesn't change the answer; results list it as open until run.
@@ -223,9 +231,12 @@ Steps:
 - Comparing C# with Rust — the language is decided.
 - The TUI (Terminal.Gui port), install/uninstall flows, config format — spec work after this.
 - Authenticated package feeds (Azure DevOps Artifacts) — nuget.org and PyPI only.
-- Git push over HTTPS and Git Credential Manager — SSH authentication stands in for credentials.
+- Credentials: choosing which credentials to grant (SSH keys, git push, Git Credential Manager, `ssh-agent`) — a later design question; the experiment runs without them.
+- GPU, DirectX, OpenGL.
+- Attaching a debugger from outside the container.
+- Running for days, and surviving a reboot — S9's 8 h stands in for long runs.
 - Company network: SMB shares, LAN licence servers, internal services.
-- Claude extras: MCP servers, hooks, OAuth login, debugger attach.
+- Claude extras: MCP servers, hooks, OAuth login.
 - MXC telemetry behaviour and opt-out.
 - Other Windows builds, Windows Server, ARM64.
 - Multi-session attach (tests 117–119) and start reconciliation (111–116) — they change shape under MXC; spec decides them.
