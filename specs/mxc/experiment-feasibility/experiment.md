@@ -1,6 +1,6 @@
 # MXC feasibility — Experiment
 
-Status: draft
+Status: approved
 Last updated: 2026-12-01
 
 ## Question
@@ -229,13 +229,12 @@ Steps:
 
 ## Out of scope
 
-- Comparing C# with Rust — the language is decided.
 - The TUI (Terminal.Gui port), install/uninstall flows, config format — spec work after this.
 - Authenticated package feeds (Azure DevOps Artifacts) — nuget.org and PyPI only.
 - Credentials: choosing which credentials to grant (SSH keys, git push, Git Credential Manager, `ssh-agent`) — a later design question; the experiment runs without them.
 - GPU, DirectX, OpenGL.
 - Attaching a debugger from outside the container.
-- Running for days, and surviving a reboot — S9's 8 h stands in for long runs.
+- Surviving a reboot — S9's 8 h stands in for long runs.
 - Company network: SMB shares, LAN licence servers, internal services.
 - Claude extras: MCP servers, hooks, OAuth login.
 - MXC telemetry behaviour and opt-out.
