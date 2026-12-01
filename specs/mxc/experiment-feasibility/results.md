@@ -31,6 +31,14 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s3_msvc_enumroot-home-actemp_rep1` | S3 | `EnumeratePaths=[C:\]` (no deny), short home with non-standard layout, AC temp pre-created | completed — 1/2: clean build OK; incremental fails (FileTracker IndexOutOfRange: `LocalApplicationData` resolved to "") | logs, msbuild logs, timing.json |
 | `s3_msvc_enumroot-home-actemp_rep2`, `_rep3`; `s3_{python,dotnet,gui,loopback}_enumroot-home-actemp_rep1`; `s3_isolation_{cmd,pwsh}_enumroot-home-actemp_rep1` | S3 | final S3 policy: S1 rung + toolchains + `EnumeratePaths=[C:\]` + per-container home with standard profile layout + AC temp pre-created (msvc) + host loopback ingress (loopback) | completed — msvc 2/2 (both reps), python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (screenshot, clipboard ×2, input not evaluable: see S3 readings); isolation 5/6 per shell (83 and 84 read/write DENIED; listing B OK) | logs, launch records, msbuild logs, timing.json, screenshot BMP, gui-result.txt |
 | (not run) | S3 Fortran | oneAPI not installed at S3 start | not run, as the design allows | — |
+| `s4_gitbash_{start,git}_stockdll_rep1` | S4 control | stock PortableGit 2.56.1 `msys-2.0.dll`, final S3 policy, `bin\bash.exe` | completed — 0/1 each: `NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-…): 0xC0000022`, exit 0xC0000142 (matches research.md) | log, launch records |
+| `s4_gitbash_start_rep1`, `s4_gitbash_git_rep1` | S4 | patched DLL (#148 @ `684e544`), `bin\bash.exe` (Git's launcher stub) | start 1/1; git 0/1 — fork fails "unable to map fork executable at parent address, Win32 error 123" | log, launch records |
+| `s4_gitbash_start_rep2`, `s4_gitbash_git_rep2` | S4 | `usr\bin\bash.exe --login` via `cmd` that first creates the AppContainer temp dir; `CHERE_INVOKING=1`; PortableGit `post-install.bat` run once on the host | completed — start 1/1, git 1/1 | log, launch records |
+| `s4_gitbash_fork_rep1` | S4 | as rep2; 5 patterns × 300 iterations in one container | completed — 5/5, 300/300 each, 147 s | log, fork.log (1500 lines) |
+| `s4_git-bash_rep1` | S4 interactive | S2 harness, launch line contained an unescaped `&&` | abandoned — harness bug: the host cmd split the typed line and ran bash on the host, not in the container; its 102–105 results and 2.5 s time to prompt are invalid | log, transcripts (kept as evidence) |
+| `s4_git-bash_ptybridge_rep1` | S4 interactive | `--pty-bridge` launcher mode + `ptybridge.exe` (own Cygwin pty helper), launcher attached to ConPTY during spawn | completed — 2/6 (102, 105 pass; 103 ×3, 104 never reach a prompt); time to prompt: first launch hung, loop stopped | log, transcripts |
+| `s4_isolation_git-bash_ptybridge_rep1` | S4 | isolation re-check | abandoned — driver has no git-bash probe runner (KeyError); dir holds only run.json | run.json |
+| diagnostics (no run dirs) | S1–S4 | see `diagnostics.md` and `diag-scripts\` at the run root | investigations behind the findings below, not design checks | scripts, printed results, `s4-conpty-strace.txt` |
 
 ## Readings
 
@@ -41,6 +49,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S0 baseline | pass | 5/5 (rep1 and rep2) | — |
 | S1 native launch | pass | 7/7 programs start at R4enabled; 82/83/84 equivalents 6/6 per shell (cmd, powershell, pwsh) | — (R4 is a `pass` rung by the design) |
 | S2 console handoff | workaround | 8/8 per shell (cmd, pwsh) under the workaround; plain: cmd 7/8, pwsh 6/8 | `EnumeratePaths=[C:\]` (list rights on the whole drive tree; run `enumroot-psrl`); pwsh started with PSReadLine history saving off. The tighter `+ DeniedPaths=[C:\Users]` also passes S2 but breaks MSBuild in S3, so it isn't the policy carried forward |
+| S4 patched Git Bash | pending — 3.5 h of the 8 h timebox used; interactive checks failing, workaround search not finished | bash starts 1/1, fork 5/5 patterns at 300/300, git workflow 1/1; interactive 102–105: 2/6 with the best workaround so far | so far: `usr\bin\bash.exe --login` instead of Git's `bin\bash.exe` stub; AppContainer temp dir pre-created; `post-install.bat` run at install time; interactive bash on a Cygwin pty via own `ptybridge` (unreliable) |
 | S3 offline workloads | pending — GUI clipboard, input injection and screenshot not evaluable while the owner is away; every other required check passes under a workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (4 not evaluable); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
 
 ### S0 baseline (`s0_baseline_rep2`)
@@ -157,6 +166,29 @@ What each workaround fixes (found in the runs above):
 - AppContainer temp pre-create: inside an AppContainer, `GetTempPath` ignores `TEMP` and returns `%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`. MXC doesn't create it, and the moniker (`sandbox.{guid}`) is new on every launch, even with a fixed container name. So the launcher can't create it up front; the container does it as its first step.
 - Host loopback ingress: any loopback connection, even within one container.
 
+### S4 patched Git Bash
+
+Build: git-for-windows/msys2-runtime #148 at `684e54446e68aa0206bca49190a17b93753d1d71` (2026-11-29), built in `C:\msys64` (MSYSTEM=MSYS) with the repo CI's steps (`autogen.sh`, `configure --with-msys2-runtime-commit=<sha>`, `make`, `make install DESTDIR`). Build dependencies installed with `pacman -S --needed`, no upgrade. Script, log and DLL hashes: run root `msys2-runtime-build.sh` / `.log`, `poc/mxc-feasibility/git/msys-runtime.json`. The DLL replaces `usr\bin\msys-2.0.dll` in PortableGit 2.56.1 (SHA-256 of the download matched the release notes). `uname -r` in the container: `3.6.12-684e5444-api-357`. `DYNAMICBASE` workaround: not needed.
+
+| check | result |
+| --- | --- |
+| bash starts (`echo ok`) | pass |
+| fork loop, 300 iterations each: subshell, pipeline, command substitution, background job, `uname` | 300/300 on all five (fork reliability bar met: rules out a ≥1% failure rate at 95% confidence) |
+| git `init` / `add` / `commit` / `status` / `log` in the workspace | pass |
+| interactive 102 / 103 ×3 / 104 / 105 in the S2 harness | fail as designed (bash hangs); with the pty-bridge workaround 2/6: 102 and 105 pass, the rest never reach a prompt |
+| time to prompt | not measured validly: the only full measurement (2.5 s) came from the harness bug run with bash on the host |
+
+Findings:
+- Stock runtime under MXC fails as research.md predicted (`NtCreateDirectoryObject … 0xC0000022`). The patched runtime fixes startup, fork and git.
+- Git's `bin\bash.exe` launcher stub breaks fork inside the container: the bash it starts fails every fork with "unable to map fork executable at parent address, Win32 error 123". bash started any other way forks, so the launch must use `usr\bin\bash.exe --login` (what `git-bash.exe` runs). Claude Code may default to `bin\bash.exe`; S7 must point it at `usr\bin\bash.exe`.
+- Cygwin maps `/tmp` to `GetTempPath`, i.e. the AppContainer temp dir MXC never creates (see S3), so it needs the same pre-create step.
+- **Interactive bash hangs on ConPTY.** Any Cygwin program whose standard handles are an inherited ConPTY console spins at ~0.45 CPU-s/s and never prints, with or without a job, and with `CYGWIN=disable_pcon`. The trace stops right after the console master thread starts and `/dev/cons0` becomes the controlling tty. The same bash works on an inherited classic console (hidden conhost window), and with piped stdio inside a ConPTY-attached container. Windows Terminal and VS Code's terminal are ConPTY, so as built, interactive Git Bash would hang where users run it. Probably a gap in #148 (AppContainer + ConPTY); worth reporting to its author with `s4-conpty-strace.txt`. Inference, medium confidence.
+- Workaround attempt so far: own `ptybridge.exe` (forkpty; relays pipes ↔ pty; in-band resize) plus a launcher mode that relays the host console in raw VT mode. Over pipes it works fully (tty, prompt, resize, exit code). Under ConPTY it reaches a prompt in 3/8 launches, both with and without detaching the launcher from its console during spawn. Hung launches show bash and ptybridge running but idle. Not reliable enough to count.
+- Claude Code's Bash tool runs bash with piped stdio, which works under ConPTY, so S7 isn't blocked by this (inferred; S7 tests it).
+- Seen in passing: container processes (bash, ptybridge) outlived their killed launcher and hosting console. That bears on S8's stop check (78).
+
+Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the ConPTY attachment again: container processes inherit it even with piped stdio), or report to #148 and record `blocker`. If S4 ends `blocker`, the design's rule applies: continue S6–S9 with `pwsh`; best reachable answer becomes No for now.
+
 ## Deviations from the approved design
 
 - S0 rep2 adds one validity control not in the design: the same `findstr` probe on a granted file, recorded, not required. Doesn't change S0's checks or verdict. Rep1 kept as run as designed.
@@ -174,6 +206,11 @@ What each workaround fixes (found in the runs above):
 - S3's GUI app is built in the container (`dotnet build`), because the design doesn't say where. Recorded as an optional check.
 - Stage order: S4 started while S3's GUI checks were still pending (not evaluable without the owner at the desktop), against "take a verdict after every stage before starting the next". Reason: the owner was away, and S4 doesn't depend on S3's GUI result. If the GUI checks later end in `blocker`, the answer is No regardless of S4.
 
+- S4 build: the PR head SHA is passed to `configure` literally, because the MSYS environment has no `git`. The CI does the same via `$GITHUB_SHA`.
+- S4 install-time step: PortableGit's `post-install.bat` ran once on the host. One of its steps tried to write into `C:\Program Files\Git` and was refused (not elevated); nothing there changed (checked by modification time).
+- S4 interactive: 102's expected line is `system32` with an optional trailing `/`. Git Bash's login profile aliases `ls` to `ls -F`, which adds the slash.
+- S4 interactive git-bash launch lines escape `&&` as `^&^&` because they're typed into the host cmd (bug found in `s4_git-bash_rep1`).
+
 ## Answer
 
-Pending — S0–S2 have verdicts; S3 pending its GUI checks.
+Pending — S0–S2 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up).
