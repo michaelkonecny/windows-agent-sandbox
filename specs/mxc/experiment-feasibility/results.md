@@ -61,7 +61,8 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s8_{cmd,pwsh}_rep2` | S8 | one home per workspace | completed — pwsh 24/24; cmd 23/24 (98: write into `%TEMP%` fails; TEMP = the AppContainer temp dir, not created) | as above |
 | `s8_{cmd,pwsh}_actemp_rep1` | S8 | + AC temp pre-create before the probe shell | cmd: completed 24/24; pwsh: abandoned — wrapping pwsh's `-File "…"` in `cmd /c` broke its quoting (driver), 3/24 | as above |
 | `s9_heartbeat_rep1` | S9 smoke | 0.05 h (3 min), cmd shell in the S2 harness, no container timeout, python heartbeat every 60 s | completed — smoke only (3 heartbeats, max gap 60 s); not the 8 h check | log, heartbeat.log, session |
-| `s9_heartbeat_rep2` | S9 | 8 h, same setup; started 17:25 on 2026-12-01 | running — console log `s9-8h-console.log` at the run root | (in progress) |
+| `s9_heartbeat_rep2` | S9 | 8 h, same setup; started 17:25 on 2026-12-01 | running, but can't meet the gap criterion: the whole VM was paused twice (Windows clock jumped 16:46→17:18 and 18:18→18:57 UTC; Kernel-General event 1, "power source change" at the second resume). Heartbeat gaps 2162 s and 2427 s match. Container and heartbeat survived both pauses and resumed unaided | (in progress) |
+| `s9_heartbeat_rep3` | S9 | 8 h, same setup; started 19:24 on 2026-12-01 | running — counts only if the VM isn't paused again; console log `s9-8h-console-rep3.log` | (in progress) |
 | `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
