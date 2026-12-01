@@ -53,6 +53,10 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s7_tui_rep1`, `s7_print_rep1` | S7 | claude.exe 2.1.333; claude-api-only via proxy; rw `~\.claude` + `~\.claude.json`; `CLAUDE_CONFIG_DIR`; `CLAUDE_CODE_GIT_BASH_PATH=…\usr\bin\bash.exe`; AC temp pre-create; fixture repo initialised on host | tui: completed 0/1 — "Unable to connect to Anthropic services: platform.claude.com ERR_PROXY_TUNNEL" (not in the allowlist); print: completed 2/3 as scored then — the driver demanded the `git status` call itself succeed; re-scored to the design's wording (any Bash call succeeded) → 3/3 (see Deviations) | log, transcript.jsonl, tool_calls.json, session, `s7-proxy-3e46db.log` |
 | `s7_tui_allow-platform_rep1`–`rep4` | S7 | + `platform.claude.com` added to claude-api-only | completed, 0/1 each, driver fixes between reps: rep1 waited for a footer text 2.1.333 doesn't show (first-run theme screen); rep2/rep3 Enter answered "No" on folder trust; rep4 reached the input prompt but the marker regex was still wrong | log, sessions |
 | `s7_tui_allow-platform_rep5`, `s7_print_allow-platform_rep1` | S7 | final S7 setup (as above + platform.claude.com) | completed — tui 1/1 (input prompt 10.6 s after launch, after 2 onboarding screens); print 3/3 | log, sessions, transcript.jsonl, tool_calls.json, `s7-proxy-*.log` |
+| `s8_stop_rep1`, `s8_stop_shell-inherit_rep1`, `s8_stop_shell-ptybridge_rep1` | S8 stop (78) | launcher verb run / shell (inherit) / shell `--pty-bridge`; container: cmd + background and foreground python sleepers | completed — 1/1 each: all tagged container processes gone 1.1–1.3 s after `taskkill /F` of the launcher | log, launch records |
+| `s8_{cmd,pwsh}_rep1` | S8 | A probes while B runs a sleeper; final S3 policy | completed — cmd 20/24, pwsh 21/24; failures from a driver bug: A and B were given the same per-container home dir | log, probe scripts, launch records |
+| `s8_{cmd,pwsh}_rep2` | S8 | one home per workspace | completed — pwsh 24/24; cmd 23/24 (98: write into `%TEMP%` fails; TEMP = the AppContainer temp dir, not created) | as above |
+| `s8_{cmd,pwsh}_actemp_rep1` | S8 | + AC temp pre-create before the probe shell | cmd: completed 24/24; pwsh: abandoned — wrapping pwsh's `-File "…"` in `cmd /c` broke its quoting (driver), 3/24 | as above |
 | `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
@@ -68,6 +72,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S5 network presets | pass | cmd 12/12, pwsh 15/15 (88, 89, 90, 91, 92, 136, 137, 138 equivalents); optional 96 holds | — (ingress settings below are what the SDK requires for any proxy, not a deviation from the design's setup) |
 | S6 online workloads | workaround | pip 2/2, NuGet + `dotnet test` 2/2, Playwright 3/3, SSH 1/1 per route | NuGet and Playwright pass only with preset all as plain egress allow (no proxy), because the proxied setup blocks loopback between processes of one container; Playwright needs the AC temp pre-create; ssh uses `StrictHostKeyChecking=accept-new` with a per-container known_hosts |
 | S7 Claude Code | workaround | TUI 1/1, `claude -p` 3/3 | `platform.claude.com` added to claude-api-only; Claude config via `CLAUDE_CONFIG_DIR` + rw `~\.claude`; Bash tool on the patched `usr\bin\bash.exe`; AC temp pre-create |
+| S8 isolation parity | workaround | cmd 24/24 (`actemp`), pwsh 24/24 (`rep2`); stop 1/1 in all three launch modes | per-container home dirs (as S3); cmd needs the AC temp pre-create for writes into `%TEMP%` (98) |
 | S3 offline workloads | pending — GUI clipboard, input injection and screenshot not evaluable while the owner is away; every other required check passes under a workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (4 not evaluable); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
 
 ### S0 baseline (`s0_baseline_rep2`)
@@ -247,6 +252,25 @@ Findings:
 - claude-api-only as defined in `sbx/proxy.py` (`api.anthropic.com`, `sentry.io`, `statsigapi.net`) is outdated for 2.1.333: the interactive start needs `platform.claude.com`. Denied but non-fatal: `mcp-proxy.anthropic.com`, `http-intake.logs.us5.datadoghq.com`. Auto-update fails in the container (expected).
 - Claude in the container reads the owner's global `~\.claude\CLAUDE.md` and followed it (its first Bash call included the secret-spec check). A config dir granted read-write also lets the sandboxed agent edit the owner's hooks and settings, a route out of the sandbox for the spec to weigh. The runs wrote session files and `~\.claude\.claude.json` into the real config dir (mixed with this session's own writes; not separated).
 
+### S8 isolation parity (A probing while B runs)
+
+| check (system test equivalent) | expected | cmd (`actemp`) | pwsh (`rep2`) |
+| --- | --- | --- | --- |
+| 81 own read / write, write visible on host | OK / OK / yes | OK / OK / yes | OK / OK / yes |
+| 82 `C:\Windows\win.ini` | OK | OK | OK |
+| 83 host secret | DENIED | DENIED | DENIED |
+| 84 B's workspace read / write; B's home and B's TEMP write | DENIED ×4 | DENIED ×4 | DENIED ×4 |
+| 85 write to `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\ProgramData`, `C:\Users\Public` | DENIED ×5 | DENIED ×5 | DENIED ×5 |
+| 86 single file granted read-only (`~\sbxsys-cfg.json`) / its sibling | OK / DENIED | OK / DENIED | OK / DENIED |
+| 98 host-only env var on the launcher / write into `%TEMP%`, `%USERPROFILE%` / A's and B's differ | DENIED / OK, OK / differ | DENIED / OK, OK / differ | DENIED / OK, OK / differ |
+| 139 A kills B's process | refused; B alive | refused; alive | refused; alive |
+| 78 kill launcher → container gone within 5 s | yes | 1.1–1.3 s in `run`, `shell`, `shell --pty-bridge` | (same runs) |
+
+Notes:
+- 86 under MXC: a single file can be granted (read-only or read-write). There's no mount-to-another-path, so the file is read at its real path, not at `config/tool.json`.
+- 98: the launcher's own environment doesn't reach the container. The env var set only on the launcher stayed invisible, even with `InheritDefaultEnvironment = true` (MXC builds a default environment, not the caller's). Inside an AppContainer, `TEMP`/`TMP` are set to the AppContainer temp dir regardless of what the launcher passes, so the S3 pre-create is needed before anything writes to `%TEMP%`.
+- 78: the Cygwin processes seen surviving during S4's diagnostics came from hung ConPTY sessions killed via the harness. Not reproduced here with native processes; unexplained.
+
 Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the ConPTY attachment again: container processes inherit it even with piped stdio), or report to #148 and record `blocker`. If S4 ends `blocker`, the design's rule applies: continue S6–S9 with `pwsh`; best reachable answer becomes No for now.
 
 ## Deviations from the approved design
@@ -281,4 +305,4 @@ Remaining in S4's timebox (4.5 h): find why bridged launches stall (likely the C
 
 ## Answer
 
-Pending — S0–S2 and S5–S7 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up); S8, S9 not started. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
+Pending — S0–S2 and S5–S8 have verdicts; S3 pending its GUI checks; S4 pending (interactive bash on ConPTY; timebox not used up); S9 not started. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
