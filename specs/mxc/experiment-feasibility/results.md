@@ -1,7 +1,7 @@
 # MXC feasibility — Results
 
 Design and answer criteria: `experiment.md`.
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Runs
 
@@ -62,8 +62,12 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s8_{cmd,pwsh}_rep2` | S8 | one home per workspace | completed — pwsh 24/24; cmd 23/24 (98: write into `%TEMP%` fails; TEMP = the AppContainer temp dir, not created) | as above |
 | `s8_{cmd,pwsh}_actemp_rep1` | S8 | + AC temp pre-create before the probe shell | cmd: completed 24/24; pwsh: abandoned — wrapping pwsh's `-File "…"` in `cmd /c` broke its quoting (driver), 3/24 | as above |
 | `s9_heartbeat_rep1` | S9 smoke | 0.05 h (3 min), cmd shell in the S2 harness, no container timeout, python heartbeat every 60 s | completed — smoke only (3 heartbeats, max gap 60 s); not the 8 h check | log, heartbeat.log, session |
-| `s9_heartbeat_rep2` | S9 | 8 h, same setup; started 17:25 on 2026-12-01 | running, but can't meet the gap criterion: the whole VM was paused twice (Windows clock jumped 16:46→17:18 and 18:18→18:57 UTC; Kernel-General event 1, "power source change" at the second resume). Heartbeat gaps 2162 s and 2427 s match. Container and heartbeat survived both pauses and resumed unaided | (in progress) |
-| `s9_heartbeat_rep3` | S9 | 8 h, same setup; started 19:24 on 2026-12-01 | running, but can't meet the gap criterion either: three more VM pauses at 22:45–22:48, 22:48–23:19 and 23:19–23:46 local time (Kernel-General event 1 clock jumps of 2.6, 31.5 and 26.4 min). Heartbeat resumed after each. Kept running as survival evidence; console log `s9-8h-console-rep3.log` | (in progress) |
+| `s9_heartbeat_rep2` | S9 | 8 h, same setup; started 17:25 on 2026-12-01 | abandoned at 23:50 (stopped by hand, owner's decision) — can't meet the gap criterion: the whole VM was paused twice (Windows clock jumped 16:46→17:18 and 18:18→18:57 UTC; Kernel-General event 1, "power source change" at the second resume), then three more times with rep3 (below). Heartbeat gaps 2162 s and 2427 s match. Container and heartbeat survived every pause and resumed unaided: 252 lines at stop | log, `heartbeat-at-stop.log` (no checks.json: stopped before the driver's end) |
+| `s9_heartbeat_rep3` | S9 | 8 h, same setup; started 19:24 on 2026-12-01 | abandoned at 23:50 (stopped by hand, owner's decision) — can't meet the gap criterion either: three more VM pauses at 22:45–22:48, 22:48–23:19 and 23:19–23:46 local time (Kernel-General event 1 clock jumps of 2.6, 31.5 and 26.4 min). Heartbeat resumed after each: 209 lines at stop. Console log `s9-8h-console-rep3.log` | log, `heartbeat-at-stop.log` (no checks.json) |
+| `s9_close_conpty_rep1` | S9 console close | launcher in a pseudo console (S2 harness, no kill-on-close job); container `cmd` + background python heartbeat every 5 s; `ClosePseudoConsole` (what a terminal does when its tab or window closes); watched 120 s; launcher rebuilt into `bin\` with the S4 fixes | completed — record only (see S9 readings) | log, timeline.json, close-heartbeat.log, session text |
+| `s9_close_conhost_rep1` | S9 console close | launcher in a classic conhost window; `WM_CLOSE` to that window (the X button) | abandoned — driver bug: `cmd /k "start "" /b …"` quoting never started the heartbeat; cmd and launcher did die on close | log, timeline.json |
+| `s9_close_conhost_rep2` | S9 console close | as rep1, heartbeat started from a batch file | completed — record only (see S9 readings) | log, timeline.json, close-heartbeat.log |
+| `s9_heartbeat_rep4` | S9 | 8 h, same setup as rep2, launcher rebuilt into `bin\`; started 23:59 on 2026-12-01; owner keeps the host notebook awake | running | (in progress) |
 | `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
@@ -287,6 +291,25 @@ Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, di
 - The underlying defect stays: Cygwin programs with a ConPTY console as their std handles hang inside the container. The bridge avoids it rather than fixing it. Worth reporting to #148's author with `s4-conpty-strace.txt`. The spec should treat the relay (or an upstream fix) as a required part of the Git Bash shell.
 - Spec note: these launcher bugs (stream/Wait race, handle close under a pending read) are the kind the rewrite must test for. Both showed up only under a real console (ConPTY harness), not over pipes.
 
+### S9 long run
+
+Console close (record only; launcher verb `shell`, stdio inherited; container `cmd` with a background python heartbeat every 5 s):
+
+| how the hosting console closed | launcher alive 2 s after close | container processes alive 2 s / 120 s after close | heartbeat lines written after close |
+| --- | --- | --- | --- |
+| `ClosePseudoConsole` — terminal tab or window closed (`s9_close_conpty_rep1`) | no | none / none | 0 |
+| `WM_CLOSE` to a classic conhost window — X button (`s9_close_conhost_rep2`) | no | none / none | 0 |
+
+- Closing the console ends the whole container, background job included, within 2 s (first sample). Nothing survives and nothing is orphaned.
+- Mechanism not separated: the console's close event ends the launcher, and killing the launcher ends the container (S8 stop, ~1.2 s); the container's processes also share that console under inherited stdio. Either suffices.
+- Spec consequence (inference): an agent task meant to outlive its terminal needs a detached launch mode — e.g. the container spawned without the caller's console and owned by a background process. Not tested here.
+
+VM pauses (`s9_heartbeat_rep2`, `_rep3`): five whole-VM pauses of 2.6–39 min (host notebook asleep; guest clock jumps, Kernel-General event 1). After every pause the container and its 60 s heartbeat carried on unaided; no restart, no lost process. A hypervisor pause, not a guest OS sleep: the guest never ran its suspend/resume path.
+
+8 h heartbeat: `s9_heartbeat_rep4` running (started 23:59, host kept awake).
+
+Sleep/resume of the machine: not observed; this VM has no sleep states (see Deviations).
+
 ## Deviations from the approved design
 
 - S0 rep2 adds one validity control not in the design: the same `findstr` probe on a granted file, recorded, not required. Doesn't change S0's checks or verdict. Rep1 kept as run as designed.
@@ -316,11 +339,13 @@ Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, di
 - S7 `s7_print_rep1` re-scored from its saved transcript. The driver's check demanded that the `git status` call itself succeed; the design asks for a Bash tool call that succeeded. Calls: `git status; …; ls specs/.secret-spec …` (exit 2 from the `ls`, git status output present), `printf 'hi' > hello.txt` (success), `git commit` (failed: no git identity in the container). Driver check corrected for later runs.
 - S7 TUI marker: "input prompt" is detected by the input footer: `? for shortcuts`, or `shift+tab to cycle` (what 2.1.333 shows). First-run screens are answered with Enter, folder trust with Down + Enter; a login prompt aborts the check.
 - S7 claude-api-only includes `platform.claude.com` (`--allow-domain`) in the final runs.
+- S9 console close: the design names no mechanism; recorded under two (pseudo console closed, classic console window closed), in fresh containers rather than the heartbeat session, so the 8 h run isn't cut short. Heartbeat every 5 s instead of 60 s, to see within the watch window whether it stops.
+- S9 heartbeat runs rep2 and rep3 stopped by hand after VM pauses broke them; rep4 started with the host kept awake.
 - S9 sleep/resume not run here: the test machine is a Hyper-V VM, and `powercfg /a` lists no sleep state (S1–S3, S0 Low Power Idle, hibernate: "the system firmware does not support"), so the design's `SetSuspendState` can't suspend it. Owner's decision: run the observation later on a physical machine with S3 or Modern Standby. `rep2`'s two VM pauses (container and job survived) are a hypervisor pause, not a guest OS sleep, and aren't counted as the observation.
 
 ## Answer
 
-Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep3` running (started 19:24), console-close observation after it; sleep/resume deferred to a physical machine (see Deviations).
+Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep4` running (started 23:59, host kept awake); console close recorded (container ends with its console); sleep/resume deferred to a physical machine (see Deviations).
 
 Where it leans, on the evidence so far (not the answer — S9 is open):
 - No stage has ended `blocker`. Every stage with a verdict passed, some only with workarounds that meet the design's rules. S4's fork reliability is 300/300 on every pattern; S1's rung and every later policy keep 83 and 84 DENIED.
