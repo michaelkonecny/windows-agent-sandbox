@@ -30,6 +30,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s3_msvc_enumroot-denyusers-home-actemp_rep1`, `_rep2` | S3 | + container creates its AppContainer temp dir before msbuild | completed — 0/1: rep1 path over MAX_PATH (home nested too deep); rep2 FileTracker `GetShortPathName` denied (the `C:\Users` deny blocks listing an ancestor) | logs, msbuild logs |
 | `s3_msvc_enumroot-home-actemp_rep1` | S3 | `EnumeratePaths=[C:\]` (no deny), short home with non-standard layout, AC temp pre-created | completed — 1/2: clean build OK; incremental fails (FileTracker IndexOutOfRange: `LocalApplicationData` resolved to "") | logs, msbuild logs, timing.json |
 | `s3_msvc_enumroot-home-actemp_rep2`, `_rep3`; `s3_{python,dotnet,gui,loopback}_enumroot-home-actemp_rep1`; `s3_isolation_{cmd,pwsh}_enumroot-home-actemp_rep1` | S3 | final S3 policy: S1 rung + toolchains + `EnumeratePaths=[C:\]` + per-container home with standard profile layout + AC temp pre-created (msvc) + host loopback ingress (loopback) | completed — msvc 2/2 (both reps), python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (screenshot, clipboard ×2, input not evaluable: see S3 readings); isolation 5/6 per shell (83 and 84 read/write DENIED; listing B OK) | logs, launch records, msbuild logs, timing.json, screenshot BMP, gui-result.txt |
+| `s3_gui_enumroot-home-actemp_rep2` | S3 GUI | final S3 policy, unchanged; owner at an unlocked, visible desktop (rep1 ran in an idle remote session) | completed — 6/6 required: window, screenshot (387 colours), clipboard host → app and app → host, `SendInput` into own text box, exit 0; build OK | log, launch records, screenshot BMP, gui-result.txt |
 | (not run) | S3 Fortran | oneAPI not installed at S3 start | not run, as the design allows | — |
 | `s4_gitbash_{start,git}_stockdll_rep1` | S4 control | stock PortableGit 2.56.1 `msys-2.0.dll`, final S3 policy, `bin\bash.exe` | completed — 0/1 each: `NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-…): 0xC0000022`, exit 0xC0000142 (matches research.md) | log, launch records |
 | `s4_gitbash_start_rep1`, `s4_gitbash_git_rep1` | S4 | patched DLL (#148 @ `684e544`), `bin\bash.exe` (Git's launcher stub) | start 1/1; git 0/1 — fork fails "unable to map fork executable at parent address, Win32 error 123" | log, launch records |
@@ -79,7 +80,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S6 online workloads | workaround | pip 2/2, NuGet + `dotnet test` 2/2, Playwright 3/3, SSH 1/1 per route | NuGet and Playwright pass only with preset all as plain egress allow (no proxy), because the proxied setup blocks loopback between processes of one container; Playwright needs the AC temp pre-create; ssh uses `StrictHostKeyChecking=accept-new` with a per-container known_hosts |
 | S7 Claude Code | workaround | TUI 1/1, `claude -p` 3/3 | `platform.claude.com` added to claude-api-only; Claude config via `CLAUDE_CONFIG_DIR` + rw `~\.claude`; Bash tool on the patched `usr\bin\bash.exe`; AC temp pre-create |
 | S8 isolation parity | workaround | cmd 24/24 (`actemp`), pwsh 24/24 (`rep2`); stop 1/1 in all three launch modes | per-container home dirs (as S3); cmd needs the AC temp pre-create for writes into `%TEMP%` (98) |
-| S3 offline workloads | pending — GUI clipboard, input injection and screenshot not evaluable while the owner is away; every other required check passes under a workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 2/6 (4 not evaluable); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
+| S3 offline workloads | workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 6/6 (`rep2`, owner at the desktop); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
 
 ### S0 baseline (`s0_baseline_rep2`)
 
@@ -177,13 +178,13 @@ Findings:
 | .NET SDK 10.0.404 | `dotnet build` + run, no package refs | pass |
 | GUI (WinForms, `UiPolicy{Disable=false, Clipboard=All, AllowInputInjection=true}`) | window titled with marker, visible, owned by the container's process | pass |
 | GUI | app exits 0 on WM_CLOSE | pass |
-| GUI | host screenshot not one uniform colour | not evaluable — 1 colour; the same app run on the host outside MXC also gives 1 colour |
-| GUI | clipboard host → app, app → host | not evaluable — `OpenClipboard` fails in the container under every ProcessContainer UI isolation setting; denial capture shows `ui: Handles`. Works on the host. The app never had the foreground (see below) |
-| GUI | `SendInput` into own text box | not evaluable — app never gets the foreground, on the host either; it skips injection rather than type into another window |
+| GUI | host screenshot not one uniform colour | pass (`rep2`: 387 colours sampled); rep1 not evaluable — 1 colour, same as a host control run |
+| GUI | clipboard host → app, app → host | pass (`rep2`: both tokens round-trip); rep1 not evaluable — `OpenClipboard` failed in the container (denial capture: `ui: Handles`) while the app lacked the foreground |
+| GUI | `SendInput` into own text box | pass (`rep2`: `MXCKEYS` typed); rep1 not evaluable — app never got the foreground, on the host either |
 | loopback | server on 127.0.0.1 and curl in one container | pass with `Ingress.HostLoopback = Allow`; without it, connect fails with WSAEACCES (10013) under every egress setting (none / all / unset) |
 | loopback | host curl → server in container | pass with `Ingress.HostLoopback = Allow` (as designed) |
 
-Why the GUI checks aren't evaluable: the session is a remote session, idle while the owner is away. A control run of the same app on the host, outside MXC, gets the same uniform screenshot and no foreground. So the desktop isn't rendering or granting foreground; MXC isn't the cause there. The clipboard differs: it fails in the container but works for the same app on the host. Windows restricts clipboard access by AppContainer processes to the foreground app (my inference, medium confidence), so it can't be judged until the app can get the foreground. To finish S3: re-run `drivers/s3.py --only gui --variant enumroot-home-actemp "--extra=--enumerate|C:\|@home"` with the owner at an unlocked, visible desktop.
+GUI rep1 vs rep2: rep1 ran in a remote session, idle while the owner was away. A control run of the same app on the host, outside MXC, got the same uniform screenshot and no foreground, so the desktop wasn't rendering or granting foreground. Rep2, same policy and driver, with the owner at an unlocked, visible desktop, passed every GUI check. The clipboard failing in rep1 only in the container fits Windows restricting AppContainer clipboard access to the foreground app (inference, medium confidence; rep2 is consistent with it but doesn't prove it). Spec consequence: a contained GUI app needs a live, unlocked desktop, like any app that needs the foreground.
 
 Build time (`s3_msvc_enumroot-home-actemp_rep2` / `_rep3`, `timing.json`): container clean build median 10.7 / 10.6 s (3 builds each; includes launch, the AC-temp pre-step and VsDevCmd) vs host 7.5 s → build time ratio 1.45 / 1.40. Under the 1.5 flag, but close. The host side ran the identical cmd line minus the pre-step.
 
@@ -301,7 +302,7 @@ Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, di
 
 - S3 driver bug fixed between plain and workaround runs: the venv's python is launched by absolute path. MXC resolves a relative program path against the launcher's cwd, not the container's.
 - S3's GUI app is built in the container (`dotnet build`), because the design doesn't say where. Recorded as an optional check.
-- Stage order: S4 started while S3's GUI checks were still pending (not evaluable without the owner at the desktop), against "take a verdict after every stage before starting the next". Reason: the owner was away, and S4 doesn't depend on S3's GUI result. If the GUI checks later end in `blocker`, the answer is No regardless of S4.
+- Stage order: S4 started while S3's GUI checks were still pending (not evaluable without the owner at the desktop), against "take a verdict after every stage before starting the next". Reason: the owner was away, and S4 doesn't depend on S3's GUI result. If the GUI checks later end in `blocker`, the answer is No regardless of S4. Resolved: they passed 6/6 (`s3_gui_enumroot-home-actemp_rep2`).
 
 - S4 build: the PR head SHA is passed to `configure` literally, because the MSYS environment has no `git`. The CI does the same via `$GITHUB_SHA`.
 - S4 install-time step: PortableGit's `post-install.bat` ran once on the host. One of its steps tried to write into `C:\Program Files\Git` and was refused (not elevated); nothing there changed (checked by modification time).
@@ -318,9 +319,9 @@ Resolution, found later in the timebox (`s4_git-bash_ptybridge-fixed_rep3/4`, di
 
 ## Answer
 
-Pending — S0–S2 and S4–S8 have verdicts; S3 pending its GUI checks; S9's 8 h heartbeat running (started 17:25), its console-close and sleep/resume observations need the owner.
+Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep3` running (started 19:24), console-close and sleep/resume observations need the owner.
 
-Where it leans, on the evidence so far (not the answer — S3 and S9 are open):
+Where it leans, on the evidence so far (not the answer — S9 is open):
 - No stage has ended `blocker`. Every stage with a verdict passed, some only with workarounds that meet the design's rules. S4's fork reliability is 300/300 on every pattern; S1's rung and every later policy keep 83 and 84 DENIED.
-- One open item could still decide it: S3's GUI clipboard (fails only in the container; foreground-gated by inference) plus the screenshot and input-injection checks that can't be judged without the owner at the desktop.
+- S3's GUI checks, the last open item that could have decided it, passed 6/6 with the owner at the desktop.
 - Independently of the stage verdicts, S6 found that the proxied presets block loopback inside a container (`claude-api-only` included), with no exception possible in SDK 1.1.0. The design's checks only run that workload under preset `all`, so it doesn't decide the answer, but it limits what a `claude-api-only` sandbox can run. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
