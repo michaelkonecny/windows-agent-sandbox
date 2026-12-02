@@ -67,7 +67,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | `s9_close_conpty_rep1` | S9 console close | launcher in a pseudo console (S2 harness, no kill-on-close job); container `cmd` + background python heartbeat every 5 s; `ClosePseudoConsole` (what a terminal does when its tab or window closes); watched 120 s; launcher rebuilt into `bin\` with the S4 fixes | completed — record only (see S9 readings) | log, timeline.json, close-heartbeat.log, session text |
 | `s9_close_conhost_rep1` | S9 console close | launcher in a classic conhost window; `WM_CLOSE` to that window (the X button) | abandoned — driver bug: `cmd /k "start "" /b …"` quoting never started the heartbeat; cmd and launcher did die on close | log, timeline.json |
 | `s9_close_conhost_rep2` | S9 console close | as rep1, heartbeat started from a batch file | completed — record only (see S9 readings) | log, timeline.json, close-heartbeat.log |
-| `s9_heartbeat_rep4` | S9 | 8 h, same setup as rep2, launcher rebuilt into `bin\`; started 23:59 on 2026-12-01; owner keeps the host notebook awake | running | (in progress) |
+| `s9_heartbeat_rep4` | S9 | 8 h, same setup as rep2, launcher rebuilt into `bin\`; started 23:59 on 2026-12-01; owner keeps the host notebook awake | completed — 2/2: 480 heartbeat lines (≥ 475), largest gap 61 s (≤ 180 s); no clock jumps (Kernel-General event 1) during the run; ended 07:59:34 | log, heartbeat.log, session text, checks.json |
 | `s5_pwsh_96_rep1` | S5 optional 96 | claude-api-only container sends register/stop to the proxy control port | completed — control port unreachable from the container (WSAEACCES); example.com still refused; proxy still serving | log, launch record, `s5-proxy-96-*.log` |
 
 ## Readings
@@ -85,6 +85,7 @@ Common settings, all runs: launcher `poc/mxc-feasibility/bin/mxclaunch.exe` (spi
 | S7 Claude Code | workaround | TUI 1/1, `claude -p` 3/3 | `platform.claude.com` added to claude-api-only; Claude config via `CLAUDE_CONFIG_DIR` + rw `~\.claude`; Bash tool on the patched `usr\bin\bash.exe`; AC temp pre-create |
 | S8 isolation parity | workaround | cmd 24/24 (`actemp`), pwsh 24/24 (`rep2`); stop 1/1 in all three launch modes | per-container home dirs (as S3); cmd needs the AC temp pre-create for writes into `%TEMP%` (98) |
 | S3 offline workloads | workaround | msvc 2/2, python 2/2, dotnet 2/2, loopback 2/2, gui 6/6 (`rep2`, owner at the desktop); Fortran not run | S2's `EnumeratePaths=[C:\]`; per-container home (rw dir, `USERPROFILE`/`HOME`/`APPDATA`/`LOCALAPPDATA`/`TEMP`/`TMP`/`DOTNET_CLI_HOME`/`NUGET_PACKAGES` pointed into it, standard profile layout, short path); container creates its own AppContainer temp dir before MSBuild; `Ingress.HostLoopback = Allow` for loopback inside one container |
+| S9 long run | pass | heartbeat 2/2 (`rep4`: 480 lines, largest gap 61 s); console close and sleep/resume are record-only (see S9 readings) | — |
 
 ### S0 baseline (`s0_baseline_rep2`)
 
@@ -306,7 +307,7 @@ Console close (record only; launcher verb `shell`, stdio inherited; container `c
 
 VM pauses (`s9_heartbeat_rep2`, `_rep3`): five whole-VM pauses of 2.6–39 min (host notebook asleep; guest clock jumps, Kernel-General event 1). After every pause the container and its 60 s heartbeat carried on unaided; no restart, no lost process. A hypervisor pause, not a guest OS sleep: the guest never ran its suspend/resume path.
 
-8 h heartbeat: `s9_heartbeat_rep4` running (started 23:59, host kept awake).
+8 h heartbeat (`s9_heartbeat_rep4`, host kept awake, `TimeoutMs` unset): 480 lines in 8 h, largest gap 61 s, no clock jumps. Pass.
 
 Sleep/resume of the machine: not observed; this VM has no sleep states (see Deviations).
 
@@ -345,9 +346,33 @@ Sleep/resume of the machine: not observed; this VM has no sleep states (see Devi
 
 ## Answer
 
-Pending — S0–S8 have verdicts; S9 open: 8 h heartbeat `rep4` running (started 23:59, host kept awake); console close recorded (container ends with its console); sleep/resume deferred to a physical machine (see Deviations).
+Criterion (from `experiment.md`, What counts as an answer): "Yes if: every stage S0–S9 ends `pass` or `workaround`, with S1's chosen rung keeping 83 and 84 DENIED and S4's fork reliability at 300/300 on every pattern."
 
-Where it leans, on the evidence so far (not the answer — S9 is open):
-- No stage has ended `blocker`. Every stage with a verdict passed, some only with workarounds that meet the design's rules. S4's fork reliability is 300/300 on every pattern; S1's rung and every later policy keep 83 and 84 DENIED.
-- S3's GUI checks, the last open item that could have decided it, passed 6/6 with the owner at the desktop.
-- Independently of the stage verdicts, S6 found that the proxied presets block loopback inside a container (`claude-api-only` included), with no exception possible in SDK 1.1.0. The design's checks only run that workload under preset `all`, so it doesn't decide the answer, but it limits what a `claude-api-only` sandbox can run. S5–S7 ran before S3/S4 verdicts were settled (see the stage-order deviation above).
+Answer: Yes. On this machine, a C# launcher on `Microsoft.Mxc.Sdk` 1.1.0 gives an interactive sandboxed shell in which Claude Code and the listed developer workloads work, with today's isolation checks still passing, and no blocker the rewrite can't work around.
+
+| criterion | reading |
+| --- | --- |
+| stage verdicts S0–S9 | pass: S0, S1, S5, S9; workaround: S2, S3, S4, S6, S7, S8; blocker: none |
+| 83 (host secret) and 84 (other workspace) under S1's rung and every later policy | DENIED in every isolation run (S1, S3, S4, S8; cmd, pwsh, powershell, git-bash) |
+| S4 fork reliability | 300/300 on each of 5 patterns (one run) |
+| time to prompt, median (flag above 3 s) | cmd 0.5 s, pwsh 1.8 s, git-bash 2.6 s — no flag; git-bash closest |
+| build time ratio, container / host (flag above 1.5) | 1.45 and 1.40 (two runs) — no flag, but within 0.1 of it |
+
+Uncertainty: single machine (a Hyper-V VM, Windows build 26300), mostly one repeat per check; S4 interactive and S3 msvc had two. The verdicts are pass counts, not estimates, so there's no spread to report; what's uncertain is generalisation to other builds and physical hardware.
+
+Still open, not affecting the answer:
+- Fortran (oneAPI not installed) — not run.
+- Sleep/resume of the machine — not observable on this VM; to run on a physical machine. Five whole-VM pauses (2.6–39 min) were survived unaided.
+
+What it changes — the rewrite can go ahead on MXC; the spec has to carry the workarounds and findings:
+- Enable UI (`UiPolicy.Disable=false`); with UI disabled, S1's programs failed to start with 0xC0000142 (`ConvertToGui` denied).
+- Grant list rights on `C:\` (`EnumeratePaths`). Cost: the container sees every file and folder name on the drive. No deny on an ancestor of the workspace (breaks MSBuild).
+- Give each container its own home with a standard profile layout and a short path; have the container create its AppContainer temp dir as its first step (moniker random per launch).
+- Ship the patched msys2-runtime and the pty bridge (`ptybridge.exe` + launcher relay) for Git Bash; report the Cygwin-on-ConPTY hang to #148.
+- Add `platform.claude.com` to `claude-api-only`.
+- Decide the `~\.claude` grant: rw access lets the contained agent edit the host's hooks — a sandbox escape route via the next unsandboxed Claude Code run.
+- Proxied presets block loopback inside the container (no SDK 1.1.0 exception): `dotnet test`, Playwright and any local server only work under plain egress `all`. Limits what a `claude-api-only` sandbox can run.
+- Closing the hosting console ends the container within 2 s; agent tasks meant to outlive their terminal need a detached launch mode.
+- Test the launcher's relay under a real console (ConPTY harness), where its stream and handle bugs showed up.
+
+Process caveat: stages ran out of the design's order while the owner was away (see Deviations). S7 used S4's patched bash before S4's verdict; S4 later passed (workaround), so no verdict rests on an unsettled one.
