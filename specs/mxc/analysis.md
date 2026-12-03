@@ -104,7 +104,7 @@ Kept from today's spec:
 
 Each with my lean; the spec needs an answer.
 
-- [ ] Mount targets — drop `target`; containers see real paths, shell starts in the project dir? Lean: yes (Mounts option A). Config migration: ignore `target` with a warning.
+- [x] Mount targets — decided 2026-12-03: drop `target`. Mounts become `{source, mode: rw|ro}` grants at real host paths; the shell starts in the project dir. Why: no recorded use case ever needed relocation — `target` came from the devcontainer analogy in [draft.md](../draft.md) and the first shared-account design. Real paths keep absolute paths valid on both sides (venvs, build caches, tool output) and need no link state. Relocating host files (e.g. a dotfile into the sandbox home) can come later as a separate copy-in feature if a need shows up. Config migration: ignore `target` with a warning.
 - [ ] Register / unregister — keep as verbs (record + home dir + Git Bash post-install per sandbox?), or fold into `start` (create on first start) and a `rm`? Lean: keep both; a home dir with logins and caches is state worth an explicit create/remove.
 - [ ] Install elevation — nothing machine-wide remains (no group, no WFP rules, no system-path deny ACEs — AppContainers can't write there). Drop elevation from every verb? Lean: yes, pending one check that test 85 (writes to system paths) still DENIES without our ACEs — the experiment's policy didn't run 85.
 - [ ] `C:\` name listing — accept, document as a known limitation? Lean: accept under the threat model; spike whether `EnumeratePaths` on each ancestor dir alone (not `C:\`) is non-recursive and still enough for cmd and MSBuild.
