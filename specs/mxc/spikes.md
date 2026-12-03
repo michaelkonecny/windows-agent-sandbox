@@ -2,7 +2,20 @@
 
 Last updated: 2026-12-03
 
-Spikes listed in [analysis.md](analysis.md) (Recommendation), run before the spec is rewritten. Machine: the experiment's VM (Windows 11 build 26300), `Microsoft.Mxc.Sdk` 1.1.0, spike launcher `poc/mxc-feasibility/bin/mxclaunch.exe`.
+Spikes listed in [analysis.md](analysis.md) (Recommendation), run before the spec is rewritten.
+
+| spike | verdict |
+| --- | --- |
+| narrower list grant | feasible: `EnumeratePaths=[C:\]` + sibling denies; shells, MSVC, Claude Code pass |
+| MXC leftover ACEs | none: grants aren't ACEs |
+| read-only `.sandbox\` inside the rw project | holds |
+| system paths read-only without our deny ACEs (85) | holds |
+| Store pwsh under a Program Files grant | holds |
+| host logins linked into the profile | junction/hardlink work for read-only logins; atomic saves break hardlinks → Claude Code via `CLAUDE_CODE_OAUTH_TOKEN` |
+| git credential and ssh-agent relays | feasible over pipes locked to the container's package SID |
+| proxy port per sandbox | feasible: container reaches only its own proxy port |
+| `gh` login inside a container | not run — `gh` isn't installed on the VM |
+| NativeAOT | not run — deferred by decision (analysis, Distribution) | Machine: the experiment's VM (Windows 11 build 26300), `Microsoft.Mxc.Sdk` 1.1.0, spike launcher `poc/mxc-feasibility/bin/mxclaunch.exe`.
 
 Run root: `C:\Users\michael\code\experiments_output\mxc-spikes` — run dirs below are relative to it. Scripts: `poc/mxc-spikes/` (gitignored).
 
@@ -33,7 +46,19 @@ Findings:
 
 Still visible with sibling denies: the names directly inside `C:\`, `C:\Users` (user names), `~` (top-level profile entries such as `.ssh`, `Documents`), every folder on the path to a grant (e.g. `~\code` shows all project folder names), `~\AppData\Local` (app names, on the path to per-user Python), plus whatever default ACLs already expose (`C:\Windows`, Program Files). Folders created after launch in an ancestor aren't denied until the next start.
 
-Not tested: Tab completion (102) and cmd interactive use under the narrow listing (only VsDevCmd's absolute-path calls); pwsh, git-bash and Claude Code under it.
+Shells and Claude Code under the narrow listing (each feasibility driver rerun with sibling denies computed from its own final policy, 152–186 entries; run dirs `s2_{cmd,pwsh}_enumroot-psrl-denysib_rep2`, `s2_isolation_*_denysib_rep2`, `s4_git-bash_ptybridge-denysib_rep1`, `s7_{tui,print}_allow-platform-denysib_rep1`):
+
+| workload | required checks passed / total | time to prompt, median (before → now) |
+| --- | --- | --- |
+| cmd interactive (100, 102 incl. Tab completion, 103 ×3, 104, 105, 106) | 8/8 | 0.5 s → 0.66 s |
+| pwsh interactive | 8/8 | 1.8 s → 1.86 s |
+| git-bash interactive via the pty bridge | 6/6 | 2.6 s → 2.67 s |
+| isolation 82/83/84, cmd and pwsh | 6/6 each — listing B's workspace now DENIED too | — |
+| Claude Code TUI, `claude -p` | 1/1, 3/3 | input prompt 9.4 s |
+
+A first S2 attempt (`_rep1`) failed every interactive check: the launch line typed into the host cmd was 8,546 characters, over cmd's 8,191 limit ("The input line is too long"). A harness limit, not MXC's — the spike launcher now reads options from a response file (`@file`); the real sbx builds its request in-process.
+
+The deny count grows with the number of folders on the path (here `~\code` holds ~40 projects and the spike root dozens of run dirs).
 
 Verdict for the spec: feasible. Compute sibling denies at each start from the grant list; skip junctions and default-readable trees; build the environment from scratch. Residual leak: names one level inside each ancestor.
 
