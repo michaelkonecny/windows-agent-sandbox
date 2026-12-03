@@ -56,7 +56,7 @@ Kept from today's spec:
 | Goal | keep | — |
 | Architecture (engine + TUI) | keep, restate | C# engine library + CLI; Terminal.Gui v2 TUI |
 | Sandbox lifecycle | change | No accounts, bind links, group or WFP rules. Install: Git bundle + checks, likely no elevation. Register: record + home dir. Start: build MXC request, launch. See open questions |
-| Configuration — mounts | change | `target` has no meaning without bind links: the container sees host paths as they are. Mounts become grants: path + `ro`/`rw` |
+| Configuration — mounts | change | Mounts become grants at real host paths: `source` + `mode` (`rw`/`ro`). `target` only for links into the sandbox profile (login reuse) |
 | Configuration — shell | change | `git-bash` = bundled PortableGit with the patched runtime, not `C:\Program Files\Git` |
 | Configuration — network presets | change | `none`: MXC egress deny. `claude-api-only`: MXC per-container proxy → our proxy, + `platform.claude.com`. `all`: MXC egress allow, no proxy (proxy blocks in-container loopback) |
 | Filesystem isolation | change | AppContainer per session + MXC grants. Reads limited to the grant list (today: whatever a standard user can read). Names on the whole drive visible |
@@ -130,6 +130,6 @@ Each with my lean; the spec needs an answer.
 
 ## Recommendation
 
-Go with ProcessContainer, one container per session, real-path mounts, PID-lookup proxy routing (port-per-sandbox as a spike), per-sandbox home holding all tool config, no elevation anywhere. Write the spec from the section map above; carry every workaround in Constraints as a spec requirement with its experiment reference, so the next MXC or Git release can be checked against it.
+Go with ProcessContainer, one container per session, real-path project mounts, PID-lookup proxy routing (port-per-sandbox as a spike), a sandbox profile per (folder, config) with cherry-picked host logins linked in or relayed, a history store instead of registered sandboxes, no elevation anywhere. Write the spec from the section map above; carry every workaround in Constraints as a spec requirement with its experiment reference, so the next MXC or Git release can be checked against it.
 
 Spikes before or during `/architecture`: narrower list grant (ancestors only) instead of `EnumeratePaths=[C:\]`; Program Files grant vs `WindowsApps`, and whether `ProgramData` is needed; hardlink (file) and junction (dir) into the sandbox profile honoured under MXC grants, incl. a Claude Code token refresh writing through; git credential relay; ssh-agent relay; `gh` login inside a container (keyring vs file fallback); ro `<project>\.sandbox\` inside the rw project grant holds; test 85 without our ACEs; non-recursive `EnumeratePaths` on ancestors; proxy port per sandbox; Claude Code login inside a container; whether MXC leaves ACEs on granted paths after a session (not inspected in the experiment).
