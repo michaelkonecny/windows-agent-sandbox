@@ -105,3 +105,26 @@ Verdict for the spec:
 - Junction (folder) and hardlink (file) work for logins that are only read: SSH keys, read-only config files. Grant junction targets explicitly; a hardlink needs no host-path grant.
 - Don't hardlink files a tool rewrites by atomic save. For Claude Code use `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, injected as an env var — the config needs a way to name a host-side token source (not the token itself).
 - Remove links without following them when deleting a profile (junction: remove the link; hardlink: delete the name).
+
+## Credential relays over named pipes (git, ssh-agent)
+
+Question: can the session's host process serve credentials to the sandbox over a named pipe that only that one container can open — the Dev Containers model?
+
+Runs: `pipe-reach_rep2` (reachability), `relays_rep1` (end to end). Host stubs only — no real Git Credential Manager or ssh-agent involved (the host's `ssh-agent` service is disabled here; enabling it needs admin).
+
+Pipe reachability (DACL as SDDL, plus a low-integrity write label, since AppContainers run at low integrity):
+
+| pipe DACL | container X connects | container Y connects |
+| --- | --- | --- |
+| host user + SYSTEM only (control) | DENIED | DENIED |
+| + `ALL APPLICATION PACKAGES` | OK | OK |
+| + X's package SID only | OK | DENIED |
+
+End to end (`relays_rep1`; S4 policy: patched Git bundle, per-container profile, AC temp pre-create):
+- The host read the container's package SID from its process token (pid from the launcher), then created both pipes for that SID only. Pipe names were fixed before the launch and passed in env vars; the pipes appeared after the container started.
+- Git: `git credential fill` inside the sandbox, `credential.helper` = a small helper that forwards git's request over the pipe → host stub answered → git printed `username=sbx-dummy` / `password=dummy-…`. The helper ran through the bundle's `sh` (git runs helpers via the shell).
+- SSH: Windows OpenSSH `ssh-add -l` with `SSH_AUTH_SOCK=\\.\pipe\<name>` → stub agent got `SSH_AGENTC_REQUEST_IDENTITIES` and answered no keys → "The agent has no identities."
+
+Not tested: forwarding to the real ssh-agent and real `git credential fill` (byte relay and a host command — no MXC involvement); git over ssh end to end. Git Bash's bundled ssh is MSYS OpenSSH, which reads `SSH_AUTH_SOCK` as a Cygwin socket path, not a pipe — point git at Windows OpenSSH (`core.sshCommand`) for the relay (inference from how MSYS ssh works, not tested).
+
+Verdict for the spec: feasible. Per session: choose pipe names before launch, pass them in env vars, create the pipes after spawn with a DACL for the container's package SID only (never `ALL APPLICATION PACKAGES` — every container on the machine could connect). The relay lives in `sbx start`. Host prerequisite for SSH: the OpenSSH `ssh-agent` service running with keys added — one-time setup by the user, admin needed (as Dev Containers require).
