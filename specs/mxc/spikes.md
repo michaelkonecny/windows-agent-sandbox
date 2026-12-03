@@ -74,3 +74,34 @@ Run: `pf-pwsh_rep1`. Policy: as above, no grant on pwsh's own folder.
 Result: `pwsh.exe -NoProfile -c "'PWSH OK'"` → exit 0, prints `PWSH OK`.
 
 Verdict: holds. The broad read-only defaults need no pwsh-specific grant.
+
+## Host logins linked into the sandbox profile
+
+Question: does a hardlink (file) or junction (folder) in the sandbox profile give the sandbox a host login under MXC's grants, do writes reach the host copy, and can the sandbox make links of its own to escape?
+
+Runs: `links_profile-only_rep1/2`, `links_granted_rep1` (dummy files only). Profile P granted rw; `P\.claude\.credentials.json` hardlinked to host file H; `P\.ssh` junctioned to host folder K; a host secret folder S never granted. Arms: profile-only (H and K ungranted), granted (+ H rw, K ro).
+
+| operation from inside | profile-only | granted |
+| --- | --- | --- |
+| read H through the hardlink | OK | OK |
+| append through the hardlink (lands in H on the host) | OK | OK |
+| read H by its host path | DENIED | OK |
+| read a file in K through the junction | DENIED | OK |
+| write into K through the junction | DENIED | DENIED (K ro) |
+| atomic save over the hardlinked file (write temp, rename over) | OK — but breaks the link: H keeps the old content, P gets a new file | same |
+| create a junction from P to S (`CreateJunction`) | DENIED (empty folder left, no reparse point) | DENIED |
+| hardlink S's file into P | DENIED (5) | DENIED |
+
+Findings:
+- MXC checks access by path: a hardlink inside a granted folder reaches the linked file with no grant on its host path. A junction is checked against its target — the target needs its own grant.
+- The sandbox can't create junctions or hardlinks to ungranted places, so links stay something only sbx makes.
+- An atomic save silently splits a hardlink from the host file.
+
+Claude Code's save method (run `claude-write-mode_rep1`, host only, scratch `CLAUDE_CONFIG_DIR`, dummy hardlinks, not logged in): `.claude.json` was rewritten by atomic replace — the link broke and the dummy host file stayed untouched. `.credentials.json` wasn't written (no login). Its refresh path isn't documented ("Claude Code manages `.credentials.json` through `/login` and `/logout`" — [Authentication](https://code.claude.com/docs/en/authentication.md)); assume the same atomic save (inference). A hardlinked Claude login would then split from the host copy at the first token refresh; if refresh tokens rotate, one side ends up logged out.
+
+Documented alternative: `claude setup-token` — "generate a one-year OAuth token … It does not save the token anywhere; copy it and set it as the `CLAUDE_CODE_OAUTH_TOKEN` environment variable" (same page). Needs a Pro, Max, Ultra, Team or Enterprise plan. Ranks below `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`, above `/login` credentials. No file, no refresh write.
+
+Verdict for the spec:
+- Junction (folder) and hardlink (file) work for logins that are only read: SSH keys, read-only config files. Grant junction targets explicitly; a hardlink needs no host-path grant.
+- Don't hardlink files a tool rewrites by atomic save. For Claude Code use `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, injected as an env var — the config needs a way to name a host-side token source (not the token itself).
+- Remove links without following them when deleting a profile (junction: remove the link; hardlink: delete the name).
