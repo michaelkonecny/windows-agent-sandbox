@@ -36,3 +36,41 @@ Still visible with sibling denies: the names directly inside `C:\`, `C:\Users` (
 Not tested: Tab completion (102) and cmd interactive use under the narrow listing (only VsDevCmd's absolute-path calls); pwsh, git-bash and Claude Code under it.
 
 Verdict for the spec: feasible. Compute sibling denies at each start from the grant list; skip junctions and default-readable trees; build the environment from scratch. Residual leak: names one level inside each ancestor.
+
+## Read-only `.sandbox\` inside the read-write project
+
+Question: with `<project>\.sandbox\` granted read-only inside the project's read-write grant, can the sandbox change its own config?
+
+Run: `ro-sandbox_rep1`. Policy: project rw, `.sandbox\` ro, read-only defaults, `EnumeratePaths=[C:\]`.
+
+| operation from inside the sandbox | result |
+| --- | --- |
+| read `config.json` | OK |
+| append to `config.json` | DENIED |
+| create another file in `.sandbox\` | DENIED |
+| delete `config.json` | DENIED |
+| rename `config.json` | DENIED |
+| rename the `.sandbox` folder away (to recreate it) | DENIED |
+| write elsewhere in the project | OK |
+
+Host check afterwards: `.sandbox\config.json` unchanged. Verdict: holds — the more specific read-only grant wins over the project's read-write grant, including for renaming the folder itself.
+
+## System paths stay read-only without our deny ACEs (test 85)
+
+Question: the per-account design added deny ACEs at install so sandboxes couldn't write `C:\Windows\Temp`, `C:\ProgramData`, `C:\Users\Public`. Needed under MXC?
+
+Run: `sys-writes_rep2`. Policy: workspace rw, read-only defaults (`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`), `EnumeratePaths=[C:\]`. This VM never ran `sbx install`, so no deny ACEs exist.
+
+Result: creating a file is DENIED in `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`, `C:\Users\Public` and `C:\`; OK in the workspace. `C:\ProgramData` and `C:\ProgramData\Microsoft\VisualStudio` are listable (S3's MSVC build reads VS's instance data there without a grant).
+
+Verdict: holds. No install-time ACL change needed; supports the no-elevation decision.
+
+## Store pwsh under a `C:\Program Files` read-only grant
+
+Question: does granting `C:\Program Files` read-only cover Store-installed pwsh, which lives in `C:\Program Files\WindowsApps\…` with its own ACL?
+
+Run: `pf-pwsh_rep1`. Policy: as above, no grant on pwsh's own folder.
+
+Result: `pwsh.exe -NoProfile -c "'PWSH OK'"` → exit 0, prints `PWSH OK`.
+
+Verdict: holds. The broad read-only defaults need no pwsh-specific grant.
