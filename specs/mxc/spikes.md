@@ -106,6 +106,24 @@ Verdict for the spec:
 - Don't hardlink files a tool rewrites by atomic save. For Claude Code use `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, injected as an env var — the config needs a way to name a host-side token source (not the token itself).
 - Remove links without following them when deleting a profile (junction: remove the link; hardlink: delete the name).
 
+## Proxy port per sandbox
+
+Question: with MXC's per-container proxy set to `127.0.0.1:P1`, can the container reach other loopback ports — another sandbox's proxy, or any host listener? If not, the proxy can tell sandboxes apart by the port they connect to, with no PID → job lookup.
+
+Run: `proxy-ports_rep2`. Three host listeners; container with `--net proxy:P1` (+ the ingress settings the SDK requires) opens raw TCP to each.
+
+| destination | result |
+| --- | --- |
+| P1, its own proxy | OK (host listener saw the connection) |
+| P2, another listening "proxy" port | DENIED |
+| P3, another listening loopback port | DENIED |
+
+MXC's docs agree: the per-container WFP "permits the MXC client container to connect only to the configured loopback address and port" ([ProcessContainer networking](https://raw.githubusercontent.com/microsoft/mxc/main/docs/backends/process-container/networking.md)); schema.md is less clear about the no-`allowedProxyPeer` mode — the run above is that mode, and it held.
+
+`allowedProxyPeer` (in the SDK as `ProcessContainerNetworkPolicy.AllowedProxyPeer`): names a proxy running as a packaged app or AppContainer profile, so the container can reach it "without opening general host-loopback access" (same page). Not applicable while our proxy runs as the host user, so proxied presets keep `Ingress.HostLoopback = Allow` and `Ingress.Default = Allow`. Which direction hostLoopback opens on this build isn't documented ("supported directions depend on the Windows build"); worth a later check whether host processes can connect into a proxied container's listeners.
+
+Verdict for the spec: one proxy port per running session (or per sandbox), named in its `NetworkProxy`; the proxy maps port → policy. Drops the named-job registration and the PID lookup (`GetExtendedTcpTable`) that S5 needed.
+
 ## Credential relays over named pipes (git, ssh-agent)
 
 Question: can the session's host process serve credentials to the sandbox over a named pipe that only that one container can open — the Dev Containers model?
