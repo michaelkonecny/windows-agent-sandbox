@@ -27,6 +27,7 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 Native:
 - ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
 
+
 ## Principles
 
 - Fail-safe — deny by default; the spec owns the defaults.
@@ -220,22 +221,57 @@ External edges:
 - Bundle → `post-install.bat` (host, at install)
 - Container → ContainerInit → shell (→ ptybridge → bash)
 
-```
-        ┌─────┐   ┌─────┐
-        │ Cli │   │ Tui │              Sbx.exe, host side
-        └──┬──┘   └──┬──┘
-           └────┬────┘
-            ┌───▼────┐
-            │ Engine │  hub
-            └───┬────┘
-  ┌───────┬─────┼───────┬──────────┬──────────┬─────────┬──────────┐
-Config   Profiles     Policy──ListingDenies  SessionEnv  Proxy  Sessions
-                                   │                                     
-                               Shells──Bundle         Terminal──▶Containers──▶ MXC SDK
-                                                                     │
-        Interop (leaf: Profiles, SessionEnvironment, Terminal, Sessions)
-  ───────────────────────────────────────────────────────── container boundary
-        ContainerInit (Sbx.exe) ──▶ shell  [git-bash: ptybridge ──▶ bash]
+Solid arrows: code dependencies (caller → callee). Dotted: runtime links across the container boundary.
+
+```mermaid
+flowchart TD
+    subgraph entry["Entry points — sbx.exe, host side"]
+        Cli
+        Tui
+    end
+
+    Engine{{Engine}}
+
+    subgraph core["Core — Sbx.Engine"]
+        SessionEnvironment
+        Policy
+        Config
+        Profiles
+        Sessions
+        Terminal
+        Proxy
+        ListingDenies
+        Shells
+        Bundle
+        Containers
+        Interop
+    end
+
+    subgraph inside["Inside the container"]
+        ContainerInit["ContainerInit — sbx.exe"]
+        ptybridge["ptybridge — C"]
+    end
+
+    MXC[("MXC SDK")]
+    Net(("network"))
+
+    Cli --> Engine
+    Tui --> Engine
+    Engine --> Config & Profiles & Sessions & Policy & SessionEnvironment & Proxy & Terminal & Containers & Shells & Bundle
+    SessionEnvironment --> Policy & Shells & Interop
+    Policy --> Config & ListingDenies & Shells & Bundle
+    Config --> Shells
+    Shells --> Bundle
+    Terminal --> Containers & Interop
+    Profiles --> Interop
+    Sessions --> Interop
+    ContainerInit --> Interop
+    Containers --> MXC
+    Proxy --> Net
+
+    Containers -.->|spawns| ContainerInit
+    ContainerInit -.->|"runs (git-bash)"| ptybridge
+    Terminal -.->|VT relay| ptybridge
 ```
 
 Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
