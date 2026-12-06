@@ -40,7 +40,7 @@ public sealed class BundleTests : IDisposable
         var data = new DataFolder(Path.Combine(root, "data"));
         Directory.CreateDirectory(install.GitRoot);
         string counter = Path.Combine(root, "runs.txt");
-        File.WriteAllText(install.PostInstall, $"@echo run>>\"{counter}\"\r\n@exit /b 0\r\n");
+        File.WriteAllText(install.PostInstall, $"@echo run>>\"{counter}\"\r\n@del \"%~f0\" & exit /b 0\r\n");   // deletes itself, like PortableGit's
         var installer = new BundleInstaller(install, data);
         Assert.False(installer.IsInstalled);
 
@@ -50,6 +50,23 @@ public sealed class BundleTests : IDisposable
         Assert.True(installer.IsInstalled);
         Assert.True(File.Exists(data.InstalledMarker));
         Assert.Single(File.ReadAllLines(counter));
+    }
+
+    [Fact]
+    [Trait("Category", "integration")]
+    public void PostInstallSeesOnlyTheBundlesToolsOnPath()
+    {
+        var install = new InstallLayout(Path.Combine(root, "install"));
+        var data = new DataFolder(Path.Combine(root, "data"));
+        Directory.CreateDirectory(install.GitRoot);
+        string seen = Path.Combine(root, "path.txt");
+        File.WriteAllText(install.PostInstall, $"@echo %PATH%>\"{seen}\"\r\n@del \"%~f0\"\r\n");
+
+        new BundleInstaller(install, data).Install();
+
+        var entries = File.ReadAllText(seen).Trim().Split(';');
+        Assert.Equal(Path.Combine(install.GitRoot, "ucrt64", "bin"), entries[0]);
+        Assert.DoesNotContain(entries, e => e.Contains(@"Program Files\Git", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
