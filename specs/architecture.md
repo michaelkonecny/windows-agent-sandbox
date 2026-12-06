@@ -53,17 +53,22 @@ Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; t
 
 ## Modules
 
-Sixteen .NET modules — thirteen in the engine library (`Sbx.Engine`), three in the executable (`Sbx`) — plus the native ptybridge.
+Continuation from Module overview.
 
-Summarised in Module overview; one card each below.
+### Bundle
 
-### Interop
+Role: know sbx's install folder and the Git bundle in it.
 
-Role: Win32 access the engine needs beyond .NET's own APIs.
-
-- Holds: CsWin32-generated P/Invoke (`NativeMethods.txt`) and thin safe wrappers: console modes and code pages, `CreateEnvironmentBlock` for the current user, junction creation/inspection/removal (reparse points), hardlink creation and file identity (`GetFileInformationByHandle`), named events, process start time and termination, `SetConsoleCtrlHandler`.
-- Notes: wrappers return .NET types and throw `Win32Exception`; no sandbox concepts.
+- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
 - Depends on: nothing.
+
+### Engine
+
+Role: the facade CLI and TUI call; sequences the core modules.
+
+- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
+- Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
+- Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, SessionRunner, Sessions.
 
 ### Config
 
@@ -81,19 +86,37 @@ Role: the sandbox store — one entry file and one profile folder per sandbox (s
 - Notes: no lock — one sandbox always gets the same id, so racing first starts create the same folder and entry. Entry writes go to a temp file, then rename. A link's identity check is the file ID of link and source (hardlink) or the reparse target (junction).
 - Depends on: Interop.
 
+### Sessions
+
+Role: track live sessions and stop them.
+
+- Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
+- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
+- Depends on: Interop.
+
+### Proxy
+
+Role: one session's HTTP proxy for proxied presets.
+
+- Holds: loopback listener on a free port, `CONNECT` tunnelling with SNI read from the ClientHello, plain-HTTP absolute-form `GET` forwarding, the preset's lists (Anthropic domains incl. `platform.claude.com` for `CONNECT`; certificate-authority hosts for plain `GET`), refusal of everything else, per-session decision log.
+- Runs in: the session host, one per session — MXC pins a proxied container to the one proxy endpoint in its request.
+- Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: created with one policy, disposed with the session. Ports the decision logic of `sbx/proxy.py`.
+- Depends on: nothing.
+
+### ContainerLauncher
+
+Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
+
+- Holds: container spec → `ContainerRequest` (`FilesystemPolicy`, `ProcessContainer` containment with `EnumeratePaths`, `UiPolicy`, `NetworkPolicy` incl. the ingress settings proxied presets need, `InheritDefaultEnvironment = false` + the built environment, no timeout); tier check (`BaseContainer` only, via `Probe`); spawn with inherited stdio or with pipes; platform support (`MxcPlatform`).
+- Notes: exposes `IContainerLauncher` / `IContainerProcess` so the rest is testable without MXC.
+- Depends on: nothing in sbx (MXC SDK only).
+
 ### Shells
 
 Role: know each shell kind.
 
 - Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others: the executable), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash).
 - Depends on: Bundle.
-
-### Bundle
-
-Role: know sbx's install folder and the Git bundle in it.
-
-- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
-- Depends on: nothing.
 
 ### ListingDenies
 
@@ -119,23 +142,6 @@ Role: build the container's environment block (spec, Session environment).
 - Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
 - Depends on: Interop, ContainerSpecBuilder (readability), Shells.
 
-### Proxy
-
-Role: one session's HTTP proxy for proxied presets.
-
-- Holds: loopback listener on a free port, `CONNECT` tunnelling with SNI read from the ClientHello, plain-HTTP absolute-form `GET` forwarding, the preset's lists (Anthropic domains incl. `platform.claude.com` for `CONNECT`; certificate-authority hosts for plain `GET`), refusal of everything else, per-session decision log.
-- Runs in: the session host, one per session — MXC pins a proxied container to the one proxy endpoint in its request.
-- Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: created with one policy, disposed with the session. Ports the decision logic of `sbx/proxy.py`.
-- Depends on: nothing.
-
-### ContainerLauncher
-
-Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
-
-- Holds: container spec → `ContainerRequest` (`FilesystemPolicy`, `ProcessContainer` containment with `EnumeratePaths`, `UiPolicy`, `NetworkPolicy` incl. the ingress settings proxied presets need, `InheritDefaultEnvironment = false` + the built environment, no timeout); tier check (`BaseContainer` only, via `Probe`); spawn with inherited stdio or with pipes; platform support (`MxcPlatform`).
-- Notes: exposes `IContainerLauncher` / `IContainerProcess` so the rest is testable without MXC.
-- Depends on: nothing in sbx (MXC SDK only).
-
 ### SessionRunner
 
 Role: run one session's container on the host console — spawn, connect, wait, stop.
@@ -145,21 +151,13 @@ Role: run one session's container on the host console — spawn, connect, wait, 
 - Notes: a running session is the session host + container init + shell (+ ptybridge) + the user's processes. From the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
 - Depends on: ContainerLauncher, Interop.
 
-### Sessions
+### Interop
 
-Role: track live sessions and stop them.
+Role: Win32 access the engine needs beyond .NET's own APIs.
 
-- Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
-- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
-- Depends on: Interop.
-
-### Engine
-
-Role: the facade CLI and TUI call; sequences the core modules.
-
-- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
-- Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
-- Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, SessionRunner, Sessions.
+- Holds: CsWin32-generated P/Invoke (`NativeMethods.txt`) and thin safe wrappers: console modes and code pages, `CreateEnvironmentBlock` for the current user, junction creation/inspection/removal (reparse points), hardlink creation and file identity (`GetFileInformationByHandle`), named events, process start time and termination, `SetConsoleCtrlHandler`.
+- Notes: wrappers return .NET types and throw `Win32Exception`; no sandbox concepts.
+- Depends on: nothing.
 
 ### CLI
 
