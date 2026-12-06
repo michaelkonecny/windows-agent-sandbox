@@ -88,7 +88,7 @@ Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verifie
 ### Network presets
 
 `"network"`, default `none`:
-- `none` — no TCP or UDP from the sandbox.
+- `none` — no TCP or UDP from the sandbox, over IPv4 or IPv6.
 - `claude-api-only` — HTTPS to `api.anthropic.com`, related Anthropic domains and `platform.claude.com` (OAuth token exchange and refresh), plus plain-HTTP `GET` to the certificate authorities serving them, so revocation checks pass.
 - `all` — unrestricted egress.
 
@@ -118,10 +118,14 @@ Sandbox A can't read or write sandbox B's files or profile, open B's processes, 
 
 Fail-safe by design — both layers default to "no network":
 
-1. MXC's per-container WFP egress (Windows Filtering Platform: kernel network filtering). `none`: everything denied. Proxied presets: the container can reach only its own proxy's loopback port — no other loopback port, no direct egress. `all`: egress allowed.
-2. A proxy per session (`claude-api-only`) on its own loopback port, enforcing the preset's domain list: SNI (the target domain in the TLS handshake) for `CONNECT` tunnels, the request host for plain-HTTP `GET`. No TLS interception. Anything not on the list is refused.
+1. MXC's per-container WFP egress (Windows Filtering Platform: kernel network filtering), IPv4 and IPv6. `none`: everything denied. Proxied presets: the container can reach only its own proxy's loopback port — no other loopback port, none of the host's own addresses, no direct egress. `all`: egress allowed.
+2. A proxy per session (`claude-api-only`) on its own loopback port, enforcing the preset's domain list. No TLS interception. Anything not allowed below is refused:
+   - `CONNECT` only to port 443 of a listed domain, by name — never an IP literal.
+   - Before connecting upstream, the proxy reads the TLS ClientHello; its SNI (the target domain in the TLS handshake) must equal the `CONNECT` host. No ClientHello, or no SNI → refused.
+   - Plain HTTP: only `GET` in absolute form, to port 80 of a listed certificate-authority host; a `Host` header naming another host → refused. Forwarded to the URI's host only.
+   - Upstream address: the proxy connects only to public addresses — a listed name resolving to a loopback, private, link-local or unspecified address (IPv4 or IPv6) → refused.
 
-If the proxy dies or a tool ignores the proxy settings, WFP blocks the traffic — no fallback to direct egress. Sandboxes with different presets run side by side; each session's proxy holds only that session's policy.
+If the proxy dies or a tool ignores the proxy settings, WFP blocks the traffic — no fallback to direct egress. Windows services that fetch on a caller's behalf (BITS, the WebDAV redirector) don't fetch for a sandbox under `none` or `claude-api-only`. Sandboxes with different presets run side by side; each session's proxy holds only that session's policy.
 
 Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, used by Windows' own HTTP stack and certificate revocation checks) and `HTTP_PROXY`/`HTTPS_PROXY` for tools with their own HTTP stack.
 
@@ -302,6 +306,7 @@ Accepted trade-offs, not bugs.
 - Loopback between processes of one container fails under `claude-api-only` (see Follow-ups).
 - Closing the hosting terminal ends the session.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
+- Name lookups may leave the sandbox under every preset: Windows resolves names in its DNS Client service, outside the container, so data encoded in a looked-up name (`<data>.example.com`) can reach that domain's DNS server. Not verified.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.

@@ -123,7 +123,7 @@ Role: track live sessions and stop them.
 
 Role: one session's HTTP proxy for proxied presets.
 
-- Holds: loopback listener on a free port, `CONNECT` tunnelling with SNI read from the ClientHello, plain-HTTP absolute-form `GET` forwarding, the preset's lists (Anthropic domains incl. `platform.claude.com` for `CONNECT`; certificate-authority hosts for plain `GET`), refusal of everything else, per-session decision log.
+- Holds: loopback listener on a free port; `CONNECT` tunnelling — port 443, names only, ClientHello read before the upstream connect, SNI must equal the `CONNECT` host; plain-HTTP absolute-form `GET` forwarding — port 80, `Host` must match the URI; upstream addresses public only (spec, Network isolation); the preset's lists (Anthropic domains incl. `platform.claude.com` for `CONNECT`; certificate-authority hosts for plain `GET`), refusal of everything else, per-session decision log.
 - Runs in: the session host, one per session — MXC pins a proxied container to the one proxy endpoint in its request.
 - Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: created with one policy, disposed with the session. Ports the decision logic of `sbx/proxy.py`.
 - Depends on: nothing.
