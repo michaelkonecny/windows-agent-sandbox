@@ -2,26 +2,13 @@
 
 Status: draft. Source of truth for structure; the project spec (./spec.md) owns what the product does.
 
-Terminology:
-
-- engine — the .NET library that runs the sandbox lifecycle; no UI.
-- sandbox, session, sandbox profile, history, grant, Git bundle — as defined in the spec.
-- session host — the sbx process that runs one session on its console: `sbx start`, or the TUI while it has handed the terminal to a session. Owns the session's proxy, VT relay and stop event.
-- container — the MXC ProcessContainer a session runs in.
-- container init — sbx itself as the container's first process (`sbx _container-init`): creates the AppContainer temp folder, then runs the shell.
-- container spec — sbx's own description of a container (grants, denies, listing, network, environment, command line), free of MXC types.
-- VT relay — the session host's relay between the host console (raw VT mode) and `ptybridge.exe` in the container, for git-bash.
-- session record — a small file per live session (host process, container process, proxy port, stop event name).
-- S1–S9 — stages of the MXC feasibility experiment; findings in `mxc/experiment-feasibility/results.md`.
-
 ## Principles
 
-- Fail-safe — every default denies: no grant means no access, no `network` key means `none`, a refused start launches nothing.
+- Fail-safe — deny by default; the spec owns the defaults.
 - No elevation — no process sbx runs is elevated, and sbx changes no ACLs or machine-wide settings (spec, Sandbox lifecycle).
-- MXC behind one module — only Containers references `Microsoft.Mxc.Sdk`. Everything else speaks container specs. An SDK change touches one module.
-- Single responsibility — each module owns one domain concept or one external system.
+- MXC behind one module — only Containers references `Microsoft.Mxc.Sdk`. Everything else uses sbx's own types. An SDK change touches one module.
 - No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (Containers, Sessions' clock and process probes), nowhere else.
-- The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, VT bytes, anything in the project folder) is untrusted input. The session host parses it defensively and never widens a session's policy from it.
+- The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
 
 Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new secret source touches Config and Secrets; a TUI screen touches Tui.
 
@@ -29,13 +16,15 @@ Acid test: adding a shell touches Shells; changing a preset's domains touches Pr
 
 | process | runs as / on | lives | constraint that forces it |
 | --- | --- | --- | --- |
-| session host (`sbx start`, or the TUI during a session) | host user, unprivileged; .NET 10 | as long as its session | containers end with their launcher (S8) and their console (S9); MXC pins a proxied container to the one proxy endpoint in its request, so the proxy sits in this process |
+| session host — the sbx process that runs one session on its console (`sbx start`, or the TUI during a session); owns the session's proxy, console relay and stop event | host user, unprivileged; .NET 10 | as long as its session | containers end with their launcher (S8) and their console (S9); MXC pins a proxied container to the one proxy endpoint in its request, so the proxy sits in this process |
 | other `sbx` commands (`list`, `stop`, `rm`, …) | host user, unprivileged | one command | — |
-| container init (`sbx _container-init`) | inside the container (AppContainer) | as long as the shell | MXC creates the AppContainer's moniker inside the spawn call; only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence) |
+| container init — sbx itself as the container's first process (`sbx _container-init`): creates the AppContainer temp folder, then runs the shell | inside the container (AppContainer) | as long as the shell | MXC creates the AppContainer's moniker inside the spawn call; only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence) |
 | shell and the user's tools | inside the container | until exit, or the session ends | — |
 | `ptybridge.exe` (git-bash only) | inside the container, Cygwin runtime from the Git bundle | as long as bash | Cygwin programs on a Windows console hang in the container (S4) |
 
-No daemons, no shared proxy, no elevated helpers. One running session = session host + container init + shell (+ `ptybridge.exe`) + the user's processes.
+S1–S9: stages of the MXC feasibility experiment; findings in `mxc/experiment-feasibility/results.md`.
+
+One running session = session host + container init + shell (+ `ptybridge.exe`) + the user's processes.
 
 One binary, `sbx.exe` (self-contained single file; MXC's native DLLs beside it), hosts the CLI, the TUI and container init. `ptybridge.exe` is C, built in MSYS2. Both live in sbx's install folder with the Git bundle.
 
@@ -63,7 +52,7 @@ Native:
 Role: Win32 access the engine needs beyond .NET's own APIs.
 
 - Holds: CsWin32-generated P/Invoke (`NativeMethods.txt`) and thin safe wrappers: console modes and code pages, `CreateEnvironmentBlock` for the current user, junction creation/inspection/removal (reparse points), hardlink creation and file identity (`GetFileInformationByHandle`), named events, process start time and termination, `SetConsoleCtrlHandler`.
-- Notes: wrappers return .NET types and throw `Win32Exception`; no sandbox concepts. A new Win32 call goes here and nowhere else.
+- Notes: wrappers return .NET types and throw `Win32Exception`; no sandbox concepts.
 - Depends on: nothing.
 
 ### Config
@@ -102,7 +91,7 @@ Role: create, maintain and delete sandbox profiles.
 
 Role: know each shell kind.
 
-- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others: the executable), attach mode per kind (inherit / VT relay), shell-specific environment (`CHERE_INVOKING` for git-bash).
+- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others: the executable), attach mode per kind (Terminal's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash).
 - Depends on: Bundle.
 
 ### Bundle
@@ -122,7 +111,7 @@ Role: compute the sibling denies that narrow folder listing.
 
 ### Policy
 
-Role: turn a resolved config into a container spec.
+Role: turn a resolved config into a container spec — sbx's own description of a container (grants, denies, listing, network, environment, command line), free of MXC types.
 
 - Holds: grants (mounts, sandbox profile rw, `.sandbox\` ro, read-only defaults, install folder ro), listing (`C:\` + Listing's denies), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
 - Notes: also answers "is this path readable in the container" for SessionEnvironment's `PATH` filter. No MXC types.
@@ -155,7 +144,7 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 
 Role: connect a session's container to the host console.
 
-- Holds: inherit mode (spawn with inherited stdio, wait); VT relay mode (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`, console modes restored on exit); non-console stdin passed through.
+- Holds: inherit mode (spawn with inherited stdio, wait); VT relay mode — the session host relays between the host console and `ptybridge.exe` in the container, for git-bash (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`, console modes restored on exit); non-console stdin passed through.
 - Notes: from the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
 - Depends on: Containers, Interop.
 
@@ -180,7 +169,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 Role: command-line interface.
 
 - Holds: argument parsing, output and exit codes; one-line errors; the "starting another session" notice; bare `sbx` opens the TUI.
-- Notes: thin — no logic beyond formatting. Never prints a stack trace (spec, CLI).
+- Notes: never prints a stack trace (spec, CLI).
 - Depends on: Engine.
 
 ### Tui
@@ -194,7 +183,7 @@ Role: the fullscreen UI in `specs/tui/spec.md`.
 
 ### ContainerInit
 
-Role: container init — the container's first process.
+Role: container init (see Runtimes).
 
 - Holds: ignore Ctrl+C for itself; create the folder `GetTempPath` returns; start the shell command line on the same console with inherited handles; wait; exit with the shell's exit code.
 - Notes: dispatched first thing in `Main` (`sbx _container-init -- <command line>`), before any engine or MXC initialization — fast start, and nothing that needs the temp folder. Hidden from help.
