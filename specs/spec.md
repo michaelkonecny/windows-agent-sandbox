@@ -1,7 +1,7 @@
 # Windows Agent Sandbox — Spec
 
-Status: draft
-Last updated: 2026-12-03
+Status: approved
+Last updated: 2026-12-06
 
 ## Goal
 
