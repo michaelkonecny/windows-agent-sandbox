@@ -4,6 +4,12 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 
 ## Module overview
 
+`Sbx` — the executable, `sbx.exe`: self-contained single file, in sbx's install folder:
+  - contains both CLI and TUI - we didn't want multiple binaries for these.
+- CLI — the command line.
+- TUI — the fullscreen UI.
+- ContainerInit — container init: sbx command that runs as the container's first process; creates the AppContainer temp folder, then runs the shell.
+
 `Sbx.Engine` — class library, the engine; no UI:
 - Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
 - Engine — the facade the CLI and TUI call; sequences the other modules for each command.
@@ -18,11 +24,6 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 - SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
 - SessionRunner — runs one session's container on the host console: spawns it, connects it (directly, or through ptybridge for git-bash), waits, kills it on stop. Runs in the session host: the sbx process that runs the session — `sbx start`, or the TUI during a session.
 - Interop — thin Win32 wrappers (CsWin32) the other modules need.
-
-`Sbx` — the executable, `sbx.exe`: self-contained single file, MXC's native DLLs beside it, in sbx's install folder:
-- CLI — the command line.
-- TUI — the fullscreen UI.
-- ContainerInit — container init: sbx as the container's first process; creates the AppContainer temp folder, then runs the shell.
 
 Native, in the Git bundle:
 - ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
@@ -371,14 +372,19 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 
 ## Resolved decisions
 
-defini- One executable — `sbx.exe` hosts CLI, TUI and container init; engine is a class library. Optimised for: one thing to ship and version. Sacrificed: CLI start-up carries the TUI's dependencies.
 - Container init is a sbx command itself (`_container-init`). 
   Optimised for: no extra binary. Sacrificed: .NET start-up per session (not measured), and a packaging rule — native libraries beside the exe, never unpacked to temp. Rejected: creating the folder from outside (races the shell), a PowerShell one-liner (+0.3–1 s), a separate native helper (one more binary).
-- Proxy per session, in the session host (spec, Network isolation). Rejected: shared background proxy — needs a control channel and policy registration, and one fault reaches every sandbox.
+
+- One proxy per session, in the session host (spec, Network isolation). Rejected: shared background proxy — needs a control channel and policy registration, and one fault reaches every sandbox.
+
 - Stop by signal, then kill — named stop event, 5 s grace, then terminate the session host. Optimised for: the host console is restored (a killed git-bash session would leave it in raw VT mode). Sacrificed: a record + event per session.
+
 - Win32 via CsWin32. Standard generator; typed structs and `SafeHandle`s.
+
 - MXC confined to ContainerLauncher behind a neutral container spec — the SDK is young (1.x, changes per release).
+
 - History as one entry file per sandbox beside its profile, id hashed from folder + config path. Optimised for: no lock, no second store to drift from the profile folders. Sacrificed: `sbx list` reads one file per sandbox.
+
 - `environment` sources read in SessionEnvironment, not a module of their own — it's their only consumer.
 
 ## Likely future changes
