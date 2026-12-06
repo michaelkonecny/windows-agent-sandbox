@@ -120,6 +120,10 @@ Rules:
 - S62. [system] `sbx stop` from another console during an interactive git-bash session → the first console is back at `HOST>` with working line editing.
 - S63. [system] Isolation typed (per shell) — every probe scenario of S27–S45 typed at `SBX>` instead of piped → same verdicts. Two-sandbox scenarios use two consoles.
 
+### TUI
+
+- S64. [system] The installed TUI in an 80×24 ConPTY, driven by keystrokes: Install → New sandbox (folder, Initialize, Start) → `SBX>` → `exit` → the sandbox shows `stopped` → `s` shows its config → Del removes it → `,` → Uninstall → the install-folder message → Enter exits. No stack trace text on screen.
+
 ## `Sbx.Engine.Tests`
 
 ### Config
