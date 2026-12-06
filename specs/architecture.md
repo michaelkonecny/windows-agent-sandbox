@@ -16,15 +16,15 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 - ListingDenies — computes the sibling denies that hide folders next to granted paths.
 - ContainerSpecBuilder — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
 - SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
-- SessionRunner — runs one session's container on the host console: spawns it, connects it (directly, or through ptybridge for git-bash), waits, kills it on stop.
+- SessionRunner — runs one session's container on the host console: spawns it, connects it (directly, or through ptybridge for git-bash), waits, kills it on stop. Runs in the session host: the sbx process that runs the session — `sbx start`, or the TUI during a session.
 - Interop — thin Win32 wrappers (CsWin32) the other modules need.
 
-`Sbx` — the executable, `sbx.exe`:
+`Sbx` — the executable, `sbx.exe`: self-contained single file, MXC's native DLLs beside it, in sbx's install folder:
 - CLI — the command line.
 - TUI — the fullscreen UI.
 - ContainerInit — container init: sbx as the container's first process; creates the AppContainer temp folder, then runs the shell.
 
-Native:
+Native, in the Git bundle:
 - ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
 
 Dependencies (dotted: runtime links across the container boundary):
@@ -50,22 +50,6 @@ Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; t
 - No elevation — no process sbx runs is elevated.
 - MXC behind one module — only ContainerLauncher references `Microsoft.Mxc.Sdk`. An SDK change touches one module.
 - The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
-
-## Runtimes
-
-| process | runs as / on | lives | constraint that forces it |
-| --- | --- | --- | --- |
-| session host — the sbx process that runs one session on its console (`sbx start`, or the TUI during a session); owns the session's proxy, console relay and stop event | host user, unprivileged; .NET 10 | as long as its session | containers end with their launcher (S8) and their console (S9); MXC pins a proxied container to the one proxy endpoint in its request, so the proxy sits in this process |
-| other `sbx` commands (`list`, `stop`, `rm`, …) | host user, unprivileged | one command | — |
-| container init (`sbx _container-init`) | inside the container (AppContainer) | as long as the shell | MXC creates the AppContainer's moniker inside the spawn call; only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence) |
-| shell and the user's tools | inside the container | until exit, or the session ends | — |
-| `ptybridge.exe` (git-bash only) | inside the container, Cygwin runtime from the Git bundle | as long as bash | Cygwin programs on a Windows console hang in the container (S4) |
-
-S1–S9: stages of the MXC feasibility experiment; findings in `mxc/experiment-feasibility/results.md`.
-
-One running session = session host + container init + shell (+ `ptybridge.exe`) + the user's processes.
-
-One binary, `sbx.exe` (self-contained single file; MXC's native DLLs beside it), hosts the CLI, the TUI and container init. `ptybridge.exe` is C, built in MSYS2. Both live in sbx's install folder with the Git bundle.
 
 ## Modules
 
@@ -140,7 +124,8 @@ Role: build the container's environment block (spec, Session environment).
 Role: one session's HTTP proxy for proxied presets.
 
 - Holds: loopback listener on a free port, `CONNECT` tunnelling with SNI read from the ClientHello, plain-HTTP absolute-form `GET` forwarding, the preset's lists (Anthropic domains incl. `platform.claude.com` for `CONNECT`; certificate-authority hosts for plain `GET`), refusal of everything else, per-session decision log.
-- Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: the session host creates it with one policy and disposes it with the session. Ports the decision logic of `sbx/proxy.py`.
+- Runs in: the session host, one per session — MXC pins a proxied container to the one proxy endpoint in its request.
+- Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: created with one policy, disposed with the session. Ports the decision logic of `sbx/proxy.py`.
 - Depends on: nothing.
 
 ### ContainerLauncher
@@ -156,7 +141,8 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 Role: run one session's container on the host console — spawn, connect, wait, stop.
 
 - Holds: spawn through `IContainerLauncher` (the only place a container starts); inherit mode (container shares the session host's console); VT relay mode — the session host relays between the host console and `ptybridge.exe` in the container, for git-bash (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`); non-console stdin passed through; wait for the shell's exit or the stop signal, killing the container on stop; console modes restored and the shell's exit code returned in every case.
-- Notes: from the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
+- Runs in: the session host, for the session's lifetime — containers end with their launcher (S8) and their console (S9). S1–S9: stages of the MXC feasibility experiment, findings in `mxc/experiment-feasibility/results.md`.
+- Notes: a running session is the session host + container init + shell (+ ptybridge) + the user's processes. From the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
 - Depends on: ContainerLauncher, Interop.
 
 ### Sessions
@@ -180,6 +166,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 Role: command-line interface.
 
 - Holds: argument parsing, output and exit codes; one-line errors; the "starting another session" notice; bare `sbx` opens the TUI.
+- Runs: one process per command, exits when done; `sbx start` stays up as its session's host.
 - Notes: never prints a stack trace (spec, CLI).
 - Depends on: Engine.
 
@@ -197,6 +184,7 @@ Role: the fullscreen UI in `specs/tui/spec.md`.
 Role: container init (see Module overview).
 
 - Holds: ignore Ctrl+C for itself; create the folder `GetTempPath` returns; start the shell command line on the same console with inherited handles; wait; exit with the shell's exit code.
+- Runs in: the container, as long as the shell — MXC creates the AppContainer's moniker inside the spawn call, so only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence).
 - Notes: dispatched first thing in `Main` (`sbx _container-init -- <command line>`), before any engine or MXC initialization — fast start, and nothing that needs the temp folder. Hidden from help.
 - Depends on: Interop.
 - Must not depend on: Engine, ContainerLauncher.
@@ -206,6 +194,7 @@ Role: container init (see Module overview).
 Role: run bash on a Cygwin pseudo-terminal inside the container (git-bash).
 
 - Holds: `forkpty` for the given program; stdin ↔ master relay; in-band resize (`ESC ] 777 ; rows ; cols BEL` → `TIOCSWINSZ`); child-exit watch (SIGCHLD + 200 ms poll), 300 ms drain; returns the child's exit code.
+- Runs in: the container, as long as bash — Cygwin programs on a Windows console hang in the container (S4).
 - Notes: C, built in MSYS2 against the patched runtime; shipped in the Git bundle (`usr\bin`). From `poc/mxc-feasibility/ptybridge`.
 - Depends on: Git bundle's runtime.
 
