@@ -10,7 +10,7 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 - Profiles — the sandbox store, which is also the history: one entry file and one profile folder per sandbox; creates, links, checks, lists and deletes them.
 - Shells — knows each shell kind: full name, executable, container command line, console attach mode.
 - Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
-- Listing — computes the sibling denies that hide folders next to granted paths.
+- ListingDenies — computes the sibling denies that hide folders next to granted paths.
 - Policy — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
 - SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
 - Proxy — one session's HTTP proxy; lets through only the preset's domains.
@@ -97,7 +97,7 @@ Role: know sbx's install folder and the Git bundle in it.
 - Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
 - Depends on: nothing.
 
-### Listing
+### ListingDenies
 
 Role: compute the sibling denies that narrow folder listing.
 
@@ -109,9 +109,9 @@ Role: compute the sibling denies that narrow folder listing.
 
 Role: turn a resolved config into a container spec.
 
-- Holds: grants (mounts, sandbox profile rw, `.sandbox\` ro, read-only defaults, install folder ro), listing (`C:\` + Listing's denies), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
+- Holds: grants (mounts, sandbox profile rw, `.sandbox\` ro, read-only defaults, install folder ro), listing (`C:\` + ListingDenies' result), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
 - Notes: also answers "is this path readable in the container" for SessionEnvironment's `PATH` filter. No MXC types.
-- Depends on: Config, Listing, Shells, Bundle.
+- Depends on: Config, ListingDenies, Shells, Bundle.
 
 ### SessionEnvironment
 
@@ -209,7 +209,7 @@ Internal edges:
 - Engine → Terminal : `TerminalAttach.Run`
 - Engine → Sessions : `SessionRegistry`
 - Engine → Containers : `ContainerPlatform.Check`
-- Policy → Listing : `SiblingDenies.Compute`
+- Policy → ListingDenies : `ListingDenies.Compute`
 - Policy → Shells, Bundle; SessionEnvironment → Shells, Policy (readability)
 - Terminal → Containers : `IContainerLauncher`
 - Interop ← Profiles, SessionEnvironment, Terminal, Sessions, ContainerInit
@@ -229,7 +229,7 @@ External edges:
             │ Engine │  hub
             └───┬────┘
   ┌───────┬─────┼───────┬──────────┬──────────┬─────────┬──────────┐
-Config   Profiles     Policy──Listing  SessionEnv  Proxy  Sessions
+Config   Profiles     Policy──ListingDenies  SessionEnv  Proxy  Sessions
                                    │                                     
                                Shells──Bundle         Terminal──▶Containers──▶ MXC SDK
                                                                      │
@@ -410,7 +410,7 @@ Cli prints `error: <message>` and exits 1; any other exception: one line naming 
 
 ### Testing
 
-- Unit: xUnit, `Sbx.Engine.Tests` and `Sbx.Tests`. Fakes for `IContainerLauncher` and Listing's filesystem view; no MXC in unit tests.
+- Unit: xUnit, `Sbx.Engine.Tests` and `Sbx.Tests`. Fakes for `IContainerLauncher` and ListingDenies' filesystem view; no MXC in unit tests.
 - System: Python, `tests/system`, black-box against the installed tool (spec, Tech stack).
 
 ## Resolved decisions
