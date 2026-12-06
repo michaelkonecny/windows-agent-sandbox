@@ -5,18 +5,18 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 ## Module overview
 
 `Sbx.Engine` — class library, the engine; no UI:
+- Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
 - Engine — the facade the CLI and TUI call; sequences the other modules for each command.
 - Config — scaffolds, loads, validates and resolves a sandbox's config file
 - Profiles — the sandbox store, which is also the history: one entry file and one profile folder per sandbox; creates, links, checks, lists and deletes them.
-- Shells — knows each shell kind: full name, executable, container command line, console attach mode.
-- Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
-- ListingDenies — computes the sibling denies that hide folders next to granted paths.
-- Policy — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
-- SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
-- Proxy — one session's HTTP proxy; lets through only the preset's domains.
-- Containers — the only module that talks to MXC: turns a container spec into an MXC request and spawns it.
-- Terminal — connects a container to the host console: directly, or through ptybridge for git-bash.
 - Sessions — tracks live sessions and stops them.
+- Proxy — one session's HTTP proxy; lets through only the preset's domains.
+- ContainerLauncher — the only module that talks to MXC: turns a container spec into an MXC request and spawns it.
+- Shells — knows each shell kind: full name, executable, container command line, console attach mode.
+- ListingDenies — computes the sibling denies that hide folders next to granted paths.
+- ContainerSpecBuilder — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
+- SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
+- Terminal — connects a container to the host console: directly, or through ptybridge for git-bash.
 - Interop — thin Win32 wrappers (CsWin32) the other modules need.
 
 `Sbx` — the executable, `sbx.exe`:
@@ -33,11 +33,11 @@ Dependencies (dotted: runtime links across the container boundary):
 flowchart LR
     CLI --> Engine
     TUI --> Engine
-    Engine --> Core["Core<br/>Config · Profiles · Sessions · Policy<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
-    Core --> Containers
+    Engine --> Core["Core<br/>Config · Profiles · Sessions · ContainerSpecBuilder<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
+    Core --> ContainerLauncher
     Core --> Interop
-    Containers --> MXC[("MXC SDK")]
-    Containers -.->|spawns| ContainerInit
+    ContainerLauncher --> MXC[("MXC SDK")]
+    ContainerLauncher -.->|spawns| ContainerInit
     ContainerInit --> Interop
     ContainerInit -.->|git-bash| ptybridge
 ```
@@ -48,11 +48,11 @@ Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; t
 
 - Fail-safe — deny by default; the spec owns the defaults.
 - No elevation — no process sbx runs is elevated, and sbx changes no ACLs or machine-wide settings (spec, Sandbox lifecycle).
-- MXC behind one module — only Containers references `Microsoft.Mxc.Sdk`. Everything else uses sbx's own types. An SDK change touches one module.
-- No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (Containers, Sessions' clock and process probes), nowhere else.
+- MXC behind one module — only ContainerLauncher references `Microsoft.Mxc.Sdk`. Everything else uses sbx's own types. An SDK change touches one module.
+- No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (ContainerLauncher, Sessions' clock and process probes), nowhere else.
 - The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
 
-Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new `environment` source touches Config and SessionEnvironment; a new TUI screen touches only the TUI module.
+Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches ContainerLauncher; a new `environment` source touches Config and SessionEnvironment; a new TUI screen touches only the TUI module.
 
 ## Runtimes
 
@@ -122,7 +122,7 @@ Role: compute the sibling denies that narrow folder listing.
 - Notes: pure function over a filesystem view (interface for tests: enumerate subfolders, is-junction). Runs at every start.
 - Depends on: nothing.
 
-### Policy
+### ContainerSpecBuilder
 
 Role: turn a resolved config into a container spec.
 
@@ -136,7 +136,7 @@ Role: build the container's environment block (spec, Session environment).
 
 - Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH`, system `PSModulePath`, proxy variables, Claude Code variables, shell variables; the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
 - Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
-- Depends on: Interop, Policy (readability), Shells.
+- Depends on: Interop, ContainerSpecBuilder (readability), Shells.
 
 ### Proxy
 
@@ -146,7 +146,7 @@ Role: one session's HTTP proxy for proxied presets.
 - Notes: async sockets (`System.Net.Sockets`), no TLS interception, no control channel, no PID lookup: the session host creates it with one policy and disposes it with the session. Ports the decision logic of `sbx/proxy.py`.
 - Depends on: nothing.
 
-### Containers
+### ContainerLauncher
 
 Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 
@@ -160,7 +160,7 @@ Role: connect a session's container to the host console.
 
 - Holds: inherit mode (spawn with inherited stdio, wait); VT relay mode — the session host relays between the host console and `ptybridge.exe` in the container, for git-bash (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`, console modes restored on exit); non-console stdin passed through.
 - Notes: from the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
-- Depends on: Containers, Interop.
+- Depends on: ContainerLauncher, Interop.
 
 ### Sessions
 
@@ -176,7 +176,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 
 - Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
 - Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
-- Depends on: Config, Profiles, Shells, Bundle, Policy, SessionEnvironment, Proxy, Containers, Terminal, Sessions.
+- Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, Terminal, Sessions.
 
 ### CLI
 
@@ -202,7 +202,7 @@ Role: container init (see Module overview).
 - Holds: ignore Ctrl+C for itself; create the folder `GetTempPath` returns; start the shell command line on the same console with inherited handles; wait; exit with the shell's exit code.
 - Notes: dispatched first thing in `Main` (`sbx _container-init -- <command line>`), before any engine or MXC initialization — fast start, and nothing that needs the temp folder. Hidden from help.
 - Depends on: Interop.
-- Must not depend on: Engine, Containers.
+- Must not depend on: Engine, ContainerLauncher.
 
 ### ptybridge
 
@@ -287,10 +287,10 @@ public sealed class SessionRegistry { SessionHandle Register(string sandboxId, u
 public sealed class SessionHandle : IDisposable { WaitHandle StopRequested { get; } }   // Dispose removes the record
 ```
 
-### Engine → Policy, SessionEnvironment
+### Engine → ContainerSpecBuilder, SessionEnvironment
 
 ```csharp
-public static class PolicyBuilder { ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, ushort? proxyPort); }
+public static class ContainerSpecBuilder { ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, ushort? proxyPort); }
 public sealed record ContainerSpec(IReadOnlyList<string> ReadOnly, IReadOnlyList<string> ReadWrite,
     IReadOnlyList<string> Denied, IReadOnlyList<string> Enumerate, NetworkSpec Network, string WorkingDirectory,
     string CommandLine, IReadOnlyDictionary<string, string> Environment)
@@ -307,7 +307,7 @@ public sealed class ResolvedEnvironment { }               // the config's `envir
 ```
 
 - `Resolve` runs in `PrepareStart` (a start check); `Build` in `RunSession`.
-- Policy builds the spec without environment; Engine adds the environment (`spec with { Environment = … }`) — `IsReadable` is needed first.
+- ContainerSpecBuilder builds the spec without environment; Engine adds the environment (`spec with { Environment = … }`) — `IsReadable` is needed first.
 
 ### Engine → Proxy
 
@@ -319,7 +319,7 @@ public sealed class SessionProxy : IAsyncDisposable
 }
 ```
 
-### Engine → Terminal → Containers
+### Engine → Terminal → ContainerLauncher
 
 ```csharp
 public static class TerminalAttach { int Run(IContainerLauncher launcher, ContainerSpec spec, AttachMode mode, WaitHandle stop); }
@@ -392,7 +392,7 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 - Proxy per session, in the session host (spec, Network isolation). Rejected: shared background proxy — needs a control channel and policy registration, and one fault reaches every sandbox.
 - Stop by signal, then kill — named stop event, 5 s grace, then terminate the session host. Optimised for: the host console is restored (a killed git-bash session would leave it in raw VT mode). Sacrificed: a record + event per session.
 - Win32 via CsWin32. Standard generator; typed structs and `SafeHandle`s.
-- MXC confined to Containers behind a neutral container spec — the SDK is young (1.x, changes per release).
+- MXC confined to ContainerLauncher behind a neutral container spec — the SDK is young (1.x, changes per release).
 - History as one entry file per sandbox beside its profile, id hashed from folder + config path. Optimised for: no lock, no second store to drift from the profile folders. Sacrificed: `sbx list` reads one file per sandbox.
 - `environment` sources read in SessionEnvironment, not a module of their own — it's their only consumer.
 
