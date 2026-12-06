@@ -17,10 +17,10 @@ public static class ContainerSpecBuilder
 
     /// <summary>Builds the spec without environment; Engine adds it once <see cref="ContainerSpec.IsReadable"/> has filtered PATH.</summary>
     public static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable, ushort? proxyPort) =>
-        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists);
+        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists);
 
     internal static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable,
-        ushort? proxyPort, IFolderView view, Func<string, bool> isFile)
+        ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory)
     {
         var readWrite = new List<string>();
         var readOnly = new List<string>();
@@ -30,7 +30,8 @@ public static class ContainerSpecBuilder
             (m.Mode == MountMode.ReadWrite ? readWrite : readOnly).Add(m.Source);
         }
         readWrite.Add(p.Root);
-        readOnly.Add(Path.Combine(c.ProjectFolder, ".sandbox"));
+        string sandboxFolder = Path.Combine(c.ProjectFolder, ".sandbox");
+        if (isDirectory(sandboxFolder)) readOnly.Add(sandboxFolder);   // MXC refuses grants on paths that don't exist
         readOnly.AddRange(DefaultReadOnlyTrees);
         readOnly.Add(install.Folder);
 
