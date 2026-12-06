@@ -219,7 +219,7 @@ the line should say `Config [modified]`.
 
 Ctrl+S saves it ([modified] goes away). Save rewrites the JSON with 2-space indent and keeps keys the TUI doesn't know.
 
-- Shell: ←/→ cycles every shell kind; mark ones not found on this machine `(not found)`.
+- Shell: ←/→ cycles every shell kind; show each as its config value and full name (table in `specs/spec.md`, Shell), e.g. `pwsh — PowerShell 7+`; mark ones not found on this machine `(not found)`.
 - Network: ←/→ cycles the presets.
 - Mounts: add and remove only, no in-place edit. On add, refuse a source that doesn't exist or a target that is absolute or contains `..` — show the reason in the Add mount dialog.
 If user tries to go back when modified, show the unsaved-changes confirm dialog (see Confirm dialog).
@@ -234,7 +234,7 @@ If user tries to go back when modified, show the unsaved-changes confirm dialog 
 │    Config   C:\code\my-project\.sandbox\config.json            │
 │                                                                │
 │  Config                                                        │
-│    Shell    < git-bash >                                       │
+│    Shell    < git-bash — Git Bash >                            │
 │    Network  < claude-api-only >                                │
 │    Mounts                                                      │
 │      source                        target                      │
