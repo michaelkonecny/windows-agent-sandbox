@@ -1,0 +1,160 @@
+using Sbx.Engine;
+
+namespace Sbx.Engine.Tests.SessionEnvironmentTests;
+
+public class EnvironmentBuilderTests
+{
+    const string Project = @"C:\Users\u\code\app";
+    static readonly InstallLayout Install = new(@"C:\tools\sbx");
+    static readonly ProfilePaths Profile = ProfilePaths.For(@"C:\Users\u\AppData\Local\sbx\p\abc123");
+
+    static readonly Dictionary<string, string> Logon = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SystemRoot"] = @"C:\Windows",
+        ["USERPROFILE"] = @"C:\Users\u",
+        ["APPDATA"] = @"C:\Users\u\AppData\Roaming",
+        ["TEMP"] = @"C:\Users\u\AppData\Local\Temp",
+        ["PATH"] = @"C:\Windows\system32;C:\Windows;C:\Users\u\AppData\Local\Microsoft\WindowsApps;C:\Users\u\code\other\bin;C:\Program Files\Git\cmd",
+        ["PSModulePath"] = @"C:\Users\u\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules",
+        ["HTTPS_PROXY"] = "http://corp:8080",
+        ["FROM_LOGON"] = "yes",
+    };
+
+    static ContainerSpec Spec(NetworkSpec? network = null) => new(
+        ReadOnly: [@"C:\Windows", @"C:\Program Files", Install.Folder],
+        ReadWrite: [Project, Profile.Root],
+        Denied: [@"C:\Users\u\code\other"],
+        Enumerate: [@"C:\"],
+        network ?? new NetworkSpec.None(), Project, "cmd", new Dictionary<string, string>());
+
+    static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null) =>
+        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []);
+
+    static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe") =>
+        EnvironmentBuilder.Build(env ?? EnvironmentBuilder.Resolve(c, _ => null, _ => null), Profile,
+            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, Logon);
+
+    [Fact]
+    public void StartsFromTheLogonBlockNotTheProcessEnvironment()
+    {
+        Environment.SetEnvironmentVariable("SBX_PROCESS_ONLY", "1");
+        var env = Build(Config());
+        Assert.Equal("yes", env["FROM_LOGON"]);
+        Assert.False(env.ContainsKey("SBX_PROCESS_ONLY"));
+    }
+
+    [Fact]
+    public void ProfileVariablesPointAtTheProfileInTheStandardLayout()
+    {
+        var env = Build(Config());
+        Assert.Equal(Profile.Root, env["USERPROFILE"]);
+        Assert.Equal(Profile.Root, env["HOME"]);
+        Assert.Equal(@"C:\Users\u\AppData\Local\sbx\p\abc123\AppData\Roaming", env["APPDATA"]);
+        Assert.Equal(@"C:\Users\u\AppData\Local\sbx\p\abc123\AppData\Local", env["LOCALAPPDATA"]);
+        Assert.Equal(@"C:\Users\u\AppData\Local\sbx\p\abc123\AppData\Local\Temp", env["TEMP"]);
+        Assert.Equal(env["TEMP"], env["TMP"]);
+        Assert.Equal(Profile.Root, env["DOTNET_CLI_HOME"]);
+        Assert.Equal(@"C:\Users\u\AppData\Local\sbx\p\abc123\.nuget\packages", env["NUGET_PACKAGES"]);
+    }
+
+    [Fact]
+    public void PathKeepsReadableEntriesAndAppendsTheShellsFolders()
+    {
+        var env = Build(Config(ShellKind.GitBash), shellExe: Install.BashExe);
+        Assert.Equal(
+            @"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\cmd;C:\tools\sbx\git\mingw64\bin;C:\tools\sbx\git\usr\bin",
+            env["PATH"]);
+    }
+
+    [Fact]
+    public void PathDoesNotRepeatAShellFolderAlreadyOnIt()
+    {
+        var env = Build(Config());
+        Assert.Equal(@"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd", env["PATH"]);
+    }
+
+    [Fact]
+    public void PsModulePathIsTheSystemModuleFoldersOnly()
+    {
+        var env = Build(Config(ShellKind.PowerShell), shellExe: @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe");
+        Assert.Equal(@"C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules", env["PSModulePath"]);
+    }
+
+    [Fact]
+    public void ProxyVariablesOnlyForClaudeApiOnly()
+    {
+        var proxied = Build(Config(network: NetworkPreset.ClaudeApiOnly), port: 50123);
+        Assert.Equal("http://127.0.0.1:50123", proxied["HTTP_PROXY"]);
+        Assert.Equal("http://127.0.0.1:50123", proxied["HTTPS_PROXY"]);
+
+        var none = Build(Config(network: NetworkPreset.None));
+        Assert.False(none.ContainsKey("HTTPS_PROXY"));
+        Assert.False(none.ContainsKey("HTTP_PROXY"));
+    }
+
+    [Theory]
+    [InlineData(ShellKind.GitBash, true)]
+    [InlineData(ShellKind.Cmd, false)]
+    public void ClaudeCodeVariablesAlwaysAndCheInvokingOnlyForGitBash(ShellKind shell, bool cheInvoking)
+    {
+        var env = Build(Config(shell), shellExe: shell == ShellKind.GitBash ? Install.BashExe : @"C:\Windows\System32\cmd.exe");
+        Assert.Equal(Profile.ClaudeConfig, env["CLAUDE_CONFIG_DIR"]);
+        Assert.Equal(Install.BashExe, env["CLAUDE_CODE_GIT_BASH_PATH"]);
+        Assert.Equal(cheInvoking, env.TryGetValue("CHERE_INVOKING", out var v) && v == "1");
+    }
+
+    [Fact]
+    public void ConfigEnvironmentResolvesStringsFilesAndHostVariablesLast()
+    {
+        var config = Config(env: new()
+        {
+            ["PLAIN"] = new EnvValue.Literal("as is "),
+            ["TOKEN"] = new EnvValue.File(@"C:\secrets\token"),
+            ["GH"] = new EnvValue.Env("GH_TOKEN"),
+            ["TEMP"] = new EnvValue.Literal("override"),
+        });
+        var resolved = EnvironmentBuilder.Resolve(config,
+            name => name == "GH_TOKEN" ? "gh-value" : null,
+            path => path == @"C:\secrets\token" ? "  file-value\r\n" : null);
+
+        var env = Build(config, resolved);
+
+        Assert.Equal("as is ", env["PLAIN"]);
+        Assert.Equal("file-value", env["TOKEN"]);
+        Assert.Equal("gh-value", env["GH"]);
+        Assert.Equal("override", env["TEMP"]);
+    }
+
+    [Theory]
+    [InlineData("file", @"C:\secrets\missing", null, "TOKEN", @"C:\secrets\missing")]
+    [InlineData("file", @"C:\secrets\empty", "  \r\n", "TOKEN", @"C:\secrets\empty")]
+    [InlineData("env", "UNSET_VAR", null, "TOKEN", "UNSET_VAR")]
+    [InlineData("env", "EMPTY_VAR", "", "TOKEN", "EMPTY_VAR")]
+    public void MissingOrEmptySourcesAreRefusedNamingTheVariableAndSource(string kind, string source, string? value, string var, string named)
+    {
+        EnvValue v = kind == "file" ? new EnvValue.File(source) : new EnvValue.Env(source);
+        var config = Config(env: new() { [var] = v });
+
+        var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, n => n == source ? value : null, p => p == source ? value : null));
+
+        Assert.Contains(var, e.Message);
+        Assert.Contains(named, e.Message);
+        Assert.Contains(kind, e.Message);
+    }
+
+    [Fact]
+    public void ResolvedEnvironmentAndLogsNameVariablesOnly()
+    {
+        const string secret = "s3cr3t-token-value";
+        var log = new ListLogger();
+        var config = Config(env: new() { ["TOKEN"] = new EnvValue.File(@"C:\t"), ["GH"] = new EnvValue.Env("GH_TOKEN"), ["S"] = new EnvValue.Literal(secret) });
+
+        var resolved = EnvironmentBuilder.Resolve(config, _ => secret, _ => secret, log);
+        Build(config, resolved);
+
+        Assert.DoesNotContain(secret, resolved.ToString());
+        Assert.Contains("TOKEN", resolved.ToString());
+        Assert.NotEmpty(log.Lines);
+        Assert.DoesNotContain(secret, log.All);
+    }
+}
