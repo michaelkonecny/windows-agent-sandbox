@@ -69,7 +69,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
   - Hardlinks only work on the same volume as the sandbox profile.
   - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — give its login through `environment` (see Credentials).
 - A `target` not starting with `@profile/` is ignored with a one-line warning; the mount is granted at its real path.
-- Duplicate sources or targets are rejected at parse time.
+- Duplicate sources or targets, and targets containing `..`, are rejected at parse time.
 
 ### Shell
 
