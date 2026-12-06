@@ -288,6 +288,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Switch to stock Git for Windows once msys2-runtime #148 ships (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
 - Build the Git bundle in CI; check redistribution licence obligations (Git, patched runtime) before distributing outside the team.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
+- MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
 
 ## Known limitations
