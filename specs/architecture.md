@@ -20,8 +20,8 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 - Interop — thin Win32 wrappers (CsWin32) the other modules need.
 
 `Sbx` — the executable, `sbx.exe`:
-- Cli — the command line.
-- Tui — the fullscreen UI.
+- CLI — the command line.
+- TUI — the fullscreen UI.
 - ContainerInit — container init: sbx as the container's first process; creates the AppContainer temp folder, then runs the shell.
 
 Native:
@@ -31,8 +31,8 @@ Dependencies (dotted: runtime links across the container boundary):
 
 ```mermaid
 flowchart LR
-    Cli --> Engine
-    Tui --> Engine
+    CLI --> Engine
+    TUI --> Engine
     Engine --> Core["Core<br/>Config · Profiles · Sessions · Policy<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
     Core --> Containers
     Core --> Interop
@@ -42,7 +42,7 @@ flowchart LR
     ContainerInit -.->|git-bash| ptybridge
 ```
 
-Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
+Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
 
 ## Principles
 
@@ -52,7 +52,7 @@ Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; t
 - No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (Containers, Sessions' clock and process probes), nowhere else.
 - The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
 
-Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new `environment` source touches Config and SessionEnvironment; a TUI screen touches Tui.
+Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new `environment` source touches Config and SessionEnvironment; a new TUI screen touches only the TUI module.
 
 ## Runtimes
 
@@ -178,7 +178,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 - Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
 - Depends on: Config, Profiles, Shells, Bundle, Policy, SessionEnvironment, Proxy, Containers, Terminal, Sessions.
 
-### Cli
+### CLI
 
 Role: command-line interface.
 
@@ -186,7 +186,7 @@ Role: command-line interface.
 - Notes: never prints a stack trace (spec, CLI).
 - Depends on: Engine.
 
-### Tui
+### TUI
 
 Role: the fullscreen UI in `specs/tui/spec.md`.
 
@@ -230,7 +230,7 @@ public abstract record SandboxState { public sealed record Running(int Sessions)
     public sealed record Stopped : SandboxState; public sealed record FolderMissing : SandboxState; }
 ```
 
-### Cli / Tui → Engine
+### CLI / TUI → Engine
 
 ```csharp
 public sealed class Engine
@@ -357,7 +357,7 @@ public sealed class ProfileException(string message) : SbxException(message);
 public sealed class ContainerException(string message) : SbxException(message);
 ```
 
-Cli prints `error: <message>` and exits 1; any other exception: one line naming the log file, exit 1, stack trace only in the log. Tui shows the same message in a dialog.
+CLI prints `error: <message>` and exits 1; any other exception: one line naming the log file, exit 1, stack trace only in the log. TUI shows the same message in a dialog.
 
 ### Configuration
 
