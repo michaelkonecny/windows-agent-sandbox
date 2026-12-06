@@ -32,7 +32,9 @@ A sandbox is a project folder plus its config file. Each `sbx start` opens a ses
 3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
-6. Uninstall — `sbx uninstall` removes every sandbox (as `sbx rm --all`) and sbx's data folder.
+6. Uninstall — `sbx uninstall` removes every sandbox (as `sbx rm --all`) and sbx's data folder, then prints the install folder for the user to delete.
+
+sbx ships as a zip: unzip anywhere, run `sbx install`.
 
 No step needs elevation.
 
