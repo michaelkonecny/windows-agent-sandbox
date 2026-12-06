@@ -101,7 +101,7 @@ A grant is a path the container may read (`ro`) or read and write (`rw`). A sess
 - Its mounts, at their real paths, per `mode`.
 - Its sandbox profile, read-write.
 - `<project>\.sandbox\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
-- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — the trees Windows' own ACLs open to every AppContainer.
+- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — the trees Windows' own ACLs open to every AppContainer (full list of what Windows opens: [appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 - The Git bundle, read-only (git-bash only).
 - Listing: the names directly inside each folder on the path to a grant (`C:\`, `C:\Users`, `~`, …), but nothing below folders off that path. Needed so `cmd` runs programs by absolute path, Tab completion works, and MSBuild can resolve short paths (S2, S3).
 
@@ -178,7 +178,7 @@ Then (re)create any missing profile link (see Mounts).
 - Colour and cursor escape sequences render in the host terminal; full-screen programs (editors, Claude Code's interactive UI) work.
 - Ctrl+C goes to the sandboxed shell (interrupts the running command); `sbx start` and the session keep running.
 - Resizing the host window resizes the sandbox's terminal.
-- When the shell exits, `sbx start` restores the host console's modes and returns the shell's exit code.
+- When the sandboxed shell exits, the host console's modes are restored and the sandboxed shell's exit code is returned.
 - Closing the hosting console ends the session — its container and everything in it, background jobs included.
 
 git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4).
@@ -300,6 +300,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - MXC sends four required telemetry events per container that no setting turns off.
+- Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 
 ## Non-goals
 
