@@ -100,6 +100,18 @@ Rules:
 - S48. [system] `claude-api-only`, PowerShell `Invoke-WebRequest` without `-Proxy` → `api.anthropic.com` gives an HTTP status; `example.com` → refused; with `none` → fails.
 - S49. [system] `all`, Git (Schannel) → `git ls-remote https://github.com/git/git HEAD` lists a hash.
 
+Direct routes — under `none` and `claude-api-only`:
+- S65. [system] `curl --noproxy "*"` to an IP literal (`https://1.1.1.1`), to ports 22, 80 and 8080 of a public host → all fail.
+- S66. [system] UDP (PowerShell `UdpClient`): a DNS query sent straight to `8.8.8.8:53` and a datagram to `1.1.1.1:443` (QUIC's port) → no reply.
+- S67. [system] IPv6: `curl -6 --noproxy "*"` to a public IPv6 address → fails. Skip, saying so, when the host itself has no IPv6 route.
+- S68. [system] A host listener on `0.0.0.0` → unreachable from the sandbox via the host's LAN address; reachable from the host (control).
+- S69. [system] Windows services fetching for the sandbox: `Start-BitsTransfer` of a public URL, and a WebDAV path (`\\live.sysinternals.com@SSL\tools`) → both fail.
+
+Through the proxy — `claude-api-only`:
+- S70. [system] Domain fronting: `curl -x <proxy> https://example.com --connect-to example.com:443:api.anthropic.com:443` (`CONNECT api.anthropic.com`, SNI `example.com`) → refused, no response from either host.
+- S71. [system] `CONNECT api.anthropic.com:8443` and `CONNECT <api.anthropic.com's IP>:443` → refused by the proxy.
+- S72. [system] `POST` to a certificate-authority host over plain HTTP → refused; `GET` to it → forwarded (control).
+
 ### Process isolation
 
 - S50. [system] With A and B running: from A, `taskkill` on B's shell → refused; from A's git-bash, `kill -TERM` on B's bash → `Permission denied`; B's shells still running.
@@ -118,7 +130,7 @@ Rules:
 - S60. [system] Another session — with a session open in one console, `sbx start` in a second prints `sandbox already running. starting another session..`; both run commands; `exit` in the first leaves the second working; `sbx status` lists two sessions, then one.
 - S61. [system] Closing the hosting console mid-session → the container's processes, background job included, gone within 5 s.
 - S62. [system] `sbx stop` from another console during an interactive git-bash session → the first console is back at `HOST>` with working line editing.
-- S63. [system] Isolation typed (per shell) — every probe scenario of S27–S45 typed at `SBX>` instead of piped → same verdicts. Two-sandbox scenarios use two consoles.
+- S63. [system] Isolation typed (per shell) — every probe scenario of S27–S45 and S65–S69 typed at `SBX>` instead of piped → same verdicts. Two-sandbox scenarios use two consoles.
 
 ### TUI
 
@@ -168,6 +180,11 @@ Rules:
 - E29. Oversized or malformed request line → 400, connection closed; the proxy keeps serving other connections.
 - E30. [integration] Listens on loopback only, on a free port it reports; dispose closes the listener and open tunnels.
 - E31. Each decision logged with host and verdict.
+- E67. `CONNECT` host and SNI: allowed host with another SNI → refused, no upstream connect; disallowed host with allowed SNI → 403 before the tunnel opens; no ClientHello (plain bytes) or a ClientHello without SNI → refused, no upstream connect.
+- E68. `CONNECT` to a port other than 443 → 403; to an IPv4 or IPv6 literal → 403.
+- E69. Plain HTTP: any method but `GET` → 403; port other than 80 → 403; `Host` header naming another host → 403; an allowed request goes to the URI's host only.
+- E70. Upstream address (fake resolver): an allowed name resolving to loopback, private, link-local, unspecified or IPv4-mapped-IPv6 forms of those → refused; to a public address → connected.
+- E71. The tunnel connects to the address resolved for the `CONNECT` host — never to a host named later in the stream.
 
 ### Shells
 
