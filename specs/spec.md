@@ -220,10 +220,9 @@ One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse an
 
 ### Environment
 
-Built from scratch — nothing from the host environment crosses over except named `secrets`:
-- Windows basics: `SystemRoot`, `windir`, `ComSpec`, `PATHEXT`, `OS`, `PROCESSOR_*`, `NUMBER_OF_PROCESSORS`.
+Start from a fresh logon environment — the host user's system and user variables as Windows builds them for a new logon (`CreateEnvironmentBlock`), not the `sbx start` process's environment, so variables set only in the launching terminal don't cross over. Then set:
 - Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout — MSBuild's FileTracker crashes on any other (S3).
-- `PATH`: the host's `PATH` entries readable in the sandbox, then the shell's own folders.
+- `PATH`: its entries readable in the sandbox, then the shell's own folders.
 - `PSModulePath`: the system module folders only (the host value names the host profile).
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
@@ -300,6 +299,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - MXC sends four required telemetry events per container that no setting turns off.
+- The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through `secrets` with a file.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 
 ## Non-goals
