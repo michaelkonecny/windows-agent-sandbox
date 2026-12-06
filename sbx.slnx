@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sbx.Engine/Sbx.Engine.csproj" />
+    <Project Path="src/Sbx/Sbx.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sbx.Engine.Tests/Sbx.Engine.Tests.csproj" />
+    <Project Path="tests/Sbx.SystemTests/Sbx.SystemTests.csproj" />
+    <Project Path="tests/Sbx.Tests/Sbx.Tests.csproj" />
+  </Folder>
+</Solution>

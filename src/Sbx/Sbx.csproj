@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sbx</AssemblyName>
+    <RootNamespace>Sbx</RootNamespace>
+    <!-- Publish: self-contained single file; native libraries beside the exe, never unpacked to temp
+         (container init runs before the AppContainer temp folder exists). -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sbx.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sbx.Engine\Sbx.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Terminal.Gui" />
+  </ItemGroup>
+</Project>
