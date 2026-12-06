@@ -6,15 +6,13 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 
 `Sbx.Engine` — class library, the engine; no UI:
 - Engine — the facade the CLI and TUI call; sequences the other modules for each command.
-- Config — loads, validates and resolves a sandbox's config file; scaffolds a new one for `sbx init`.
-- Secrets — reads the configured secrets (file or env var) at session start.
-- History — persists the history of sandboxes.
-- Profiles — creates, links, checks and deletes sandbox profiles.
+- Config — scaffolds, loads, validates and resolves a sandbox's config file
+- Profiles — the sandbox store, which is also the history: one entry file and one profile folder per sandbox; creates, links, checks, lists and deletes them.
 - Shells — knows each shell kind: full name, executable, container command line, console attach mode.
 - Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
 - Listing — computes the sibling denies that hide folders next to granted paths.
 - Policy — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
-- SessionEnvironment — builds the container's environment block.
+- SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
 - Proxy — one session's HTTP proxy; lets through only the preset's domains.
 - Containers — the only module that talks to MXC: turns a container spec into an MXC request and spawns it.
 - Terminal — connects a container to the host console: directly, or through ptybridge for git-bash.
@@ -37,7 +35,7 @@ Native:
 - No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (Containers, Sessions' clock and process probes), nowhere else.
 - The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
 
-Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new secret source touches Config and Secrets; a TUI screen touches Tui.
+Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches Containers; a new `environment` source touches Config and SessionEnvironment; a TUI screen touches Tui.
 
 ## Runtimes
 
@@ -57,7 +55,7 @@ One binary, `sbx.exe` (self-contained single file; MXC's native DLLs beside it),
 
 ## Modules
 
-Eighteen .NET modules — fifteen in the engine library (`Sbx.Engine`), three in the executable (`Sbx`) — plus the native ptybridge.
+Sixteen .NET modules — thirteen in the engine library (`Sbx.Engine`), three in the executable (`Sbx`) — plus the native ptybridge.
 
 Summarised in Module overview; one card each below.
 
@@ -73,32 +71,16 @@ Role: Win32 access the engine needs beyond .NET's own APIs.
 
 Role: load, validate and resolve a sandbox's config file; scaffold a new one.
 
-- Holds: JSON parsing (`System.Text.Json`), path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, secret sources, defaults (`mode` `ro`, shell `git-bash`, network `none`), duplicate checks, the scaffold `sbx init` writes.
-- Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` not under `@profile/`). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist.
+- Holds: JSON parsing (`System.Text.Json`), path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`), duplicate checks, the scaffold `sbx init` writes.
+- Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` not under `@profile/`). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist; doesn't read `environment` sources.
 - Depends on: Shells (kind names).
-
-### Secrets
-
-Role: turn configured secret sources into values at session start.
-
-- Holds: `file` source (read, trim) and `env` source (from the session host's environment); failure with the env var and source named.
-- Notes: values live only in memory and the container's environment block; never logged, never written.
-- Depends on: Config (types).
-
-### History
-
-Role: persist the history of sandboxes.
-
-- Holds: `%LOCALAPPDATA%\sbx\history.json`; entries keyed by (project folder, config path), compared case-insensitively on normalized full paths; entry id; profile id allocation; last start; add, touch, remove, list.
-- Notes: file lock (exclusive open with retry) around read-modify-write — several sbx processes may write at once. Holds no running state (Sessions owns that).
-- Depends on: nothing.
 
 ### Profiles
 
-Role: create, maintain and delete sandbox profiles.
+Role: the sandbox store — one entry file and one profile folder per sandbox (spec, History; spec, Sandbox profile).
 
-- Holds: `%LOCALAPPDATA%\sbx\p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; size; deletion that removes links without following them; orphan scan (folders under `p\` no history entry names).
-- Notes: a link's identity check is the file ID of link and source (hardlink) or the reparse target (junction).
+- Holds: sandbox id (short hash of normalized project folder + config path); entry files `p\<id>.json` (project folder, config path, last start) — create, touch, list, collision check; profile folders `p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; size; deletion — profile first, links removed without following them, entry last, so a locked file keeps the entry; orphan scan (profile folders without an entry file).
+- Notes: no lock — one sandbox always gets the same id, so racing first starts create the same folder and entry. Entry writes go to a temp file, then rename. A link's identity check is the file ID of link and source (hardlink) or the reparse target (junction).
 - Depends on: Interop.
 
 ### Shells
@@ -133,9 +115,10 @@ Role: turn a resolved config into a container spec.
 
 ### SessionEnvironment
 
-Role: build the container's environment block.
+Role: build the container's environment block (spec, Session environment).
 
-- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH`, system `PSModulePath`, proxy variables, Claude Code variables, shell variables, secrets (spec, Environment).
+- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH`, system `PSModulePath`, proxy variables, Claude Code variables, shell variables; the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
+- Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
 - Depends on: Interop, Policy (readability), Shells.
 
 ### Proxy
@@ -166,7 +149,7 @@ Role: connect a session's container to the host console.
 
 Role: track live sessions and stop them.
 
-- Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (history entry id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
+- Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
 - Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits.
 - Depends on: Interop.
 
@@ -174,9 +157,9 @@ Role: track live sessions and stop them.
 
 Role: the facade CLI and TUI call; sequences the core modules.
 
-- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (history entry + profile); orphan reporting.
-- Notes: stateless between calls — state lives in History, Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
-- Depends on: Config, Secrets, History, Profiles, Shells, Bundle, Policy, SessionEnvironment, Proxy, Containers, Terminal, Sessions.
+- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
+- Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
+- Depends on: Config, Profiles, Shells, Bundle, Policy, SessionEnvironment, Proxy, Containers, Terminal, Sessions.
 
 ### Cli
 
@@ -218,12 +201,10 @@ Internal edges:
 - Cli → Engine : Engine API
 - Tui → Engine : Engine API
 - Engine → Config : `ConfigLoader.Load`, `ConfigLoader.Scaffold`
-- Engine → Secrets : `SecretResolver.Resolve`
-- Engine → History : `HistoryStore`
 - Engine → Profiles : `ProfileStore`
 - Engine → Bundle : `InstallLayout`
 - Engine → Policy : `PolicyBuilder.Build`
-- Engine → SessionEnvironment : `EnvironmentBuilder.Build`
+- Engine → SessionEnvironment : `EnvironmentBuilder.Resolve`, `EnvironmentBuilder.Build`
 - Engine → Proxy : `SessionProxy.Start`
 - Engine → Terminal : `TerminalAttach.Run`
 - Engine → Sessions : `SessionRegistry`
@@ -248,7 +229,7 @@ External edges:
             │ Engine │  hub
             └───┬────┘
   ┌───────┬─────┼───────┬──────────┬──────────┬─────────┬──────────┐
-Config Secrets History Profiles  Policy──Listing  SessionEnv  Proxy  Sessions
+Config   Profiles     Policy──Listing  SessionEnv  Proxy  Sessions
                                    │                                     
                                Shells──Bundle         Terminal──▶Containers──▶ MXC SDK
                                                                      │
@@ -257,7 +238,7 @@ Config Secrets History Profiles  Policy──Listing  SessionEnv  Proxy  Session
         ContainerInit (Sbx.exe) ──▶ shell  [git-bash: ptybridge ──▶ bash]
 ```
 
-Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (History, Profiles, Sessions, logs).
+Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
 
 ## Contracts
 
@@ -269,9 +250,10 @@ public enum MountMode { ReadOnly, ReadWrite }
 public sealed record Mount(string Source, MountMode Mode, string? ProfileTarget); // ProfileTarget relative to the profile
 public enum ShellKind { GitBash, Cmd, PowerShell, Pwsh }
 public enum NetworkPreset { None, ClaudeApiOnly, All }
-public abstract record SecretSource { public sealed record File(string Path) : SecretSource; public sealed record Env(string Name) : SecretSource; }
+public abstract record EnvValue { public sealed record Literal(string Value) : EnvValue;
+    public sealed record File(string Path) : EnvValue; public sealed record Env(string Name) : EnvValue; }
 public sealed record SandboxConfig(string ProjectFolder, string ConfigPath, IReadOnlyList<Mount> Mounts,
-    ShellKind Shell, NetworkPreset Network, IReadOnlyDictionary<string, SecretSource> Secrets);
+    ShellKind Shell, NetworkPreset Network, IReadOnlyDictionary<string, EnvValue> Environment);
 public abstract record SandboxState { public sealed record Running(int Sessions) : SandboxState;
     public sealed record Stopped : SandboxState; public sealed record FolderMissing : SandboxState; }
 ```
@@ -292,11 +274,12 @@ public sealed class Engine
     RemoveReport RemoveAll();
     UninstallReport Uninstall();                                 // includes the install folder to print
 }
-public sealed record StartPlan(SandboxConfig Config, bool AnotherSessionRunning, IReadOnlyList<string> Warnings);
+public sealed record StartPlan(SandboxConfig Config, SandboxEntry Sandbox, ResolvedEnvironment Environment,
+    bool AnotherSessionRunning, IReadOnlyList<string> Warnings);
 public sealed record SandboxListing(SandboxRef Sandbox, SandboxState State, DateTimeOffset? LastStart, bool Orphan);
 ```
 
-- `StartPlan` can only come from `PrepareStart`: `RunSession` never sees an unchecked config.
+- `StartPlan` can only come from `PrepareStart`: `RunSession` never sees an unchecked config or an unread source.
 - `RunSession` runs on the caller's console; the TUI calls it after handing over the terminal.
 
 ### Engine → Config
@@ -310,23 +293,29 @@ public static class ConfigLoader
 public sealed record LoadResult(SandboxConfig Config, IReadOnlyList<string> Warnings);
 ```
 
-### Engine → History, Profiles, Sessions
+### Engine → Profiles, Sessions
 
 ```csharp
-public sealed class HistoryStore { HistoryEntry GetOrAdd(SandboxRef s); HistoryEntry? Find(SandboxRef s);
-    void Touch(Guid id); void Remove(Guid id); IReadOnlyList<HistoryEntry> All(); }
-public sealed record HistoryEntry(Guid Id, string ProjectFolder, string ConfigPath, string ProfileId, DateTimeOffset? LastStart);
-
-public sealed class ProfileStore { ProfilePaths Ensure(string profileId); void EnsureLinks(ProfilePaths p, IEnumerable<Mount> m);
-    DeleteReport Delete(string profileId); IReadOnlyList<string> Orphans(IEnumerable<string> knownIds); long Size(string profileId); }
+public sealed class ProfileStore
+{
+    SandboxEntry Ensure(SandboxRef s);          // first start: entry + profile; throws ProfileException on an id collision
+    SandboxEntry? Find(SandboxRef s);
+    IReadOnlyList<SandboxEntry> All();
+    IReadOnlyList<string> Orphans();             // profile folders without an entry file
+    void Touch(string id);                       // last start
+    void EnsureLinks(SandboxEntry e, IEnumerable<Mount> m);
+    DeleteReport Delete(string id);              // profile, then entry; a locked file keeps the entry
+    long Size(string id);
+}
+public sealed record SandboxEntry(string Id, string ProjectFolder, string ConfigPath, DateTimeOffset? LastStart, ProfilePaths Profile);
 public sealed record ProfilePaths(string Root, string AppData, string LocalAppData, string Temp, string ClaudeConfig);
 
-public sealed class SessionRegistry { SessionHandle Register(Guid entryId, uint containerPid, ushort? proxyPort);
-    IReadOnlyList<SessionInfo> Live(Guid entryId); StopResult StopAll(Guid entryId, TimeSpan grace); }
+public sealed class SessionRegistry { SessionHandle Register(string sandboxId, uint containerPid, ushort? proxyPort);
+    IReadOnlyList<SessionInfo> Live(string sandboxId); StopResult StopAll(string sandboxId, TimeSpan grace); }
 public sealed class SessionHandle : IDisposable { WaitHandle StopRequested { get; } }   // Dispose removes the record
 ```
 
-### Engine → Policy, SessionEnvironment, Secrets
+### Engine → Policy, SessionEnvironment
 
 ```csharp
 public static class PolicyBuilder { ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, ushort? proxyPort); }
@@ -337,11 +326,15 @@ public sealed record ContainerSpec(IReadOnlyList<string> ReadOnly, IReadOnlyList
 public abstract record NetworkSpec { public sealed record None : NetworkSpec;
     public sealed record ViaProxy(ushort Port) : NetworkSpec; public sealed record All : NetworkSpec; }
 
-public static class EnvironmentBuilder { IReadOnlyDictionary<string, string> Build(SandboxConfig c, ProfilePaths p,
-    ContainerSpec spec, IReadOnlyDictionary<string, string> secrets, ushort? proxyPort); }
-public static class SecretResolver { IReadOnlyDictionary<string, string> Resolve(IReadOnlyDictionary<string, SecretSource> s); }
+public static class EnvironmentBuilder
+{
+    static ResolvedEnvironment Resolve(SandboxConfig c);   // reads sources; throws StartRefused naming var and source
+    static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec, ushort? proxyPort);
+}
+public sealed class ResolvedEnvironment { }               // the config's `environment` with sources read; ToString() names vars only
 ```
 
+- `Resolve` runs in `PrepareStart` (a start check); `Build` in `RunSession`.
 - Policy builds the spec without environment; Engine adds the environment (`spec with { Environment = … }`) — `IsReadable` is needed first.
 
 ### Engine → Proxy
@@ -389,7 +382,6 @@ public sealed class ConfigException(string message) : SbxException(message);
 public sealed class StartRefused(string message) : SbxException(message);     // any start check
 public sealed class NotSupportedHost(string message) : SbxException(message);
 public sealed class ProfileException(string message) : SbxException(message);
-public sealed class HistoryException(string message) : SbxException(message);
 public sealed class ContainerException(string message) : SbxException(message);
 ```
 
@@ -398,12 +390,12 @@ Cli prints `error: <message>` and exits 1; any other exception: one line naming 
 ### Configuration
 
 - Per sandbox: the config file (spec, Configuration).
-- Global data: `%LOCALAPPDATA%\sbx\` — `history.json`, `installed.json`, `p\` (profiles), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
+- Global data: `%LOCALAPPDATA%\sbx\` — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
 - Install folder: wherever the zip was unpacked; found from `sbx.exe`'s own path.
 
 ### Logging
 
-`Microsoft.Extensions.Logging` with a file provider: `%LOCALAPPDATA%\sbx\logs\sbx.log` for commands, `logs\session-<id>.log` per session (start sequence, container spec summary, proxy decisions, stop). `--verbose` adds stderr output. Secrets are never logged; the environment is logged by name only.
+`Microsoft.Extensions.Logging` with a file provider: `%LOCALAPPDATA%\sbx\logs\sbx.log` for commands, `logs\session-<id>.log` per session (start sequence, container spec summary, proxy decisions, stop). `--verbose` adds stderr output. Environment values are never logged, only names.
 
 ### Async and threading
 
@@ -429,7 +421,8 @@ Cli prints `error: <message>` and exits 1; any other exception: one line naming 
 - Stop by signal, then kill — named stop event, 5 s grace, then terminate the session host. Optimised for: the host console is restored (a killed git-bash session would leave it in raw VT mode). Sacrificed: a record + event per session.
 - Win32 via CsWin32. Standard generator; typed structs and `SafeHandle`s.
 - MXC confined to Containers behind a neutral container spec — the SDK is young (1.x, changes per release).
-- History as one JSON file with a lock — a handful of entries; no database.
+- History as one entry file per sandbox beside its profile, id hashed from folder + config path. Optimised for: no lock, no second store to drift from the profile folders. Sacrificed: `sbx list` reads one file per sandbox.
+- `environment` sources read in SessionEnvironment, not a module of their own — it's their only consumer.
 
 ## Open decisions
 
