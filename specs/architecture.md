@@ -198,41 +198,6 @@ Role: run bash on a Cygwin pseudo-terminal inside the container (git-bash).
 
 ## Connections
 
-Internal edges:
-- Cli → Engine : Engine API
-- Tui → Engine : Engine API
-- Engine → Config : `ConfigLoader.Load`, `ConfigLoader.Scaffold`
-- Engine → Profiles : `ProfileStore`
-- Engine → Bundle : `InstallLayout`
-- Engine → Policy : `PolicyBuilder.Build`
-- Engine → SessionEnvironment : `EnvironmentBuilder.Resolve`, `EnvironmentBuilder.Build`
-- Engine → Proxy : `SessionProxy.Start`
-- Engine → Terminal : `TerminalAttach.Run`
-- Engine → Sessions : `SessionRegistry`
-- Engine → Containers : `ContainerPlatform.Check`
-- Policy → ListingDenies : `ListingDenies.Compute`
-- Policy → Shells, Bundle; SessionEnvironment → Shells, Policy (readability)
-- Terminal → Containers : `IContainerLauncher`
-- Interop ← Profiles, SessionEnvironment, Terminal, Sessions, ContainerInit
-
-External edges:
-- Containers → MXC (`Microsoft.Mxc.Sdk`, native `mxc_ffi.dll`) → Windows PSEC
-- Proxy → the network (allowed hosts only)
-- Bundle → `post-install.bat` (host, at install)
-- Container → ContainerInit → shell (→ ptybridge → bash)
-
-Levels — every dependency points to a lower level:
-
-| level (longest dependency chain below the module) | modules |
-| --- | --- |
-| 6 — entry points | Cli, Tui |
-| 5 — facade | Engine |
-| 4 | SessionEnvironment |
-| 3 | Policy |
-| 2 | Config |
-| 1 | Shells, Profiles, Sessions, Terminal, ContainerInit (entry point inside the container) |
-| 0 — leaves | Interop, Bundle, ListingDenies, Proxy, Containers |
-
 Overview (dotted: runtime links across the container boundary):
 
 ```mermaid
