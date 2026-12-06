@@ -9,7 +9,7 @@ using Windows.Win32.System.Console;
 namespace Sbx.Engine;
 
 /// <summary>The process's console opened directly (CONIN$ / CONOUT$): modes, code pages, size, input events.</summary>
-internal sealed class ConsoleHandles
+internal sealed unsafe class ConsoleHandles
 {
     public const uint EnableProcessedInput = 0x1, EnableLineInput = 0x2, EnableEchoInput = 0x4, EnableWindowInput = 0x8,
         EnableVirtualTerminalInput = 0x200, EnableVirtualTerminalProcessing = 0x4, EnableProcessedOutput = 0x1;
@@ -79,6 +79,18 @@ internal sealed class ConsoleHandles
 
     /// <summary>Attaches to the parent process's console.</summary>
     public static bool AttachToParent() => PInvoke.AttachConsole(AttachParentProcess);
+
+    /// <summary>Attaches to the console of process <paramref name="pid"/>.</summary>
+    public static bool AttachTo(uint pid) => PInvoke.AttachConsole(pid);
+
+    /// <summary>PIDs of the processes attached to this process's console; empty without a console.</summary>
+    public static unsafe IReadOnlyList<uint> ProcessList()
+    {
+        uint[] pids = new uint[64];
+        uint n;
+        fixed (uint* p = pids) n = PInvoke.GetConsoleProcessList(p, (uint)pids.Length);
+        return n == 0 || n > pids.Length ? [] : pids[..(int)n];
+    }
 
     static SafeFileHandle OpenDevice(string name) => PInvoke.CreateFile(name, GenericRead | GenericWrite,
         FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE, null, FILE_CREATION_DISPOSITION.OPEN_EXISTING, 0, null);
