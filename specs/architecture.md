@@ -367,12 +367,13 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 ### Testing
 
 - Unit: xUnit, `Sbx.Engine.Tests` and `Sbx.Tests`. Fakes for `IContainerLauncher` and ListingDenies' filesystem view; no MXC in unit tests.
-- System: Python, `tests/system`, black-box against the installed tool (spec, Tech stack).
+- System: xUnit, `Sbx.SystemTests` — launches the installed `sbx.exe` only; no project reference to `Sbx.Engine` or `Sbx`. Console tests drive `sbx start` through a ConPTY (Windows' pseudo-console API) from the test. Opt-in (`SBX_SYSTEM_TESTS=1`) — the suite wipes sbx's data folder.
 
 ## Resolved decisions
 
-- One executable — `sbx.exe` hosts CLI, TUI and container init; engine is a class library. Optimised for: one thing to ship and version. Sacrificed: CLI start-up carries the TUI's dependencies.
-- Container init is sbx itself (`_container-init`). Optimised for: no extra binary. Sacrificed: .NET start-up per session (not measured), and a packaging rule — native libraries beside the exe, never unpacked to temp. Rejected: creating the folder from outside (races the shell), a PowerShell one-liner (+0.3–1 s), a separate native helper (one more binary).
+defini- One executable — `sbx.exe` hosts CLI, TUI and container init; engine is a class library. Optimised for: one thing to ship and version. Sacrificed: CLI start-up carries the TUI's dependencies.
+- Container init is a sbx command itself (`_container-init`). 
+  Optimised for: no extra binary. Sacrificed: .NET start-up per session (not measured), and a packaging rule — native libraries beside the exe, never unpacked to temp. Rejected: creating the folder from outside (races the shell), a PowerShell one-liner (+0.3–1 s), a separate native helper (one more binary).
 - Proxy per session, in the session host (spec, Network isolation). Rejected: shared background proxy — needs a control channel and policy registration, and one fault reaches every sandbox.
 - Stop by signal, then kill — named stop event, 5 s grace, then terminate the session host. Optimised for: the host console is restored (a killed git-bash session would leave it in raw VT mode). Sacrificed: a record + event per session.
 - Win32 via CsWin32. Standard generator; typed structs and `SafeHandle`s.
@@ -380,7 +381,7 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 - History as one entry file per sandbox beside its profile, id hashed from folder + config path. Optimised for: no lock, no second store to drift from the profile folders. Sacrificed: `sbx list` reads one file per sandbox.
 - `environment` sources read in SessionEnvironment, not a module of their own — it's their only consumer.
 
-## Likely changes
+## Likely future changes
 
 The modules each change should touch — if one touches more, revisit the split:
 - New shell kind → Shells.

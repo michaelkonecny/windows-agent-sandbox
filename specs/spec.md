@@ -272,7 +272,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - TUI: Terminal.Gui v2.
 - Proxy: in-process, per session.
 - `ptybridge.exe`: C, built in MSYS2 against the patched runtime.
-- System tests: Python (`tests/system`), black-box against the installed tool.
+- System tests: C# (xUnit), black-box against the installed tool — they launch `sbx.exe` only and don't reference the engine.
 
 ---
 
