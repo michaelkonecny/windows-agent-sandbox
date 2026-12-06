@@ -1,4 +1,14 @@
-# The logo
+# TUI — Spec
+
+Status: draft
+Last updated: 2026-12-06
+
+## Goal
+
+Manage sandboxes from one fullscreen terminal screen — everything the CLI does, without remembering commands or paths.
+
+## The logo
+
 ```
       █
 ▗█▀▀  █▛▀▙▖ ▝▚▄  ▄▛
@@ -6,32 +16,46 @@
 ▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀
 ```
 
-The above logo should appear on the top on all screens. It's very nice.
+Shown at the top of every screen (`SBX` in the mockups below).
 
-# Behaviour
+## Behaviour
+
+### Mirror the CLI
+
+Every CLI command has a TUI action, and the TUI uses the CLI's words for states, notices and errors (main spec, CLI):
+
+| CLI command | TUI action |
+| --- | --- |
+| `sbx install` | Welcome → Install |
+| `sbx init` | New sandbox → Initialize a new config |
+| `sbx start` | Enter on a sandbox; New sandbox → Start |
+| `sbx stop` | `x` on a sandbox |
+| `sbx status` | Sandbox settings → Sessions |
+| `sbx list` | Main screen, orphaned profiles included |
+| `sbx rm` | Del on a sandbox or an orphaned profile |
+| `sbx rm --all` | sbx settings → Remove all sandboxes |
+| `sbx uninstall` | sbx settings → Uninstall |
+
+### General
 
 - Launch: `sbx` with no arguments opens the TUI. When stdin or stdout isn't a terminal, print the CLI help instead and exit 0.
-- Look: Textual's default theme; mouse enabled.
-- Exit: Ctrl+C quits from any screen. With unsaved sandbox settings, show the unsaved-changes confirm dialog first (see Confirm dialog).
-- Refresh: every 2 s, reload the sandbox list and each sandbox's state (running/stopped) — picks up changes made by the CLI or by sessions ending. Leave focus, input fields and unsaved edits alone.
-- Confirm: ask before unregister and uninstall, and before leaving sandbox settings with unsaved changes (see Confirm dialog).
-- Start (Enter on a sandbox): the TUI suspends and hands the terminal to the sandboxed shell, exactly as `sbx start` does. When the shell exits, the TUI resumes on the main screen.
-- Type-ahead: from Enter until the hand-over, show "Starting <name>…" and pass every key typed to the shell once it starts, in order — as `sbx start` does. Those keys never trigger TUI actions; Ctrl+C still quits. A refused start discards them.
-- Admin prompts (install, uninstall, register, unregister, start with mount repair):
-  - Label each such action "(asks for admin)". Start only knows once its check has run — show "Repairing mounts — asks for admin" then.
-  - Show a "Waiting for admin approval…" overlay while the UAC prompt is open; keep the screen responsive.
-  - On decline, stay on the same screen with "Cancelled — needs admin approval". Nothing changed; pressing the action again retries.
-  - Wait indefinitely on an unanswered prompt — the TUI can't cancel UAC.
-- Start errors:
-  - Run all start checks (and any mount repair) before handing over the terminal.
-  - Show a refusal (not installed, missing mount source, shell not found) as a modal dialog with a one-line message; Enter or Esc dismisses.
-  - Show a runner failure, after the TUI resumes, in the same dialog plus `[ View log ]` — opens the last 200 lines of `C:\Users\Public\sbx-runner.log` in a scrollable view.
-  - On attach, show "Sandbox already running — opening another session" for 1 s, plus a mounts-differ warning when the config's mounts changed, then hand over.
-  - Treat a non-zero shell exit as normal — show "Session ended (exit N)" on the main screen's status line.
+- Look: Terminal.Gui v2's default theme; mouse enabled.
+- Exit: Ctrl+C quits from any screen. With unsaved config changes, show the unsaved-changes confirm first (see Confirm dialog).
+- Refresh: every 2 s, reload the list, each sandbox's state and the open config file — picks up changes made by the CLI, by hand or by sessions ending. Leave focus, input fields and unsaved edits alone.
+- Long engine calls (install, remove, uninstall): show a progress line; keep the screen responsive.
 
-# Screens
+### Start
 
-## Welcome (not installed)
+- Run every start check before handing over the terminal. Show a refusal as a modal dialog with the CLI's one-line message; Enter or Esc dismisses.
+- On a running sandbox, show `sandbox already running. starting another session..` for 1 s, then hand over.
+- Hand the terminal to the session exactly as `sbx start` does (main spec, Terminal) — the TUI process is the session's host until the shell exits. Keys typed before the shell appears are discarded.
+- When the shell exits, come back on the main screen with `Session ended (exit N)` on the status line; a non-zero exit is normal.
+- A session that fails to start: same dialog plus `[ View log ]` — opens the last 200 lines of the session's log in a scrollable view.
+- Closing the terminal during a session ends the session and the TUI, as it does for `sbx start`.
+
+## Screens
+
+### Welcome (not installed)
 
 ```
 ┌──────────────────────────────┐
@@ -43,25 +67,31 @@ The above logo should appear on the top on all screens. It's very nice.
 └──────────────────────────────┘
 ```
 
-After install: show missing-shell warnings (if any) in a dialog, Enter or Esc dismisses; then go to the main screen.
+After install: show missing-shell warnings (if any) in a dialog, Enter or Esc dismisses; then the main screen.
 
-## Main screen 
+### Main screen
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  SBX                                                           │
 │                                                                │
-│  Existing sandboxes                                            │
+│  Sandboxes                                                     │
 │                                                                │
-│   [ sandbox 1  ]                                      running  │
-│   [ sandbox 2  ]                                      stopped  │
+│   [ my-project            ]               running (2 sessions) │
+│   [ other                 ]                            stopped │
+│   [ C:\old\thing          ]                     folder missing │
+│   [ orphaned profile 3f9a1c2e ]                         orphan │
 │   [+ New sandbox ]                                             │
 │                                                                │
-│   Enter to start  s for settings  x to stop  Del to unregister │
-│                                                                │
-│   , for sbx tool-wide settings                                 │
+│  Enter start  x stop  s settings  Del remove                   │
+│  , sbx settings                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
+
+- Rows: the sandboxes in sbx's history, then orphaned profiles (profile folders without an entry — main spec, CLI); most recent start first.
+- Name a sandbox by its folder name; by its path when two share a name; add the config file's name when two share the path too (`C:\code\app (ci.json)`).
+- States as in `sbx list`: `running (<n> sessions)`, `stopped`, `folder missing`, `orphan`.
+- Key hints follow the selected row: an orphaned profile offers only Del; `x` shows only on a running sandbox.
 
 No sandboxes:
 
@@ -69,39 +99,23 @@ No sandboxes:
 ┌────────────────────────────────────────────────────────────────┐
 │  SBX                                                           │
 │                                                                │
-│  Existing sandboxes                                            │
+│  Sandboxes                                                     │
 │                                                                │
 │   [no sandboxes]                                               │
 │   [+ New sandbox ]                                             │
 │                                                                │
-│   , for sbx tool-wide settings                                 │
+│  , sbx settings                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
 
+### New sandbox
 
+Three steps: folder, config, ready. Nothing joins the list until the first start — as with `sbx start`.
 
-## New sandbox
-Logic:
-  1) pick a folder
-  2) provide config.json
-    1) has no .sandbox/config.json
-      -> would you like to initialize a new sandbox config
-         or provide a custom path for the config.json
-       Initialize
+#### 1. Folder
 
-
-    2) has .sandbox/config.json
-      - use this one or choose a different path?
-
-  3) provide sandbox name
-     prefilled default - same logic as in CLI
-
-After register: go to the main screen with the new sandbox selected.
-
-### 1. Pick folder
-
-- Folder input: plain text field, prefilled with the current working directory.
-- Refuse to continue on a folder that doesn't exist — show `! Folder not found`.
+- Plain text field, prefilled with the current working directory.
+- Refuse a folder that doesn't exist — `! Folder not found`.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
@@ -113,28 +127,13 @@ After register: go to the main screen with the new sandbox selected.
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Folder already has a sandbox:
+#### 2a. Config — folder has no `.sandbox/config.json`
+
+Initialize writes `.sandbox/config.json` with `sbx init`'s defaults right away; going back later leaves it in place, as `sbx init` would.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Project folder                              1/3 │
-│                                                                │
-│  Folder  [C:\code\my-project_____________________________]     │
-│                                                                │
-│  ! This folder already has a sandbox: my-project               │
-│                                                                │
-│  Enter to continue  Esc to go back                             │
-└────────────────────────────────────────────────────────────────┘
-```
-Enter to continue should be disabled (grey) here
-
-### 2a. Config — folder has no .sandbox/config.json
-
-Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once register succeeds — Esc or a failed register leaves nothing behind.
-
-```
-┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Provide config                              2/3 │
+│  New sandbox — Config                                      2/3 │
 │                                                                │
 │  No .sandbox/config.json in C:\code\my-project                 │
 │                                                                │
@@ -145,11 +144,11 @@ Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once registe
 └────────────────────────────────────────────────────────────────┘
 ```
 
-### 2b. Config — folder has .sandbox/config.json
+#### 2b. Config — folder has `.sandbox/config.json`
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Provide config                              2/3 │
+│  New sandbox — Config                                      2/3 │
 │                                                                │
 │  Found C:\code\my-project\.sandbox\config.json                 │
 │                                                                │
@@ -160,11 +159,13 @@ Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once registe
 └────────────────────────────────────────────────────────────────┘
 ```
 
-### 2c. Config — custom path
+#### 2c. Config — another path
+
+- Refuse a file that doesn't exist — `! Config not found`.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Provide config                              2/3 │
+│  New sandbox — Config                                      2/3 │
 │                                                                │
 │  Config  [C:\configs\my-project.json_____________________]     │
 │                                                                │
@@ -172,106 +173,115 @@ Initialize writes `.sandbox/config.json` (CLI `init` defaults) only once registe
 └────────────────────────────────────────────────────────────────┘
 ```
 
-### 3. Name
+Folder and config already in the list → `! Already in the list`; Enter goes to the main screen with that sandbox selected.
 
-- Enter refuses a name that breaks the sandbox-name rules (main spec, Sandbox names) and shows the broken rule in the warning line, e.g. `! Name too long — at most 16 characters (use a shorter name)`. The folder-name prefill is checked the same way when Enter is pressed.
+#### 3. Ready
+
+- Summary line from the config file: shell, network, mount count, env var count. Invalid config → `! Config invalid: <parse error>` instead; Start stays available and refuses as `sbx start` would.
+- Start: starts the sandbox (see Start); it joins the list.
+- Edit settings: opens Sandbox settings on this config; Esc returns here.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Name                                        3/3 │
-│                                                                │
-│  Name  [my-project_______________________________________]     │
+│  New sandbox — Ready                                       3/3 │
 │                                                                │
 │  Folder  C:\code\my-project                                    │
 │  Config  C:\code\my-project\.sandbox\config.json               │
+│          git-bash — Git Bash · none · 1 mount · 2 env vars     │
 │                                                                │
-│  Enter to register   Esc to go back                            │
+│   [ Start ]          start it now; adds it to the list         │
+│   [ Edit settings ]  edit the config first                     │
+│                                                                │
+│  Esc to go back                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Name taken:
+### Sandbox settings
+
+- Sandbox: folder, config path, profile size. Not editable.
+- Sessions: as `sbx status` — per session: `sbx` process PID, container PID, proxy port. Hidden when stopped.
+- Config: read from the config file at its path; saved back to the same file.
+  - Shell: ←/→ cycles every shell kind, shown as value and full name (main spec, Shell), e.g. `pwsh — PowerShell 7+`; ones not found on this machine marked `(not found)`.
+  - Network: ←/→ cycles the presets.
+  - Mounts: columns source, mode, target. ←/→ on a mount switches `ro`/`rw`. Add and remove; no other in-place edit.
+  - Environment: columns name, value. A string shows as is; a source as `file: <path>` or `env: <NAME>` — never what the source holds. Add and remove; no in-place edit.
+- Any change marks the section `Config [modified]`. Ctrl+S saves: 2-space indent, keys the TUI doesn't know kept. Esc with unsaved changes → unsaved-changes confirm.
+- Changes apply to sessions started after saving.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│  New sandbox — Name                                        3/3 │
+│  Sandbox settings — my-project            running (2 sessions) │
 │                                                                │
-│  Name  [my-project_______________________________________]     │
-│                                                                │
-│  ! A sandbox named my-project already exists                   │
-│                                                                │
-│  Enter to register   Esc to go back                            │
-└────────────────────────────────────────────────────────────────┘
-```
-
-
-## Sandbox settings
-
-Registered settings:
-  - name [unchangeable for now]
-  - project folder [unchangeable for now]
-  - config path [unchangeable for now]
-Config.json contents:
-  - these should refresh in case config path changes
-  - shell, mounts, networking
-
-Once something is changed in the config,
-the line should say `Config [modified]`.
-
-Ctrl+S saves it ([modified] goes away). Save rewrites the JSON with 2-space indent and keeps keys the TUI doesn't know.
-
-- Shell: ←/→ cycles every shell kind; show each as its config value and full name (table in `specs/spec.md`, Shell), e.g. `pwsh — PowerShell 7+`; mark ones not found on this machine `(not found)`.
-- Network: ←/→ cycles the presets.
-- Mounts: add and remove only, no in-place edit. On add, refuse a source that doesn't exist or a target that is absolute or contains `..` — show the reason in the Add mount dialog.
-If user tries to go back when modified, show the unsaved-changes confirm dialog (see Confirm dialog).
-
-```
-┌────────────────────────────────────────────────────────────────┐
-│  Sandbox settings — my-project                         running │
-│                                                                │
-│  Registration                                                  │
-│    Name     my-project                                         │
+│  Sandbox                                                       │
 │    Folder   C:\code\my-project                                 │
 │    Config   C:\code\my-project\.sandbox\config.json            │
+│    Profile  240 MB                                             │
+│                                                                │
+│  Sessions                                                      │
+│    sbx PID 4120   container PID 9312   proxy port 51234        │
+│    sbx PID 7788   container PID 9840   proxy port 51290        │
 │                                                                │
 │  Config                                                        │
 │    Shell    < git-bash — Git Bash >                            │
 │    Network  < claude-api-only >                                │
 │    Mounts                                                      │
-│      source                        target                      │
-│      .                             repo                        │
-│      ~/.config/some-tool.json      config/some-tool.json       │
+│      source                          mode  target              │
+│      .                               rw                        │
+│      ~/.ssh                          ro    @profile/.ssh       │
 │      [+ Add mount ]                                            │
+│    Environment                                                 │
+│      CLAUDE_CODE_OAUTH_TOKEN         file: ~/.sbx/claude-token │
+│      DOTNET_CLI_TELEMETRY_OPTOUT     1                         │
+│      [+ Add variable ]                                         │
 │                                                                │
-│  ! Mount changes apply once all sessions end                   │
-│                                                                │
-│  ←/→ change  a add mount  Del remove mount                     │
-│  Ctrl+S save  Esc to go back                                   │
+│  Changes apply to sessions started after saving                │
+│  ←/→ change  a add  Del remove  Ctrl+S save  Esc back          │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Add mount (a, or Enter on "+ Add mount"):
+Add mount (`a` on Mounts, or Enter on `+ Add mount`):
+- Refuse, with the reason in the dialog: a source that doesn't exist; a target not starting with `@profile/` or containing `..`; a source or target already in the list.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  Add mount                                                     │
 │                                                                │
-│  Source  [C:\Users\me\.gitconfig____________________]          │
-│  Target  [config/.gitconfig_________________________]          │
+│  Source  [C:\Users\me\.ssh__________________________]          │
+│  Mode    < ro >                                                │
+│  Target  [@profile/.ssh_____________________________]          │
+│          optional — where it appears in the sandbox profile    │
 │                                                                │
 │  Enter to add  Esc to cancel                                   │
 └────────────────────────────────────────────────────────────────┘
 ```
 
-Config file missing or invalid — config section hidden until the file is restored or fixed. Invalid JSON shows `! Config invalid: <parse error>` in the same place:
+Add variable (`a` on Environment, or Enter on `+ Add variable`):
+- Kind: `string`, `file`, `env` (main spec, Environment variables). Under `string`, show `Give tokens through file or env, never as a string`.
+- Refuse, with the reason: an empty name or one containing `=`; a name already in the list.
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Add variable                                                  │
+│                                                                │
+│  Name   [GH_TOKEN___________________________________]          │
+│  Kind   < env >                                                │
+│  Value  [GH_TOKEN___________________________________]          │
+│         host env var to read at each start                     │
+│                                                                │
+│  Enter to add  Esc to cancel                                   │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Config file missing or invalid — Config section replaced by the error until the file is restored or fixed (`! Config invalid: <parse error>` for invalid JSON):
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  Sandbox settings — my-project                         stopped │
 │                                                                │
-│  Registration                                                  │
-│    Name     my-project                                         │
+│  Sandbox                                                       │
 │    Folder   C:\code\my-project                                 │
 │    Config   C:\configs\missing.json                            │
+│    Profile  240 MB                                             │
 │                                                                │
 │  ! Config not found: C:\configs\missing.json                   │
 │                                                                │
@@ -279,62 +289,61 @@ Config file missing or invalid — config section hidden until the file is resto
 └────────────────────────────────────────────────────────────────┘
 ```
 
-
-
-## SBX tool-wide settings
+### sbx settings
 
 ```
 ┌──────────────────────────────┐
 │  Settings                    │
 │                              │
+│   [ Remove all sandboxes ]   │
 │   [ Uninstall ]              │
 │                              │
 │  Esc to go back              │
 └──────────────────────────────┘
 ```
 
-## Confirm dialog
+After uninstall: show `sbx uninstalled. Delete the install folder: <path>`; Enter exits.
 
-Role: one modal yes/no dialog, shared by every confirmation so they all look and behave the same.
+### Confirm dialog
 
-- Build: a Textual `ModalScreen` — Textual ships no ready-made confirm widget; the screen dims what's underneath and its bindings take precedence over the app's.
+Role: one modal yes/no dialog shared by every confirmation.
+
 - Layout: centred box, title, one- or two-line message, buttons in a row, key hints.
 - Keys: ←/→ or Tab move between buttons, Enter presses the focused one, Esc = Cancel.
-- Focus: Cancel on open — a stray Enter never destroys anything.
-- Result: returns the pressed button to the caller; nothing happens until then.
+- Focus: Cancel on open — a stray Enter never deletes anything.
 
 ```
 ┌──────────────────────────────────────────────────┐
-│  Unregister my-project?                          │
+│  Remove my-project?                              │
 │                                                  │
-│  Removes the sandbox's mounts and ACLs.          │
-│  Project files are not touched.                  │
+│  Deletes its sandbox profile (240 MB); logins    │
+│  made inside the sandbox go with it.             │
 │                                                  │
-│   [ Cancel ]   [ Unregister (asks for admin) ]   │
+│   [ Cancel ]   [ Remove ]                        │
 │                                                  │
 │  Enter to choose  Esc to cancel                  │
 └──────────────────────────────────────────────────┘
 ```
 
-Uses:
-
 | trigger | title | message | buttons (Cancel focused first) |
-|---|---|---|---|
-| Del on a stopped sandbox | Unregister `<name>`? | Removes the sandbox's mounts and ACLs. Project files are not touched. | Cancel, Unregister (asks for admin) |
-| Del on a running sandbox | Unregister `<name>`? | Ends its N running sessions, then removes its mounts and ACLs. | Cancel, Unregister (asks for admin) |
-| Uninstall | Uninstall sbx? | Unregisters all N sandboxes and removes the sandbox user. Project files are not touched. | Cancel, Uninstall (asks for admin) |
-| Esc or Ctrl+C in sandbox settings with unsaved changes | Unsaved changes | Save changes to `<config path>`? | Cancel, Discard, Save |
+| --- | --- | --- | --- |
+| Del on a stopped sandbox | Remove `<name>`? | Deletes its sandbox profile (`<size>`); logins made inside the sandbox go with it. Project files and config are not touched. | Cancel, Remove |
+| Del on a running sandbox | Remove `<name>`? | Ends its `<n>` running sessions, then deletes its sandbox profile (`<size>`). | Cancel, Remove |
+| Del on an orphaned profile | Remove orphaned profile `<id>`? | Deletes the profile folder (`<size>`). No sandbox refers to it. | Cancel, Remove |
+| Remove all sandboxes | Remove all sandboxes? | Ends every session, then deletes all `<n>` sandbox profiles (orphans included). Project files and configs are not touched. | Cancel, Remove all |
+| Uninstall | Uninstall sbx? | Removes every sandbox and sbx's data folder. Project files and configs are not touched. | Cancel, Uninstall |
+| Esc or Ctrl+C in Sandbox settings with unsaved changes | Unsaved changes | Save changes to `<config path>`? | Cancel, Discard, Save |
 
-- After uninstall: go to the Welcome screen.
-- After unregister: stay on the main screen, focus the next sandbox in the list.
+- After a remove: stay on the main screen, select the next row.
+- A remove that hits a locked file: show the CLI's message in a dialog; the row stays.
+- After remove all: the main screen.
 
-# Testing
+## Testing
 
-- Flows: Pilot tests against a fake engine — every key binding, screen transition, dialog and engine call above.
-- Layout: one `pytest-textual-snapshot` baseline per screen and dialog state, at 80×24. Baselines are generated during implementation and reviewed afterwards.
-- Real machine: a scripted system test drives the installed TUI through install, register, start, stop, unregister and uninstall, with real UAC prompts.
+- Flows: xUnit tests against a fake engine, driving the TUI headless with Terminal.Gui's test driver — every key binding, screen transition, dialog and engine call above.
+- Layout: one text snapshot of the screen per screen and dialog state, at 80×24. Baselines are generated during implementation and reviewed afterwards.
+- Real machine: one system test drives the installed TUI in a ConPTY through install, new sandbox, start, stop, remove and uninstall.
 
-# Follow-ups
+## Follow-ups
 
-- Folder/file path autocomplete in path inputs (project folder, config path, mount source) — similar to Claude Code's path completion.
-
+- Path autocomplete in path inputs (project folder, config path, mount source, `file` source) — like Claude Code's path completion.
