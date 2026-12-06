@@ -221,57 +221,31 @@ External edges:
 - Bundle → `post-install.bat` (host, at install)
 - Container → ContainerInit → shell (→ ptybridge → bash)
 
-Solid arrows: code dependencies (caller → callee). Dotted: runtime links across the container boundary.
+Levels — every dependency points to a lower level:
+
+| level (longest dependency chain below the module) | modules |
+| --- | --- |
+| 6 — entry points | Cli, Tui |
+| 5 — facade | Engine |
+| 4 | SessionEnvironment |
+| 3 | Policy |
+| 2 | Config |
+| 1 | Shells, Profiles, Sessions, Terminal, ContainerInit (entry point inside the container) |
+| 0 — leaves | Interop, Bundle, ListingDenies, Proxy, Containers |
+
+Overview (dotted: runtime links across the container boundary):
 
 ```mermaid
-flowchart TD
-    subgraph entry["Entry points — sbx.exe, host side"]
-        Cli
-        Tui
-    end
-
-    Engine{{Engine}}
-
-    subgraph core["Core — Sbx.Engine"]
-        SessionEnvironment
-        Policy
-        Config
-        Profiles
-        Sessions
-        Terminal
-        Proxy
-        ListingDenies
-        Shells
-        Bundle
-        Containers
-        Interop
-    end
-
-    subgraph inside["Inside the container"]
-        ContainerInit["ContainerInit — sbx.exe"]
-        ptybridge["ptybridge — C"]
-    end
-
-    MXC[("MXC SDK")]
-    Net(("network"))
-
+flowchart LR
     Cli --> Engine
     Tui --> Engine
-    Engine --> Config & Profiles & Sessions & Policy & SessionEnvironment & Proxy & Terminal & Containers & Shells & Bundle
-    SessionEnvironment --> Policy & Shells & Interop
-    Policy --> Config & ListingDenies & Shells & Bundle
-    Config --> Shells
-    Shells --> Bundle
-    Terminal --> Containers & Interop
-    Profiles --> Interop
-    Sessions --> Interop
-    ContainerInit --> Interop
-    Containers --> MXC
-    Proxy --> Net
-
+    Engine --> Core["Core<br/>Config · Profiles · Sessions · Policy<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
+    Core --> Containers
+    Core --> Interop
+    Containers --> MXC[("MXC SDK")]
     Containers -.->|spawns| ContainerInit
-    ContainerInit -.->|"runs (git-bash)"| ptybridge
-    Terminal -.->|VT relay| ptybridge
+    ContainerInit --> Interop
+    ContainerInit -.->|git-bash| ptybridge
 ```
 
 Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
