@@ -1,0 +1,78 @@
+"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle → artifacts/sbx-<version>.zip.
+
+Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts]
+
+Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py.
+"""
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def phase(name: str) -> None:
+    print(f"== {name}", flush=True)
+
+
+def version() -> str:
+    text = (REPO / "Directory.Build.props").read_text(encoding="utf-8")
+    m = re.search(r"<Version>([^<]+)</Version>", text)
+    return m.group(1) if m else "0.0.0"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--bundle", default=str(REPO / "artifacts" / "bundle" / "git"))
+    ap.add_argument("--out", default=str(REPO / "artifacts"))
+    args = ap.parse_args()
+
+    bundle = Path(args.bundle)
+    if not (bundle / "usr" / "bin" / "ptybridge.exe").exists():
+        print(f"error: no Git bundle at {bundle} — run tools/build_bundle.py first", file=sys.stderr)
+        return 1
+    out = Path(args.out).resolve()
+    v = version()
+
+    phase("publish")
+    publish = out / "publish"
+    if publish.exists():
+        shutil.rmtree(publish)
+    r = subprocess.run(["dotnet", "publish", str(REPO / "src" / "Sbx" / "Sbx.csproj"), "-c", "Release", "-o", str(publish)])
+    if r.returncode != 0:
+        return r.returncode
+
+    phase("assemble")
+    stage = out / f"sbx-{v}"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    for f in publish.iterdir():
+        if f.is_file() and f.suffix != ".pdb":
+            shutil.copy2(f, stage / f.name)
+    shutil.copytree(bundle, stage / "git")
+
+    phase("zip")
+    archive = out / f"sbx-{v}.zip"
+    archive.unlink(missing_ok=True)
+    files = [p for p in stage.rglob("*") if p.is_file()]
+    # Empty folders matter: PortableGit needs dev\shm, dev\mqueue and tmp, which msys can't create under its virtual /dev.
+    empty_dirs = [p for p in stage.rglob("*") if p.is_dir() and not any(p.iterdir())]
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for d in empty_dirs:
+            z.writestr(d.relative_to(stage).as_posix() + "/", "")
+        for i, p in enumerate(files, 1):
+            z.write(p, p.relative_to(stage))
+            if i % 1000 == 0:
+                print(f"  {i}/{len(files)} files", flush=True)
+    print(f"package ready: {archive} ({archive.stat().st_size >> 20} MiB, {len(files)} files)", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
