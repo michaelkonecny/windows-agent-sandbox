@@ -16,7 +16,17 @@ public class ContainerSpecBuilderTests
         new(Project, Path.Combine(Project, @".sandbox\config.json"), mounts, ShellKind.Cmd, network, new Dictionary<string, EnvValue>());
 
     ContainerSpec Build(SandboxConfig config, ushort? port = null) =>
-        ContainerSpecBuilder.Build(config, Profile, Install, @"C:\Windows\System32\cmd.exe", port, view, f => Files.Contains(f));
+        ContainerSpecBuilder.Build(config, Profile, Install, @"C:\Windows\System32\cmd.exe", port, view, f => Files.Contains(f), d => sandboxFolderExists);
+
+    bool sandboxFolderExists = true;
+
+    [Fact]
+    public void MissingSandboxFolderIsNotGranted()
+    {
+        sandboxFolderExists = false;
+        var spec = Build(Config(NetworkPreset.None, new Mount(Project, MountMode.ReadWrite, null)));
+        Assert.DoesNotContain(Path.Combine(Project, ".sandbox"), spec.ReadOnly);
+    }
 
     [Fact]
     public void GrantsFollowMountsProfileSandboxFolderDefaultTreesAndInstallFolder()
