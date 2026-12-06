@@ -6,6 +6,7 @@
     <!-- Publish: self-contained single file; native libraries beside the exe, never unpacked to temp
          (container init runs before the AppContainer temp folder exists). -->
     <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
     <SelfContained>true</SelfContained>
