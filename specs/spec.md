@@ -11,7 +11,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 
 ### Engine
 
-- Role: sandbox lifecycle — start, stop, remove — and everything under it: config parsing, history, sandbox profiles, MXC requests, proxy, secrets, Git bundle.
+- Role: sandbox lifecycle — start, stop, remove — and everything under it: config parsing, history, sandbox profiles, MXC requests, proxy, session environment, Git bundle.
 - Runs on: MXC (Microsoft Execution Containers, `Microsoft.Mxc.Sdk`), ProcessContainer backend — each session is an AppContainer (Windows' low-privilege app sandbox) with its own package SID.
 - Interface: .NET library + CLI (`sbx`).
 - Must not depend on: the TUI or any frontend.
@@ -51,7 +51,8 @@ Project-local JSON file, `.sandbox/config.json` in the project folder, or any fi
   ],
   "shell": "git-bash",
   "network": "claude-api-only",
-  "secrets": {
+  "environment": {
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
     "CLAUDE_CODE_OAUTH_TOKEN": { "file": "~/.sbx/claude-token" },
     "GH_TOKEN": { "env": "GH_TOKEN" }
   }
@@ -66,7 +67,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 - `mode` — `rw` or `ro`. Default `ro`.
 - `target` — optional; only `@profile/<path>`. sbx makes the source appear at that path in the sandbox profile: a junction for a folder, a hardlink for a file. Use it for host logins and config that tools look for in the profile (e.g. `~\.ssh`). A folder source is also granted with `mode`; a hardlinked file needs no grant of its own.
   - Hardlinks only work on the same volume as the sandbox profile.
-  - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — use `secrets` for its login (see Credentials).
+  - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — give its login through `environment` (see Credentials).
 - A `target` not starting with `@profile/` is ignored with a one-line warning; the mount is granted at its real path.
 - Duplicate sources or targets are rejected at parse time.
 
@@ -93,9 +94,11 @@ Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verifie
 
 The domain lists live with the proxy. Custom allowlists come later (see Follow-ups).
 
-### Secrets
+### Environment variables
 
-`"secrets"` — env vars set in the sandbox from a host-side source, read at every start: `{ "file": "<path>" }` (the file's content, trimmed) or `{ "env": "<NAME>" }` (from the `sbx start` process's environment). The config names the source, never the value. The source file is never granted to the sandbox.
+`"environment"` — env vars set in the sandbox, read at every start. Each value is either a string, set as is, or a host-side source: `{ "file": "<path>" }` (the file's content, trimmed) or `{ "env": "<NAME>" }` (from the `sbx start` process's environment). A source file is never granted to the sandbox.
+
+Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
 
 ## Filesystem isolation
 
@@ -126,7 +129,7 @@ Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, us
 
 Two ways to give a sandbox a host login, chosen per sandbox in the config. Anything given is usable by the agent; the network preset still limits where.
 
-- Secrets (`secrets`) — env vars from a host file or host env var. Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, a one-year token from `claude setup-token` (needs a Pro, Max, Ultra, Team or Enterprise plan). Also suits `GH_TOKEN`, `AZURE_DEVOPS_EXT_PAT`.
+- Environment sources (`environment` with `file` or `env`) — env vars from a host file or host env var. Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, a one-year token from `claude setup-token` (needs a Pro, Max, Ultra, Team or Enterprise plan). Also suits `GH_TOKEN`, `AZURE_DEVOPS_EXT_PAT`.
 - Linked logins (mount `target: "@profile/..."`) — for logins tools only read, e.g. SSH key files.
 
 Otherwise log in inside the sandbox; the login is kept in its profile.
@@ -168,7 +171,7 @@ Run on every `sbx start`, before launching; each failure is a one-line error, no
 - The config parses.
 - Every mount source exists (error names the mount).
 - The shell is found and readable in the sandbox.
-- Every secret's source exists (error names the env var and its source).
+- Every `environment` source exists (error names the env var and its source).
 - Platform supported (see Platform requirements).
 
 Then (re)create any missing profile link (see Mounts).
@@ -201,9 +204,9 @@ Fullscreen terminal application:
 - Same folder, two config files → two sandboxes, two profiles.
 - Two sandboxes mounting the same source → allowed; both get their grant.
 - `sbx rm` / `sbx rm --all` on a running sandbox → stop its sessions first.
-- `sbx rm --all` with a profile folder no history entry names (crash between creating it and writing the entry, lost history) → deleted too.
+- `sbx rm --all` with a profile folder no history entry names (crash between creating the folder and writing its entry) → deleted too.
 - A profile file is locked during `sbx rm` → report it, keep the history entry, exit non-zero; a retry finishes the job.
-- Secret source empty or missing → start refuses, naming the env var.
+- `environment` source empty or missing → start refuses, naming the env var.
 
 ---
 
@@ -220,7 +223,7 @@ One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse an
 - Working directory: the project folder.
 - No timeout.
 
-### Environment
+### Session environment
 
 Start from a fresh logon environment — the host user's system and user variables as Windows builds them for a new logon (`CreateEnvironmentBlock`), not the `sbx start` process's environment, so variables set only in the launching terminal don't cross over. Then set:
 - Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout — MSBuild's FileTracker crashes on any other (S3).
@@ -229,7 +232,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
-- `secrets`.
+- The config's `environment`.
 
 ### Session start sequence
 
@@ -241,13 +244,15 @@ Start from a fresh logon environment — the host user's system and user variabl
 
 ### Sandbox profile
 
-- Under `%LOCALAPPDATA%\sbx\p\<id>\`, `<id>` short and random — the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
+- Under `%LOCALAPPDATA%\sbx\p\<id>\`. `<id>`: a short hash of the normalized project folder and config path, so one sandbox always maps to one profile — two first starts racing each other share it. Short because the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
 - Created at a sandbox's first start, with the standard profile folders.
 - Deleting one never follows links.
 
 ### History
 
-One JSON file under `%LOCALAPPDATA%\sbx`, outside every grant. Per sandbox: project folder, config path, profile id, last start. Running state comes from live sessions, not from the file.
+One entry file per sandbox, `%LOCALAPPDATA%\sbx\p\<id>.json`, beside its profile folder — outside every grant (inside the profile, the sandbox could rewrite its own config path). Holds: project folder, config path, last start. The history is the set of entry files. Running state comes from live sessions, not from the files.
+
+An entry naming another sandbox than the one being started (hash collision) → start refuses.
 
 ### Git bundle
 
@@ -281,7 +286,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Detached sessions — an agent that outlives its terminal (needs a background host process owning the container and a reconnectable pseudo-console).
 - Loopback inside the container under `claude-api-only` (local servers, `dotnet test`, Playwright) — blocked by MXC 1.1.0's proxied mode; revisit with a later MXC or a proxy-less preset pinned by IP.
 - Custom network presets (user-defined domain allowlists).
-- Secrets from Windows Credential Manager.
+- `environment` source from Windows Credential Manager.
 - Credential relays, as VS Code Dev Containers do — the session's `sbx start` answers requests over named pipes only that session's container can open, so the secret store stays on the host (feasible: spikes, Credential relays):
   - git — a credential helper in the sandbox asks `sbx start`, which runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps).
   - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
@@ -302,7 +307,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - MXC sends four required telemetry events per container that no setting turns off.
-- The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through `secrets` with a file.
+- The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 
 ## Non-goals
@@ -317,7 +322,7 @@ Accepted trade-offs, not bugs.
 
 ## Out of scope
 
-- Authenticated package feeds beyond what `secrets` gives.
+- Authenticated package feeds beyond what `environment` gives.
 - GPU, DirectX, OpenGL in the sandbox.
 - Attaching a debugger from outside the container.
 - Surviving a reboot.
