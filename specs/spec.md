@@ -71,10 +71,12 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 ### Shell
 
 `"shell"`, default `git-bash`:
-- `git-bash` — the Git bundle's `usr\bin\bash.exe`, as a login shell.
-- `cmd` — `cmd.exe`.
-- `powershell` — Windows PowerShell 5.1.
-- `pwsh` — PowerShell 7+ (Store or Program Files install).
+| value | full name (shown by the TUI) | runs |
+| --- | --- | --- |
+| `git-bash` | Git Bash | the Git bundle's `usr\bin\bash.exe`, as a login shell |
+| `cmd` | Command Prompt | `cmd.exe` |
+| `powershell` | Windows PowerShell 5.1 | `powershell.exe` |
+| `pwsh` | PowerShell 7+ | `pwsh.exe` (Store or Program Files install) |
 
 Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
 
