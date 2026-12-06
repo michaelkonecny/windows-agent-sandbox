@@ -62,7 +62,7 @@ public class EnvironmentBuilderTests
     {
         var env = Build(Config(ShellKind.GitBash), shellExe: Install.BashExe);
         Assert.Equal(
-            @"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\cmd;C:\tools\sbx\git\mingw64\bin;C:\tools\sbx\git\usr\bin",
+            @"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\cmd;C:\tools\sbx\git\ucrt64\bin;C:\tools\sbx\git\usr\bin",
             env["PATH"]);
     }
 
