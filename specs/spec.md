@@ -75,7 +75,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 | --- | --- | --- |
 | `git-bash` | Git Bash | the Git bundle's `usr\bin\bash.exe`, as a login shell |
 | `cmd` | Command Prompt | `cmd.exe` |
-| `powershell` | Windows PowerShell 5.1 | `powershell.exe` |
+| `powershell` | PowerShell 5.1 | `powershell.exe` |
 | `pwsh` | PowerShell 7+ | `pwsh.exe` (Store or Program Files install) |
 
 Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
@@ -101,7 +101,7 @@ A grant is a path the container may read (`ro`) or read and write (`rw`). A sess
 - Its mounts, at their real paths, per `mode`.
 - Its sandbox profile, read-write.
 - `<project>\.sandbox\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
-- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`. Plus what Windows' own ACLs give every AppContainer (e.g. reading `C:\ProgramData`).
+- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — the trees Windows' own ACLs open to every AppContainer.
 - The Git bundle, read-only (git-bash only).
 - Listing: the names directly inside each folder on the path to a grant (`C:\`, `C:\Users`, `~`, …), but nothing below folders off that path. Needed so `cmd` runs programs by absolute path, Tab completion works, and MSBuild can resolve short paths (S2, S3).
 
@@ -213,7 +213,7 @@ How the engine builds each session. Module boundaries and contracts: `specs/arch
 
 One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse anything else):
 - UI enabled (`UiPolicy.Disable = false`) — else console programs fail with 0xC0000142 (S1).
-- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`) and folders inside the default-readable trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
+- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`), folders inside the read-only default trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell), and `C:\ProgramData` (left listable in every tested run). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
 - Network per Network isolation. Proxied presets also need `Ingress.Default = Allow` and `Ingress.HostLoopback = Allow` (SDK requirement for an identity-less proxy) and no egress allow rules.
 - Working directory: the project folder.
 - No timeout.

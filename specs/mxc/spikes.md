@@ -39,7 +39,7 @@ Findings:
 - MXC changed no DACL on the workspace, its parent, `~` or `C:\` — before, during and after a run identical (`acl.json` in each run dir). Grants aren't ACEs, so nothing is left behind on host paths. (Answers the "MXC leftover ACEs" spike.)
 - Narrow listing works by subtraction: `EnumeratePaths=[C:\]` plus a `DeniedPaths` entry for every subfolder of each ancestor that isn't itself on the path to a granted folder. Names directly inside each ancestor stay visible; nothing below them.
   - Skip junctions when building the list: denying `C:\Documents and Settings` (junction → `C:\Users`) denied `C:\Users` itself.
-  - Deny nothing inside default-readable trees (`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`), even when they're ancestors of a grant (Git, dotnet, VS): denying `C:\Program Files\WindowsPowerShell` broke Windows PowerShell's module loading (`NativeDirectoryExists` throws on access denied).
+  - Deny nothing inside the read-only default trees (`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`), even when they're ancestors of a grant (Git, dotnet, VS). The runs also left `C:\ProgramData` undenied (names listable; contents not readable — no `ALL APPLICATION PACKAGES` entry in its ACL). denying `C:\Program Files\WindowsPowerShell` broke Windows PowerShell's module loading (`NativeDirectoryExists` throws on access denied).
   - Build the sandbox's environment, don't inherit the host's: the host `PSModulePath` names `~\Documents\WindowsPowerShell\Modules`. The S3 runs set `PSModulePath` to the system module folders.
 - S3 workloads under the narrow listing (final S3 policy + sibling denies, 122 entries): MSVC 2/2 (VsDevCmd runs tools by absolute path; clean build; incremental build through FileTracker's `GetShortPathName`), Python 2/2, .NET 2/2. Build time ratio 1.50 (one run; 1.40–1.45 before — inside run-to-run noise, not judged).
 - Cost: 134 deny entries add ~175 ms per launch (median 803 ms vs 627 ms for `python -c pass`, 8 launches each).
@@ -86,7 +86,9 @@ Question: the per-account design added deny ACEs at install so sandboxes couldn'
 
 Run: `sys-writes_rep2`. Policy: workspace rw, read-only defaults (`C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`), `EnumeratePaths=[C:\]`. This VM never ran `sbx install`, so no deny ACEs exist.
 
-Result: creating a file is DENIED in `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`, `C:\Users\Public` and `C:\`; OK in the workspace. `C:\ProgramData` and `C:\ProgramData\Microsoft\VisualStudio` are listable (S3's MSVC build reads VS's instance data there without a grant).
+Result: creating a file is DENIED in `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\Program Files (x86)`, `C:\ProgramData`, `C:\Users\Public` and `C:\`; OK in the workspace. `C:\ProgramData` and `C:\ProgramData\Microsoft\VisualStudio` are listable — through `EnumeratePaths=[C:\]`, not their ACLs.
+
+Windows' default ACLs (icacls, this VM): `ALL APPLICATION PACKAGES` has read + execute, inherited, on `C:\Windows` (incl. System32), `C:\Program Files` and `C:\Program Files (x86)`; no entry on `C:\`, `C:\Windows\Temp`, `C:\ProgramData` (incl. VS's instance data under it), `C:\Program Files\WindowsApps`, `C:\Users`, `C:\Users\Public` or the user's profile. So S3's MSVC build didn't read VS's instance data (it couldn't); VsDevCmd evidently didn't need it (inference).
 
 Verdict: holds. No install-time ACL change needed; supports the no-elevation decision.
 
