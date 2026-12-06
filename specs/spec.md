@@ -104,7 +104,7 @@ A grant is a path the container may read (`ro`) or read and write (`rw`). A sess
 - Its sandbox profile, read-write.
 - `<project>\.sandbox\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
 - Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — the trees Windows' own ACLs open to every AppContainer (full list of what Windows opens: [appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
-- The Git bundle, read-only (git-bash only).
+- sbx's install folder (sbx itself, the Git bundle), read-only — each session's first step runs sbx inside the container (see Session start sequence).
 - Listing: the names directly inside each folder on the path to a grant (`C:\`, `C:\Users`, `~`, …), but nothing below folders off that path. Needed so `cmd` runs programs by absolute path, Tab completion works, and MSBuild can resolve short paths (S2, S3).
 
 Everything else is denied: reading the host user's profile (other than mounts), other projects, other sandboxes' folders and profiles, writing anywhere outside mounts and the profile — `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\ProgramData`, `C:\Users\Public`, `C:\` included. sbx changes no ACLs.
@@ -235,7 +235,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 
 1. Start checks (see Start checks).
 2. Proxied presets: start the session's proxy on a free loopback port.
-3. Spawn the container: before the shell, a step inside it creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) — `GetTempPath` returns it whatever `TEMP` says, MXC doesn't create it, and the moniker changes per launch (S3, S4).
+3. Spawn the container: its first process is sbx itself, which creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) and then runs the shell — `GetTempPath` returns that folder whatever `TEMP` says, MXC doesn't create it, and the moniker is chosen inside the spawn call, so sbx outside the container would race the shell (S3, S4). sbx must not need the temp folder to start: its native libraries ship beside the exe, never unpacked at run time.
 4. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
 5. Wait for the shell; stop the proxy; return the shell's exit code.
 
@@ -251,7 +251,7 @@ One JSON file under `%LOCALAPPDATA%\sbx`, outside every grant. Per sandbox: proj
 
 ### Git bundle
 
-- Lives in sbx's install folder; granted read-only to git-bash sessions.
+- Lives in sbx's install folder (read-only in every session).
 - Provenance recorded with the bundle: Git for Windows version and checksum, runtime source commit.
 - Launched as `usr\bin\bash.exe --login` — Git's `bin\bash.exe` stub starts a bash that can't fork in the container (S4).
 - Its `post-install.bat` runs once at `sbx install`, on the host.
