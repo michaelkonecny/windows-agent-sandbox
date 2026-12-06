@@ -40,7 +40,7 @@ internal static class ShellCatalog
 
     /// <summary>Folders appended to the session's PATH.</summary>
     public static IReadOnlyList<string> Folders(ShellKind kind, string executable, InstallLayout install) => kind == ShellKind.GitBash
-        ? [Path.Combine(install.GitRoot, "cmd"), Path.Combine(install.GitRoot, "mingw64", "bin"), Path.Combine(install.GitRoot, "usr", "bin")]
+        ? [Path.Combine(install.GitRoot, "cmd"), Path.Combine(install.GitRoot, "ucrt64", "bin"), Path.Combine(install.GitRoot, "usr", "bin")]
         : [Path.GetDirectoryName(executable)!];
 
     /// <summary>Shell-specific session variables.</summary>
