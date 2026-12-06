@@ -3,32 +3,16 @@
 Status: draft
 Last updated: 2026-12-03
 
-Rewritten for MXC (2026-12-03): sandboxes are MXC ProcessContainers instead of per-sandbox Windows accounts. Decisions and their reasons: `specs/mxc/analysis.md`; evidence: `specs/mxc/experiment-feasibility/results.md`, `specs/mxc/spikes.md`. The per-account design is in git history.
-
 ## Goal
 
 Give developers a self-service tool to run AI agents (starting with Claude Code) in isolated Windows environments with controlled filesystem access and network policies.
-
-## Definitions
-
-- MXC — Microsoft's SDK for policy-driven process containment (`Microsoft.Mxc.Sdk`). sbx uses its Windows backend, ProcessContainer.
-- ProcessContainer — runs a process tree in an AppContainer with MXC's filesystem, network and UI policy. No elevation per launch.
-- AppContainer — Windows' low-privilege app sandbox. Each container gets its own package SID; access needs an explicit grant.
-- Sandbox — a (project folder, config file) pair. Created by its first `sbx start`, removed by `sbx rm`.
-- Session — one `sbx start` and the container it runs. A sandbox has zero or more sessions.
-- Sandbox profile — a folder sbx creates per sandbox and lays out like a Windows user profile; the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP`. Holds tool settings, logins made inside, `git config --global`, package caches. Persists across sessions.
-- History — sbx's record of sandboxes: folder, config path, profile, last start.
-- Grant — a path the container may read (`ro`) or read and write (`rw`), set per session in the MXC request.
-- Git bundle — the Git for Windows copy sbx ships, with a patched MSYS runtime (see Shell).
-- Schannel — Windows' built-in TLS implementation (System32 `curl.exe`, PowerShell, .NET, WinHTTP/WinINet, Git's default backend).
-- Revocation check — a TLS client asking the certificate authority whether a certificate was revoked, via CRL or OCSP URLs in the certificate; plain HTTP.
-- SNI — Server Name Indication, the target domain in the TLS handshake. The proxy filters on it without decrypting.
 
 ## Architecture
 
 ### Engine
 
 - Role: sandbox lifecycle — start, stop, remove — and everything under it: config parsing, history, sandbox profiles, MXC requests, proxy, credential relays, Git bundle.
+- Runs on: MXC (Microsoft Execution Containers, `Microsoft.Mxc.Sdk`), ProcessContainer backend — each session is an AppContainer (Windows' low-privilege app sandbox) with its own package SID.
 - Interface: .NET library + CLI (`sbx`).
 - Must not depend on: the TUI or any frontend.
 
@@ -41,14 +25,16 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 
 ## Sandbox lifecycle
 
-1. Install (one-time, unprivileged) — `sbx install` runs the Git bundle's post-install step and checks the platform (see Platform requirements) and the shells (see Shell).
+A sandbox is a project folder plus its config file. Each `sbx start` opens a session — a container running the configured shell. Every sandbox has a sandbox profile: a folder sbx creates, laid out like a Windows user profile and used as the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` and `TEMP`. It holds tool settings, logins made inside the sandbox, `git config --global` and package caches, persists across sessions, and isn't shared with other sandboxes or the host.
+
+1. Install (one-time, unprivileged) — `sbx install` runs the Git bundle's post-install step (see Shell) and checks the platform (see Platform requirements) and the shells.
 2. Init — `sbx init` scaffolds `.sandbox/config.json` with defaults. The user edits it.
-3. Start — `sbx start` in a project folder: on the first start of that (folder, config) pair, add a history entry and create its sandbox profile; then run the start checks (see Start checks) and launch a session — a container running the configured shell on the caller's console. The user runs agents and tools from that shell.
+3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
 6. Uninstall — `sbx uninstall` removes every sandbox (as `sbx rm --all`) and sbx's data folder.
 
-No step needs elevation (see Filesystem isolation for why none of the old install-time changes remain).
+No step needs elevation.
 
 ## Configuration
 
@@ -80,7 +66,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 - `target` — optional; only `@profile/<path>`. sbx makes the source appear at that path in the sandbox profile: a junction for a folder, a hardlink for a file. Use it for host logins and config that tools look for in the profile (e.g. `~\.ssh`). A folder source is also granted with `mode`; a hardlinked file needs no grant of its own.
   - Hardlinks only work on the same volume as the sandbox profile.
   - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — use `secrets` for its login (see Credentials).
-- A `target` not starting with `@profile/` (configs from the per-account design) is ignored with a one-line warning; the mount is granted at its real path.
+- A `target` not starting with `@profile/` is ignored with a one-line warning; the mount is granted at its real path.
 - Duplicate sources or targets are rejected at parse time.
 
 ### Shell
@@ -91,7 +77,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 - `powershell` — Windows PowerShell 5.1.
 - `pwsh` — PowerShell 7+ (Store or Program Files install).
 
-Git bundle: Git for Windows (PortableGit, checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in an AppContainer: its runtime creates objects in global namespaces, grants only `Everyone` (which doesn't cover AppContainers), and its `fork()` breaks under forced ASLR (mxc#1061). Rebuild the bundle per Git for Windows release until #148 ships upstream.
+Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
 
 `sbx install` reports missing shells as warnings. Start refuses to launch when the configured shell isn't found or isn't readable in the sandbox (e.g. pwsh installed per user without a `ro` mount).
 
@@ -111,30 +97,28 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 
 ## Filesystem isolation
 
-A session's container can access:
+A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
 - Its mounts, at their real paths, per `mode`.
 - Its sandbox profile, read-write.
 - `<project>\.sandbox\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
-- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — close to what a standard user reads. Plus what Windows' own ACLs give every AppContainer (e.g. reading `C:\ProgramData`).
+- Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)`. Plus what Windows' own ACLs give every AppContainer (e.g. reading `C:\ProgramData`).
 - The Git bundle, read-only (git-bash only).
 - Listing: the names directly inside each folder on the path to a grant (`C:\`, `C:\Users`, `~`, …), but nothing below folders off that path. Needed so `cmd` runs programs by absolute path, Tab completion works, and MSBuild can resolve short paths (S2, S3).
 
-Everything else is denied: reading the host user's profile (other than mounts), other projects, other sandboxes' folders and profiles, writing anywhere outside mounts and the profile — `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\ProgramData`, `C:\Users\Public`, `C:\` included. Windows already denies AppContainers those writes, so sbx installs no ACL changes.
+Everything else is denied: reading the host user's profile (other than mounts), other projects, other sandboxes' folders and profiles, writing anywhere outside mounts and the profile — `C:\Windows`, `C:\Windows\Temp`, `C:\Program Files`, `C:\ProgramData`, `C:\Users\Public`, `C:\` included. sbx changes no ACLs.
 
 Sandbox A can't read or write sandbox B's files or profile, open B's processes, or signal them. Two sessions of one sandbox share files (mounts, profile), not processes — each container has its own package SID.
-
-The sandbox profile is per sandbox: logins, caches, `TEMP` and `git config --global` aren't shared with other sandboxes or with the host.
 
 ## Network isolation
 
 Fail-safe by design — both layers default to "no network":
 
 1. MXC's per-container WFP egress (Windows Filtering Platform: kernel network filtering). `none`: everything denied. Proxied presets: the container can reach only its own proxy's loopback port — no other loopback port, no direct egress. `all`: egress allowed.
-2. A proxy per session (`claude-api-only`) on its own loopback port, enforcing the preset's domain list: SNI for `CONNECT` tunnels, the request host for plain-HTTP `GET`. No TLS interception. Anything not on the list is refused.
+2. A proxy per session (`claude-api-only`) on its own loopback port, enforcing the preset's domain list: SNI (the target domain in the TLS handshake) for `CONNECT` tunnels, the request host for plain-HTTP `GET`. No TLS interception. Anything not on the list is refused.
 
-If the proxy dies or a tool ignores the proxy settings, WFP blocks the traffic — no fallback to direct egress. Sandboxes with different presets run side by side; each session's proxy holds only that session's policy, so no per-connection lookup is needed.
+If the proxy dies or a tool ignores the proxy settings, WFP blocks the traffic — no fallback to direct egress. Sandboxes with different presets run side by side; each session's proxy holds only that session's policy.
 
-Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, so Windows' own HTTP stack and Schannel revocation checks use it) and `HTTP_PROXY`/`HTTPS_PROXY` for tools with their own HTTP stack.
+Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, used by Windows' own HTTP stack and certificate revocation checks) and `HTTP_PROXY`/`HTTPS_PROXY` for tools with their own HTTP stack.
 
 ## Credentials
 
@@ -201,7 +185,7 @@ Then (re)create any missing profile link (see Mounts).
 - When the shell exits, `sbx start` restores the host console's modes and returns the shell's exit code.
 - Closing the hosting console ends the session — its container and everything in it, background jobs included.
 
-git-bash: Cygwin programs whose standard handles are a Windows console hang inside the container (S4). So `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band.
+git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4).
 
 ### TUI
 
@@ -233,7 +217,7 @@ How the engine builds each session. Module boundaries and contracts: `specs/arch
 ### Container request
 
 One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse anything else):
-- UI enabled (`UiPolicy.Disable = false`). With UI disabled, console programs fail at start with 0xC0000142 (S1).
+- UI enabled (`UiPolicy.Disable = false`) — else console programs fail with 0xC0000142 (S1).
 - Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`) and folders inside the default-readable trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
 - Network per Network isolation. Proxied presets also need `Ingress.Default = Allow` and `Ingress.HostLoopback = Allow` (SDK requirement for an identity-less proxy) and no egress allow rules.
 - Working directory: the project folder.
@@ -243,7 +227,7 @@ One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse an
 
 Built from scratch — nothing from the host environment crosses over except named `secrets`:
 - Windows basics: `SystemRoot`, `windir`, `ComSpec`, `PATHEXT`, `OS`, `PROCESSOR_*`, `NUMBER_OF_PROCESSORS`.
-- Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout. Inside an AppContainer, Windows derives known folders from `USERPROFILE`; a non-standard layout made MSBuild's FileTracker crash (S3).
+- Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout — MSBuild's FileTracker crashes on any other (S3).
 - `PATH`: the host's `PATH` entries readable in the sandbox, then the shell's own folders.
 - `PSModulePath`: the system module folders only (the host value names the host profile).
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
@@ -256,14 +240,14 @@ Built from scratch — nothing from the host environment crosses over except nam
 
 1. Start checks (see Start checks).
 2. Choose pipe names (relays) and the proxy port; start the proxy (proxied presets).
-3. Spawn the container: the shell is preceded by a step that creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`). Inside an AppContainer `GetTempPath` returns that folder whatever `TEMP` says, MXC doesn't create it, and the moniker is new on every launch, so only the container can (S3, S4).
+3. Spawn the container: before the shell, a step inside it creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) — `GetTempPath` returns it whatever `TEMP` says, MXC doesn't create it, and the moniker changes per launch (S3, S4).
 4. Read the container's package SID from its process token; create the relay pipes with a DACL for that SID only (plus SYSTEM and the host user), and a low-integrity write label. Never `ALL APPLICATION PACKAGES` — every container on the machine could connect.
 5. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
 6. Wait for the shell; tear down proxy and relays; return its exit code.
 
 ### Sandbox profile
 
-- Under `%LOCALAPPDATA%\sbx\p\<id>\`, `<id>` short and random: the AppContainer temp folder nests ~150 characters below `LOCALAPPDATA`, and MSBuild fails past MAX_PATH (S3).
+- Under `%LOCALAPPDATA%\sbx\p\<id>\`, `<id>` short and random — the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
 - Created at a sandbox's first start, with the standard profile folders.
 - Deleting one never follows links.
 
@@ -278,9 +262,9 @@ One JSON file under `%LOCALAPPDATA%\sbx`, outside every grant. Per sandbox: proj
 - Launched as `usr\bin\bash.exe --login` — Git's `bin\bash.exe` stub starts a bash that can't fork in the container (S4).
 - Its `post-install.bat` runs once at `sbx install`, on the host.
 
-### Assumptions validated
+### Evidence
 
-All in `specs/mxc/experiment-feasibility/results.md` (stages S0–S9: answer Yes, with the workarounds above) and `specs/mxc/spikes.md` (narrower listing, read-only config folder, system paths without ACL changes, profile links, relays, proxy per port).
+Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md`; spike references to `specs/mxc/spikes.md`.
 
 ### Tech stack
 
@@ -289,7 +273,7 @@ All in `specs/mxc/experiment-feasibility/results.md` (stages S0–S9: answer Yes
 - TUI: Terminal.Gui v2.
 - Proxy: in-process, per session.
 - `ptybridge.exe`: C, built in MSYS2 against the patched runtime.
-- System tests stay in Python (`tests/system`), black-box against the installed tool.
+- System tests: Python (`tests/system`), black-box against the installed tool.
 
 ---
 
