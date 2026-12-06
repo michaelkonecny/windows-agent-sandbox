@@ -1,0 +1,36 @@
+// Interop card (architecture): console modes and code pages, environment block,
+// junctions and app execution aliases (reparse points), hardlinks and file identity,
+// process start time and termination.
+CreateFile
+DeviceIoControl
+GetConsoleMode
+SetConsoleMode
+GetConsoleCP
+SetConsoleCP
+GetConsoleOutputCP
+SetConsoleOutputCP
+GetConsoleScreenBufferInfo
+ReadConsoleInput
+GetNumberOfConsoleInputEvents
+FlushConsoleInputBuffer
+WaitForSingleObject
+FreeConsole
+AttachConsole
+GetFileType
+CreateEnvironmentBlock
+DestroyEnvironmentBlock
+OpenProcessToken
+GetCurrentProcess
+CreateHardLink
+GetFileInformationByHandle
+OpenProcess
+GetProcessTimes
+TerminateProcess
+FSCTL_SET_REPARSE_POINT
+FSCTL_GET_REPARSE_POINT
+FSCTL_DELETE_REPARSE_POINT
+IO_REPARSE_TAG_MOUNT_POINT
+IO_REPARSE_TAG_APPEXECLINK
+MAXIMUM_REPARSE_DATA_BUFFER_SIZE
+KEY_EVENT
+WINDOW_BUFFER_SIZE_EVENT
