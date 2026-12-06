@@ -19,7 +19,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 ### TUI
 
 - Role: fullscreen terminal UI for interactive sandbox management.
-- Holds: sandbox list (from history) with state, start/stop/remove, config editing.
+- Holds: every CLI action (sandbox list with state, start, stop, remove, install, uninstall) plus config editing.
 - Depends on: engine (as a library).
 - Must not depend on: MXC or Windows APIs directly — everything goes through the engine.
 
@@ -190,10 +190,7 @@ git-bash: `sbx start` switches the host console to raw VT mode and relays it ove
 
 ### TUI
 
-Fullscreen terminal application:
-- Sandboxes from history, each shown by folder name, or by path when two share a name; state as in `sbx list`.
-- Start, stop and remove.
-- Details in `specs/tui/spec.md`.
+Fullscreen terminal application that mirrors the CLI: every command has a TUI action, with the CLI's wording for states, notices and errors. Adds config editing. Details in `specs/tui/spec.md`.
 
 ## Edge cases
 

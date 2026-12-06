@@ -99,7 +99,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 
 Role: load, validate and resolve a sandbox's config file; scaffold a new one.
 
-- Holds: JSON parsing (`System.Text.Json`), path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`), duplicate checks, the scaffold `sbx init` writes.
+- Holds: JSON parsing (`System.Text.Json`); an editable `ConfigDocument` over the JSON tree (`JsonNode`) — change shell, network, mounts, environment; save with 2-space indent, unknown keys kept; path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`), duplicate checks, the scaffold `sbx init` writes.
 - Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` not under `@profile/`). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist; doesn't read `environment` sources.
 - Depends on: Shells (kind names).
 
@@ -197,9 +197,9 @@ Role: command-line interface.
 
 Role: the fullscreen UI in `specs/tui/spec.md`.
 
-- Holds: Terminal.Gui v2 app, screens, key bindings, the hand-over of the terminal to a session and back.
+- Holds: Terminal.Gui v2 app, screens, key bindings, the hand-over of the terminal to a session and back (`specs/tui/spec.md`).
 - Notes: long engine calls run via `Task.Run` behind a progress view. While a session runs, the TUI process is its session host.
-- Depends on: Engine.
+- Depends on: Engine, through `IEngine`.
 - Must not depend on: any module below Engine.
 
 ### ContainerInit
@@ -242,8 +242,9 @@ public abstract record SandboxState { public sealed record Running(int Sessions)
 ### CLI / TUI → Engine
 
 ```csharp
-public sealed class Engine
+public interface IEngine                                         // implemented by Engine; faked in TUI tests
 {
+    bool IsInstalled { get; }
     void Install();                                              // throws NotSupportedHost, …
     string Init(string projectFolder);                           // path of the written config
     StartPlan PrepareStart(SandboxRef sandbox);                  // start checks; throws StartRefused
@@ -252,16 +253,25 @@ public sealed class Engine
     SandboxStatus Status(SandboxRef sandbox);
     IReadOnlyList<SandboxListing> List();                        // history + orphan profiles
     RemoveReport Remove(SandboxRef sandbox);                     // what it deleted; partial on locked files
+    RemoveReport RemoveOrphan(string profileId);
     RemoveReport RemoveAll();
     UninstallReport Uninstall();                                 // includes the install folder to print
+    ConfigDocument OpenConfig(string configPath);                // for editing; throws ConfigException
+    void SaveConfig(ConfigDocument doc);
+    IReadOnlyList<ShellInfo> Shells();                           // kind, full name, found on this machine
 }
 public sealed record StartPlan(SandboxConfig Config, SandboxEntry Sandbox, ResolvedEnvironment Environment,
     bool AnotherSessionRunning, IReadOnlyList<string> Warnings);
-public sealed record SandboxListing(SandboxRef Sandbox, SandboxState State, DateTimeOffset? LastStart, bool Orphan);
+public abstract record SandboxListing
+{
+    public sealed record Sandbox(SandboxRef Ref, SandboxState State, DateTimeOffset? LastStart) : SandboxListing;
+    public sealed record OrphanProfile(string ProfileId, long SizeBytes) : SandboxListing;
+}
 ```
 
 - `StartPlan` can only come from `PrepareStart`: `RunSession` never sees an unchecked config or an unread source.
-- `RunSession` runs on the caller's console; the TUI calls it after handing over the terminal.
+- `RunSession` runs on the caller's console; the TUI calls it after handing over the terminal. A session that fails to start throws `SessionFailed`, which names the session log.
+- An orphaned profile has no `SandboxRef` — the listing variant says which kind a row is, so `Remove` can't be called for an orphan.
 
 ### Engine → Config
 
@@ -364,6 +374,7 @@ public sealed class StartRefused(string message) : SbxException(message);     //
 public sealed class NotSupportedHost(string message) : SbxException(message);
 public sealed class ProfileException(string message) : SbxException(message);
 public sealed class ContainerException(string message) : SbxException(message);
+public sealed class SessionFailed(string message, string logPath) : SbxException(message) { public string LogPath => logPath; }
 ```
 
 CLI prints `error: <message>` and exits 1; any other exception: one line naming the log file, exit 1, stack trace only in the log. TUI shows the same message in a dialog.
@@ -391,7 +402,7 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 
 ### Testing
 
-- Unit: xUnit, `Sbx.Engine.Tests` and `Sbx.Tests`. Fakes for `IContainerLauncher` and ListingDenies' filesystem view; no MXC in unit tests.
+- Unit: xUnit, `Sbx.Engine.Tests` and `Sbx.Tests`. Fakes for `IContainerLauncher`, ListingDenies' filesystem view and `IEngine` (TUI tests); no MXC in unit tests.
 - System: xUnit, `Sbx.SystemTests` — launches the installed `sbx.exe` only; no project reference to `Sbx.Engine` or `Sbx`. Console tests drive `sbx start` through a ConPTY (Windows' pseudo-console API) from the test. Opt-in (`SBX_SYSTEM_TESTS=1`) — the suite wipes sbx's data folder.
 
 ## Resolved decisions
