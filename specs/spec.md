@@ -28,7 +28,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 A sandbox is a project folder plus its config file. Each `sbx start` opens a session — a container running the configured shell. Every sandbox has a sandbox profile: a folder sbx creates, laid out like a Windows user profile and used as the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` and `TEMP`. It holds tool settings, logins made inside the sandbox, `git config --global` and package caches, persists across sessions, and isn't shared with other sandboxes or the host.
 
 1. Install (one-time, unprivileged) — `sbx install` runs the Git bundle's post-install step (see Shell) and checks the platform (see Platform requirements) and the shells.
-2. Init — `sbx init` scaffolds `.sandbox/config.json` with defaults. The user edits it.
+2. Init — `sbx init` scaffolds `.sandbox/config.json`: the project folder mounted `rw`, shell `git-bash`, network `none`. The user edits it.
 3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
@@ -61,7 +61,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 ### Mounts
 
 - `source` — host file or folder. Granted at its real path; the sandbox sees the same path as the host.
-- `mode` — `rw` or `ro`. Default `rw`.
+- `mode` — `rw` or `ro`. Default `ro`.
 - `target` — optional; only `@profile/<path>`. sbx makes the source appear at that path in the sandbox profile: a junction for a folder, a hardlink for a file. Use it for host logins and config that tools look for in the profile (e.g. `~\.ssh`). A folder source is also granted with `mode`; a hardlinked file needs no grant of its own.
   - Hardlinks only work on the same volume as the sandbox profile.
   - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — use `secrets` for its login (see Credentials).
