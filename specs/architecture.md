@@ -16,7 +16,7 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 - ListingDenies — computes the sibling denies that hide folders next to granted paths.
 - ContainerSpecBuilder — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
 - SessionEnvironment — builds the container's environment block, including the config's `environment` with its host-side sources read.
-- Terminal — connects a container to the host console: directly, or through ptybridge for git-bash.
+- SessionRunner — runs one session's container on the host console: spawns it, connects it (directly, or through ptybridge for git-bash), waits, kills it on stop.
 - Interop — thin Win32 wrappers (CsWin32) the other modules need.
 
 `Sbx` — the executable, `sbx.exe`:
@@ -33,7 +33,7 @@ Dependencies (dotted: runtime links across the container boundary):
 flowchart LR
     CLI --> Engine
     TUI --> Engine
-    Engine --> Core["Core<br/>Config · Profiles · Sessions · ContainerSpecBuilder<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
+    Engine --> Core["Core<br/>Config · Profiles · Sessions · ContainerSpecBuilder<br/>SessionEnvironment · SessionRunner · Proxy<br/>ListingDenies · Shells · Bundle"]
     Core --> ContainerLauncher
     Core --> Interop
     ContainerLauncher --> MXC[("MXC SDK")]
@@ -104,7 +104,7 @@ Role: the sandbox store — one entry file and one profile folder per sandbox (s
 
 Role: know each shell kind.
 
-- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others: the executable), attach mode per kind (Terminal's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash).
+- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others: the executable), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash).
 - Depends on: Bundle.
 
 ### Bundle
@@ -154,11 +154,11 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 - Notes: exposes `IContainerLauncher` / `IContainerProcess` so the rest is testable without MXC.
 - Depends on: nothing in sbx (MXC SDK only).
 
-### Terminal
+### SessionRunner
 
-Role: connect a session's container to the host console.
+Role: run one session's container on the host console — spawn, connect, wait, stop.
 
-- Holds: inherit mode (spawn with inherited stdio, wait); VT relay mode — the session host relays between the host console and `ptybridge.exe` in the container, for git-bash (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`, console modes restored on exit); non-console stdin passed through.
+- Holds: spawn through `IContainerLauncher` (the only place a container starts); inherit mode (container shares the session host's console); VT relay mode — the session host relays between the host console and `ptybridge.exe` in the container, for git-bash (host console to raw VT and UTF-8, input and output pumps, resize forwarded in-band as `ESC ] 777 ; rows ; cols BEL`); non-console stdin passed through; wait for the shell's exit or the stop signal, killing the container on stop; console modes restored and the shell's exit code returned in every case.
 - Notes: from the spike launcher's `PtyBridgeSession`/`ConsoleModes`, with its two fixes kept: take the container's streams before waiting on it; leave `CONIN$`/`CONOUT$` open after restoring modes (closing under a pending read blocks). Session host ignores Ctrl+C itself; the shell gets it.
 - Depends on: ContainerLauncher, Interop.
 
@@ -176,7 +176,7 @@ Role: the facade CLI and TUI call; sequences the core modules.
 
 - Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
 - Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
-- Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, Terminal, Sessions.
+- Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, SessionRunner, Sessions.
 
 ### CLI
 
@@ -319,10 +319,10 @@ public sealed class SessionProxy : IAsyncDisposable
 }
 ```
 
-### Engine → Terminal → ContainerLauncher
+### Engine → SessionRunner → ContainerLauncher
 
 ```csharp
-public static class TerminalAttach { int Run(IContainerLauncher launcher, ContainerSpec spec, AttachMode mode, WaitHandle stop); }
+public static class SessionRunner { int Run(IContainerLauncher launcher, ContainerSpec spec, AttachMode mode, WaitHandle stop); }
 public enum AttachMode { Inherit, VtRelay }
 
 public interface IContainerLauncher { IContainerProcess Spawn(ContainerSpec spec, Stdio stdio); }   // Stdio: Inherit | Pipes
@@ -332,13 +332,13 @@ public static class ContainerPlatform { void Check(); }   // throws NotSupported
 ```
 
 - `Spawn` refuses any tier but `BaseContainer`.
-- `TerminalAttach.Run` kills the container when `stop` is signalled and always restores the console.
+- `SessionRunner.Run` kills the container when `stop` is signalled and always restores the console.
 
 ### ContainerInit
 
 Command line: `sbx.exe _container-init -- <shell command line>`. Exit code: the shell's; 125 for its own failure (message on stderr). Contract with the shell: same console, same environment, working directory unchanged.
 
-### Terminal ↔ ptybridge
+### SessionRunner ↔ ptybridge
 
 Byte stream over the container's stdin/stdout pipes: raw VT both ways; host → bridge resize as `ESC ] 777 ; <rows> ; <cols> BEL`, stripped by the bridge. Bridge exit code = bash's.
 
