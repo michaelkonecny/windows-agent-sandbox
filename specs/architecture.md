@@ -47,12 +47,9 @@ Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; t
 ## Principles
 
 - Fail-safe — deny by default; the spec owns the defaults.
-- No elevation — no process sbx runs is elevated, and sbx changes no ACLs or machine-wide settings (spec, Sandbox lifecycle).
-- MXC behind one module — only ContainerLauncher references `Microsoft.Mxc.Sdk`. Everything else uses sbx's own types. An SDK change touches one module.
-- No abstraction without a second consumer — an interface exists where a test fake or a second implementation needs it (ContainerLauncher, Sessions' clock and process probes), nowhere else.
+- No elevation — no process sbx runs is elevated.
+- MXC behind one module — only ContainerLauncher references `Microsoft.Mxc.Sdk`. An SDK change touches one module.
 - The container boundary is a trust boundary — everything arriving from inside a container (proxy traffic, terminal output, anything in the project folder) is untrusted input. sbx parses it defensively and never widens a session's policy from it.
-
-Acid test: adding a shell touches Shells; changing a preset's domains touches Proxy; an MXC SDK update touches ContainerLauncher; a new `environment` source touches Config and SessionEnvironment; a new TUI screen touches only the TUI module.
 
 ## Runtimes
 
@@ -167,7 +164,7 @@ Role: run one session's container on the host console — spawn, connect, wait, 
 Role: track live sessions and stop them.
 
 - Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
-- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits.
+- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
 - Depends on: Interop.
 
 ### Engine
@@ -395,6 +392,15 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 - MXC confined to ContainerLauncher behind a neutral container spec — the SDK is young (1.x, changes per release).
 - History as one entry file per sandbox beside its profile, id hashed from folder + config path. Optimised for: no lock, no second store to drift from the profile folders. Sacrificed: `sbx list` reads one file per sandbox.
 - `environment` sources read in SessionEnvironment, not a module of their own — it's their only consumer.
+
+## Likely changes
+
+The modules each change should touch — if one touches more, revisit the split:
+- New shell kind → Shells.
+- A preset's domain list → Proxy.
+- MXC SDK update → ContainerLauncher.
+- New `environment` source → Config, SessionEnvironment.
+- New TUI screen → TUI.
 
 ## Open decisions
 
