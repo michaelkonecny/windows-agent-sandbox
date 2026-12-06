@@ -2,6 +2,33 @@
 
 Status: draft. Source of truth for structure; the project spec (./spec.md) owns what the product does.
 
+## Module overview
+
+`Sbx.Engine` — class library, the engine; no UI:
+- Engine — the facade the CLI and TUI call; sequences the other modules for each command.
+- Config — loads, validates and resolves a sandbox's config file; scaffolds a new one for `sbx init`.
+- Secrets — reads the configured secrets (file or env var) at session start.
+- History — persists the history of sandboxes.
+- Profiles — creates, links, checks and deletes sandbox profiles.
+- Shells — knows each shell kind: full name, executable, container command line, console attach mode.
+- Bundle — knows sbx's install folder and the Git bundle in it; runs post-install.
+- Listing — computes the sibling denies that hide folders next to granted paths.
+- Policy — turns a resolved config into a container spec: sbx's own description of a container (grants, denies, listing, network, command line), free of MXC types.
+- SessionEnvironment — builds the container's environment block.
+- Proxy — one session's HTTP proxy; lets through only the preset's domains.
+- Containers — the only module that talks to MXC: turns a container spec into an MXC request and spawns it.
+- Terminal — connects a container to the host console: directly, or through ptybridge for git-bash.
+- Sessions — tracks live sessions and stops them.
+- Interop — thin Win32 wrappers (CsWin32) the other modules need.
+
+`Sbx` — the executable, `sbx.exe`:
+- Cli — the command line.
+- Tui — the fullscreen UI.
+- ContainerInit — container init: sbx as the container's first process; creates the AppContainer temp folder, then runs the shell.
+
+Native:
+- ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
+
 ## Principles
 
 - Fail-safe — deny by default; the spec owns the defaults.
@@ -18,7 +45,7 @@ Acid test: adding a shell touches Shells; changing a preset's domains touches Pr
 | --- | --- | --- | --- |
 | session host — the sbx process that runs one session on its console (`sbx start`, or the TUI during a session); owns the session's proxy, console relay and stop event | host user, unprivileged; .NET 10 | as long as its session | containers end with their launcher (S8) and their console (S9); MXC pins a proxied container to the one proxy endpoint in its request, so the proxy sits in this process |
 | other `sbx` commands (`list`, `stop`, `rm`, …) | host user, unprivileged | one command | — |
-| container init — sbx itself as the container's first process (`sbx _container-init`): creates the AppContainer temp folder, then runs the shell | inside the container (AppContainer) | as long as the shell | MXC creates the AppContainer's moniker inside the spawn call; only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence) |
+| container init (`sbx _container-init`) | inside the container (AppContainer) | as long as the shell | MXC creates the AppContainer's moniker inside the spawn call; only a process in the container can create its temp folder before the shell needs it (spec, Session start sequence) |
 | shell and the user's tools | inside the container | until exit, or the session ends | — |
 | `ptybridge.exe` (git-bash only) | inside the container, Cygwin runtime from the Git bundle | as long as bash | Cygwin programs on a Windows console hang in the container (S4) |
 
@@ -32,20 +59,7 @@ One binary, `sbx.exe` (self-contained single file; MXC's native DLLs beside it),
 
 Eighteen .NET modules — fifteen in the engine library (`Sbx.Engine`), three in the executable (`Sbx`) — plus the native ptybridge.
 
-Utility (no sandbox knowledge):
-- Interop
-
-Core (`Sbx.Engine`, no UI):
-- Config, Secrets, History, Profiles, Shells, Bundle, Listing, Policy, SessionEnvironment, Proxy, Containers, Terminal, Sessions
-
-Facade:
-- Engine
-
-Entry points (`Sbx`):
-- Cli, Tui, ContainerInit
-
-Native:
-- ptybridge
+Summarised in Module overview; one card each below.
 
 ### Interop
 
@@ -111,7 +125,7 @@ Role: compute the sibling denies that narrow folder listing.
 
 ### Policy
 
-Role: turn a resolved config into a container spec — sbx's own description of a container (grants, denies, listing, network, environment, command line), free of MXC types.
+Role: turn a resolved config into a container spec.
 
 - Holds: grants (mounts, sandbox profile rw, `.sandbox\` ro, read-only defaults, install folder ro), listing (`C:\` + Listing's denies), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
 - Notes: also answers "is this path readable in the container" for SessionEnvironment's `PATH` filter. No MXC types.
@@ -183,7 +197,7 @@ Role: the fullscreen UI in `specs/tui/spec.md`.
 
 ### ContainerInit
 
-Role: container init (see Runtimes).
+Role: container init (see Module overview).
 
 - Holds: ignore Ctrl+C for itself; create the folder `GetTempPath` returns; start the shell command line on the same console with inherited handles; wait; exit with the shell's exit code.
 - Notes: dispatched first thing in `Main` (`sbx _container-init -- <command line>`), before any engine or MXC initialization — fast start, and nothing that needs the temp folder. Hidden from help.
