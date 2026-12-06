@@ -33,8 +33,9 @@ public sealed class SessionRegistryTests : IDisposable
     {
         var registry = new SessionRegistry(data);
 
-        using (var handle = registry.Register("sbx1", 4242, 50123))
+        using (var handle = registry.Register("sbx1", 50123))
         {
+            handle.SetContainerPid(4242);
             var record = JsonNode.Parse(File.ReadAllText(Path.Combine(data.Sessions, handle.SessionId + ".json")))!;
             Assert.Equal("sbx1", record["sandboxId"]!.GetValue<string>());
             Assert.Equal((uint)Environment.ProcessId, record["hostPid"]!.GetValue<uint>());
@@ -100,7 +101,7 @@ public sealed class SessionRegistryTests : IDisposable
     [Trait("Category", "integration")]
     public void AStopEventSetByAnotherProcessIsSeen()
     {
-        using var handle = new SessionRegistry(data).Register("sbx1", 1, null);
+        using var handle = new SessionRegistry(data).Register("sbx1", null);
         string name = $@"Local\sbx-stop-{handle.SessionId}";
         using var p = Process.Start(new ProcessStartInfo("powershell.exe",
             $"-NoProfile -NonInteractive -Command \"[void][System.Threading.EventWaitHandle]::OpenExisting('{name}').Set()\"")

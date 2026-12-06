@@ -21,18 +21,21 @@ public sealed class SessionRegistry
 
     public static string StopEventName(string sessionId) => $@"Local\sbx-stop-{sessionId}";
 
-    /// <summary>Records a session hosted by this process; the handle's stop event is what <see cref="StopAll"/> sets.</summary>
-    public SessionHandle Register(string sandboxId, uint containerPid, ushort? proxyPort)
+    /// <summary>
+    /// Records a session hosted by this process, before its container starts (so a stop can reach it from the start);
+    /// the handle's stop event is what <see cref="StopAll"/> sets; <see cref="SessionHandle.SetContainerPid"/> adds the container.
+    /// </summary>
+    public SessionHandle Register(string sandboxId, ushort? proxyPort)
     {
         string id = Guid.NewGuid().ToString("N")[..12];
         uint hostPid = (uint)Environment.ProcessId;
         var hostStart = processes.StartTime(hostPid) ?? throw new InvalidOperationException("cannot read this process's start time");
         var stop = NamedEvent.Create(StopEventName(id));
-        var record = new SessionRecord(id, sandboxId, hostPid, hostStart, containerPid, proxyPort, StopEventName(id));
+        var record = new SessionRecord(id, sandboxId, hostPid, hostStart, 0, proxyPort, StopEventName(id));
         Directory.CreateDirectory(data.Sessions);
         string path = RecordPath(id);
-        File.WriteAllText(path, JsonSerializer.Serialize(record));
-        return new SessionHandle(id, stop, path);
+        Write(path, record);
+        return new SessionHandle(id, stop, path, pid => Write(path, record with { ContainerPid = pid }));
     }
 
     /// <summary>Live sessions of one sandbox; prunes records whose host is gone (or whose PID now belongs to another process).</summary>
@@ -75,6 +78,13 @@ public sealed class SessionRegistry
     }
 
     string RecordPath(string id) => Path.Combine(data.Sessions, id + ".json");
+
+    static void Write(string path, SessionRecord record)
+    {
+        string tmp = $"{path}.tmp-{Guid.NewGuid():N}";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(record));
+        File.Move(tmp, path, overwrite: true);
+    }
 
     static SessionRecord? Read(string file)
     {
