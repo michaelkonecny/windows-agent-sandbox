@@ -11,7 +11,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 
 ### Engine
 
-- Role: sandbox lifecycle — start, stop, remove — and everything under it: config parsing, history, sandbox profiles, MXC requests, proxy, credential relays, Git bundle.
+- Role: sandbox lifecycle — start, stop, remove — and everything under it: config parsing, history, sandbox profiles, MXC requests, proxy, secrets, Git bundle.
 - Runs on: MXC (Microsoft Execution Containers, `Microsoft.Mxc.Sdk`), ProcessContainer backend — each session is an AppContainer (Windows' low-privilege app sandbox) with its own package SID.
 - Interface: .NET library + CLI (`sbx`).
 - Must not depend on: the TUI or any frontend.
@@ -49,7 +49,6 @@ Project-local JSON file, `.sandbox/config.json` in the project folder, or any fi
   ],
   "shell": "git-bash",
   "network": "claude-api-only",
-  "forward": ["git-credentials", "ssh-agent"],
   "secrets": {
     "CLAUDE_CODE_OAUTH_TOKEN": { "file": "~/.sbx/claude-token" },
     "GH_TOKEN": { "env": "GH_TOKEN" }
@@ -90,10 +89,9 @@ Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verifie
 
 The domain lists live with the proxy. Custom allowlists come later (see Follow-ups).
 
-### Forwarding and secrets
+### Secrets
 
-- `forward` — credential relays for this sandbox: `git-credentials`, `ssh-agent` (see Credentials).
-- `secrets` — env vars set in the sandbox from a host-side source, read at every start: `{ "file": "<path>" }` (the file's content, trimmed) or `{ "env": "<NAME>" }` (from the `sbx start` process's environment). The config names the source, never the value. The source file is never granted to the sandbox.
+`"secrets"` — env vars set in the sandbox from a host-side source, read at every start: `{ "file": "<path>" }` (the file's content, trimmed) or `{ "env": "<NAME>" }` (from the `sbx start` process's environment). The config names the source, never the value. The source file is never granted to the sandbox.
 
 ## Filesystem isolation
 
@@ -122,16 +120,12 @@ Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, us
 
 ## Credentials
 
-Three ways to give a sandbox a host login, chosen per sandbox in the config. Anything given is usable by the agent; the network preset still limits where.
+Two ways to give a sandbox a host login, chosen per sandbox in the config. Anything given is usable by the agent; the network preset still limits where.
 
 - Secrets (`secrets`) — env vars from a host file or host env var. Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, a one-year token from `claude setup-token` (needs a Pro, Max, Ultra, Team or Enterprise plan). Also suits `GH_TOKEN`, `AZURE_DEVOPS_EXT_PAT`.
-- Relays (`forward`) — the session's `sbx start` answers credential requests over named pipes only that session's container can open. The secret store stays on the host.
-  - `git-credentials` — git in the sandbox asks through a credential helper sbx ships; `sbx start` runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps). Only `get` is relayed; `store` and `erase` are ignored.
-  - `ssh-agent` — `SSH_AUTH_SOCK` names a pipe that `sbx start` relays to the host's OpenSSH agent; the private key never enters the sandbox. Git uses Windows OpenSSH for this (Git Bash's own ssh can't use a pipe). Needs the host `ssh-agent` service running with keys added — one-time setup by the user, with admin.
-  - Relays live as long as the session.
 - Linked logins (mount `target: "@profile/..."`) — for logins tools only read, e.g. SSH key files.
 
-Other CLIs (`gh`, `az`): log in inside the sandbox (kept in its profile) or use `secrets`.
+Otherwise log in inside the sandbox; the login is kept in its profile.
 
 Never granted: the host's `~\.claude` (hooks and settings there run outside the sandbox) or the host profile as a whole.
 
@@ -206,7 +200,6 @@ Fullscreen terminal application:
 - `sbx rm --all` with a profile folder no history entry names (crash between creating it and writing the entry, lost history) → deleted too.
 - A profile file is locked during `sbx rm` → report it, keep the history entry, exit non-zero; a retry finishes the job.
 - Secret source empty or missing → start refuses, naming the env var.
-- Host `ssh-agent` not running while `forward` has `ssh-agent` → the session starts; agent requests fail inside; `sbx start` prints a one-line warning.
 
 ---
 
@@ -233,17 +226,15 @@ Built from scratch — nothing from the host environment crosses over except nam
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
-- Relays: `SSH_AUTH_SOCK`; git's credential helper and `core.sshCommand` via `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_*`/`GIT_CONFIG_VALUE_*`, so no gitconfig file changes.
 - `secrets`.
 
 ### Session start sequence
 
 1. Start checks (see Start checks).
-2. Choose pipe names (relays) and the proxy port; start the proxy (proxied presets).
+2. Proxied presets: start the session's proxy on a free loopback port.
 3. Spawn the container: before the shell, a step inside it creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) — `GetTempPath` returns it whatever `TEMP` says, MXC doesn't create it, and the moniker changes per launch (S3, S4).
-4. Read the container's package SID from its process token; create the relay pipes with a DACL for that SID only (plus SYSTEM and the host user), and a low-integrity write label. Never `ALL APPLICATION PACKAGES` — every container on the machine could connect.
-5. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
-6. Wait for the shell; tear down proxy and relays; return its exit code.
+4. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
+5. Wait for the shell; stop the proxy; return the shell's exit code.
 
 ### Sandbox profile
 
@@ -288,6 +279,9 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Loopback inside the container under `claude-api-only` (local servers, `dotnet test`, Playwright) — blocked by MXC 1.1.0's proxied mode; revisit with a later MXC or a proxy-less preset pinned by IP.
 - Custom network presets (user-defined domain allowlists).
 - Secrets from Windows Credential Manager.
+- Credential relays, as VS Code Dev Containers do — the session's `sbx start` answers requests over named pipes only that session's container can open, so the secret store stays on the host (feasible: spikes, Credential relays):
+  - git — a credential helper in the sandbox asks `sbx start`, which runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps).
+  - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
 - Switch to stock Git for Windows once msys2-runtime #148 ships (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
 - Build the Git bundle in CI; check redistribution licence obligations (Git, patched runtime) before distributing outside the team.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
@@ -317,7 +311,7 @@ Accepted trade-offs, not bugs.
 
 ## Out of scope
 
-- Authenticated package feeds beyond what `secrets` and the git relay give.
+- Authenticated package feeds beyond what `secrets` gives.
 - GPU, DirectX, OpenGL in the sandbox.
 - Attaching a debugger from outside the container.
 - Surviving a reboot.
