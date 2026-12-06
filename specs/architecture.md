@@ -27,6 +27,22 @@ Status: draft. Source of truth for structure; the project spec (./spec.md) owns 
 Native:
 - ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
 
+Dependencies (dotted: runtime links across the container boundary):
+
+```mermaid
+flowchart LR
+    Cli --> Engine
+    Tui --> Engine
+    Engine --> Core["Core<br/>Config · Profiles · Sessions · Policy<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
+    Core --> Containers
+    Core --> Interop
+    Containers --> MXC[("MXC SDK")]
+    Containers -.->|spawns| ContainerInit
+    ContainerInit --> Interop
+    ContainerInit -.->|git-bash| ptybridge
+```
+
+Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
 
 ## Principles
 
@@ -195,25 +211,6 @@ Role: run bash on a Cygwin pseudo-terminal inside the container (git-bash).
 - Holds: `forkpty` for the given program; stdin ↔ master relay; in-band resize (`ESC ] 777 ; rows ; cols BEL` → `TIOCSWINSZ`); child-exit watch (SIGCHLD + 200 ms poll), 300 ms drain; returns the child's exit code.
 - Notes: C, built in MSYS2 against the patched runtime; shipped in the Git bundle (`usr\bin`). From `poc/mxc-feasibility/ptybridge`.
 - Depends on: Git bundle's runtime.
-
-## Connections
-
-Overview (dotted: runtime links across the container boundary):
-
-```mermaid
-flowchart LR
-    Cli --> Engine
-    Tui --> Engine
-    Engine --> Core["Core<br/>Config · Profiles · Sessions · Policy<br/>SessionEnvironment · Terminal · Proxy<br/>ListingDenies · Shells · Bundle"]
-    Core --> Containers
-    Core --> Interop
-    Containers --> MXC[("MXC SDK")]
-    Containers -.->|spawns| ContainerInit
-    ContainerInit --> Interop
-    ContainerInit -.->|git-bash| ptybridge
-```
-
-Hub: Engine. Entry points: Cli, Tui, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
 
 ## Contracts
 
