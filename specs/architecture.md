@@ -1,6 +1,6 @@
 # Architecture — Windows Agent Sandbox
 
-Status: draft. Source of truth for structure; the project spec (./spec.md) owns what the product does.
+Status: approved. Source of truth for structure; the project spec (./spec.md) owns what the product does.
 
 ## Module overview
 
