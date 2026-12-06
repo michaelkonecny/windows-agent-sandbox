@@ -28,19 +28,43 @@ Status: approved. Source of truth for structure; the project spec (./spec.md) ow
 Native, in the Git bundle:
 - ptybridge — C helper in the container; runs bash on a Cygwin pseudo-terminal (git-bash).
 
-Dependencies (dotted: runtime links across the container boundary):
+Dependencies — an arrow means "uses". The thick arrow: Engine uses every module in the box. Blue: in `sbx.exe`; yellow: native. Dotted: a runtime link inside the container, not a code dependency.
 
 ```mermaid
-flowchart LR
+flowchart TB
     CLI --> Engine
     TUI --> Engine
-    Engine --> Core["Core<br/>Config · Profiles · Sessions · ContainerSpecBuilder<br/>SessionEnvironment · SessionRunner · Proxy<br/>ListingDenies · Shells · Bundle"]
-    Core --> ContainerLauncher
-    Core --> Interop
-    ContainerLauncher --> MXC[("MXC SDK")]
-    ContainerLauncher -.->|spawns| ContainerInit
+    Engine ==> used
+
+    subgraph used["used directly by Engine"]
+        SessionEnvironment --> ContainerSpecBuilder
+        SessionEnvironment --> Shells
+        ContainerSpecBuilder --> Config
+        ContainerSpecBuilder --> Shells
+        ContainerSpecBuilder --> Bundle
+        Config --> Shells
+        Shells --> Bundle
+        SessionRunner --> ContainerLauncher["ContainerLauncher<br/>wraps the MXC SDK"]
+        Profiles
+        Sessions
+        Proxy
+    end
+
+    ContainerSpecBuilder --> ListingDenies
+    SessionEnvironment --> Interop
+    SessionRunner --> Interop
+    Profiles --> Interop
+    Sessions --> Interop
     ContainerInit --> Interop
-    ContainerInit -.->|git-bash| ptybridge
+    ContainerInit -.->|runs, git-bash| ptybridge
+
+    classDef exe fill:#dbeafe,stroke:#1e40af,color:#111
+    classDef core fill:#f3f4f6,stroke:#4b5563,color:#111
+    classDef native fill:#fef3c7,stroke:#92400e,color:#111
+    class CLI,TUI,ContainerInit exe
+    class ptybridge native
+    class Engine,Config,Profiles,Sessions,Proxy,SessionRunner,ContainerSpecBuilder,SessionEnvironment,Shells,Bundle,ContainerLauncher,ListingDenies,Interop core
+    style used fill:#fafafa,stroke:#9ca3af
 ```
 
 Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
