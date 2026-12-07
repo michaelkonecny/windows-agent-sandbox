@@ -4,12 +4,12 @@
 │  ▀▀█▖ █▌ █▌  ▗▟▀▜▄   ▖                                                       │
 │ ▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀                                                        │
 │                                                                              │
-│ Sandboxes  ┌────────────────────────────────────────────────────┐            │
-│            │ Remove thing?                                      │            │
-│  ⟦ my-proje│                                                    │2 sessions) │
-│  ⟦ other ⟧ │ Deletes its sandbox profile (240 MB); logins made  │    stopped │
-│  ⟦ thing ⟧ │ inside the sandbox go with it. Project files and   │der missing │
-│  ⟦ orphaned│ config are not touched.                            │     orphan │
+│ Sandboxes                                                                    │
+│            ┌────────────────────────────────────────────────────┐            │
+│  ⟦ my-proje│ Remove orphaned profile 3f9a1c2e?                  │2 sessions) │
+│  ⟦ other ⟧ │                                                    │    stopped │
+│  ⟦ thing ⟧ │ Deletes the profile folder (5 MB). No sandbox      │der missing │
+│  ⟦ orphaned│ refers to it.                                      │     orphan │
 │  ⟦ + New sa│                                                    │            │
 │            │ ⟦ Cancel ⟧   ⟦ Remove ⟧                            │            │
 │            │                                                    │            │
@@ -18,7 +18,7 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│ Enter start  s settings  Del remove                                          │
+│ Del remove                                                                   │
 │ , sbx settings                                                               │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
