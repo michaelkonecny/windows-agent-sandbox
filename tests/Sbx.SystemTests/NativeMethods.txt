@@ -25,3 +25,5 @@ TOKEN_APPCONTAINER_INFORMATION
 ConvertSidToStringSid
 LocalFree
 CloseHandle
+SetConsoleCtrlHandler
+STARTUPINFOEXW

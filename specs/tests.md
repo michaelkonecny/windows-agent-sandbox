@@ -114,7 +114,7 @@ Through the proxy — `claude-api-only`:
 
 ### Process isolation
 
-- S50. [system] With A and B running: from A, `taskkill` on B's shell → refused; from A's git-bash, `kill -TERM` on B's bash → `Permission denied`; B's shells still running.
+- S50. [system] With A and B running: from A, `taskkill` on B's shell → refused; from A's git-bash, `kill -f -W` on B's bash (its Windows PID) → refused (`couldn't open pid`); B's shells still running.
 - S51. [system] Host-side: the `sbx start` process and every container process are not elevated; container processes are AppContainers, with a different package SID per session.
 - S52. [system] `taskkill /F` on a session's `sbx start` → its container processes gone within 5 s; `sbx list` shows `stopped`.
 
