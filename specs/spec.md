@@ -90,7 +90,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 | `powershell` | PowerShell 5.1 | `powershell.exe` |
 | `pwsh` | PowerShell 7+ | `pwsh.exe` (Program Files install, or a per-user install with a `ro` mount) |
 
-Git bundle: the Git for Windows copy sbx ships — stock PortableGit v2.98.0-rc0.windows.1 (checksum-verified), plus `ptybridge.exe` (see Terminal). A pre-release, and the first whose runtime runs in a container (git-for-windows/msys2-runtime PR #148); earlier releases can't (mxc#1061). Move to the first stable release that has it.
+Git bundle: the Git for Windows copy sbx ships — PortableGit v2.98.0-rc0.windows.1 (checksum-verified) with `usr\bin\msys-2.0.dll` rebuilt from that release's runtime commit plus one sbx patch (see Git bundle), plus `ptybridge.exe` (see Terminal). v2.98.0-rc0 is a pre-release, and the first whose runtime runs in a container (git-for-windows/msys2-runtime PR #148); earlier releases can't (mxc#1061). Move to the first stable release that has it, and drop the patch once upstream ships it.
 
 Every shell gets the bundle's `git` first on `PATH`, ahead of any host Git (see Session environment).
 
@@ -203,7 +203,7 @@ Then (re)create any missing profile link (see Mounts).
 - When the sandboxed shell exits, the host console's modes are restored and the sandboxed shell's exit code is returned.
 - Closing the hosting console ends the session — its container and everything in it, background jobs included.
 
-git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4).
+git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4). Native console programs started from bash get a console from Cygwin's pseudo console (needs the runtime patch, see Git bundle).
 
 ### TUI
 
@@ -303,7 +303,9 @@ An entry naming another sandbox than the one being started (hash collision) → 
 ### Git bundle
 
 - Lives in sbx's install folder (read-only in every session).
-- Provenance recorded with the bundle: Git for Windows release tag and PortableGit checksum.
+- Runtime patch: an unreadable `HKCU\Console` no longer turns off Cygwin's pseudo console. Cygwin reads the key only to check `ForceV2` (legacy console mode) and gave up when it couldn't open it; an AppContainer can't, so native console programs started from git-bash got pipes instead of a console and full-screen ones hung (S74). Unreadable now counts as not set — modern console.
+- Built by `tools/build_runtime.py` in MSYS2 from git-for-windows/msys2-runtime at the release's runtime commit.
+- Provenance recorded with the bundle: Git for Windows release tag and PortableGit checksum; runtime commit and patch.
 - Launched as `usr\bin\bash.exe --login` — Git's `bin\bash.exe` stub starts a bash that can't fork in the container (S4).
 - Its `post-install.bat` runs once at `sbx install`, on the host.
 
@@ -318,6 +320,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - TUI: Terminal.Gui v2.
 - Proxy: in-process, per session.
 - `ptybridge.exe`: C, built in MSYS2 (same runtime ABI as the bundle's).
+- `msys-2.0.dll`: git-for-windows/msys2-runtime plus the sbx patch, built in MSYS2.
 - System tests: C# (xUnit), black-box against the installed tool — they launch `sbx.exe` only and don't reference the engine.
 
 ---
@@ -346,7 +349,8 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
   - git — a credential helper in the sandbox asks `sbx start`, which runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps).
   - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
 - Move the bundle to the first stable Git for Windows release with msys2-runtime #148 (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
-- Build the Git bundle in CI; check redistribution licence obligations (Git for Windows) before distributing outside the team.
+- Offer the runtime patch upstream (git-for-windows/msys2-runtime: issue and pull request); drop it from the bundle once a release ships it.
+- Build the Git bundle in CI; check redistribution licence obligations (Git for Windows, patched runtime) before distributing outside the team.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
 - MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
