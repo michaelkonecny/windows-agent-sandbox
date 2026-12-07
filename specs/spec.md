@@ -271,7 +271,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 ### Tech stack
 
 - C# / .NET 10, shipped as a self-contained single-file executable (+ MXC's native DLLs).
-- `Microsoft.Mxc.Sdk` (1.1.0 at time of writing).
+- `Microsoft.Mxc.Sdk` (1.2.0 at time of writing).
 - TUI: Terminal.Gui v2.
 - Proxy: in-process, per session.
 - `ptybridge.exe`: C, built in MSYS2 against the patched runtime.
@@ -296,7 +296,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 ## Follow-ups
 
 - Detached sessions — an agent that outlives its terminal (needs a background host process owning the container and a reconnectable pseudo-console).
-- Loopback inside the container under `claude-api-only` (local servers, `dotnet test`, Playwright) — blocked by MXC 1.1.0's proxied mode; revisit with a later MXC or a proxy-less preset pinned by IP.
+- Loopback inside the container under `claude-api-only` (local servers, `dotnet test`, Playwright) — blocked by MXC's proxied mode (found on 1.1.0; 1.2.0's release notes list no change to it); revisit with a later MXC or a proxy-less preset pinned by IP.
 - Custom network presets (user-defined domain allowlists).
 - `environment` source from Windows Credential Manager.
 - Credential relays, as VS Code Dev Containers do — the session's `sbx start` answers requests over named pipes only that session's container can open, so the secret store stays on the host (feasible: spikes, Credential relays):
