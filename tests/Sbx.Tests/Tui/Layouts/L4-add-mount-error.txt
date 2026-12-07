@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Sandbox settings — my-project                                        stopped │
+│                                                                              │
+│ Sandbox                                                                      │
+│   Folder   C:\sbxtui\my-project                                              │
+│   Config   C:\sbxtui\my-project\.sandbox\config.json                         │
+│   Pro┌────────────────────────────────────────────────────────────────┐      │
+│      │ Add mount                                                      │      │
+│ Confi│                                                                │      │
+│   She│ Source  missing                                                │      │
+│   Net│ Mode    < ro >                                                 │      │
+│   Mou│ Target                                                         │      │
+│     s│         optional — where it appears in the sandbox profile     │      │
+│     .│                                                                │      │
+│     ~│ ! Source not found: missing                                    │      │
+│    ⟦ │                                                                │      │
+│   Env│ Enter to add  Esc to cancel                                    │      │
+│     C└────────────────────────────────────────────────────────────────┘      │
+│     DOTNET_CLI_TELEMETRY_OPTOUT     1                                        │
+│                                                                              │
+│ Changes apply to sessions started after saving                               │
+│ ←/→ change  a add  Del remove  Ctrl+S save  Esc back                         │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

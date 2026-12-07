@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│       █                                                                      │
+│ ┌──────────────────────────────────────────────────────────────────────────┐ │
+│ │ C:\sbxtui\session-0001.log                                               │ │
+│ │                                                                          │ │
+│ │ 2026-12-07T01:00:27 [1234] Information Session: line 27                  │ │
+│ │ 2026-12-07T01:00:28 [1234] Information Session: line 28                  │ │
+│ │ 2026-12-07T01:00:29 [1234] Information Session: line 29                  │ │
+│ │ 2026-12-07T01:00:30 [1234] Information Session: line 30                  │ │
+│ │ 2026-12-07T01:00:31 [1234] Information Session: line 31                  │ │
+│ │ 2026-12-07T01:00:32 [1234] Information Session: line 32                  │ │
+│ │ 2026-12-07T01:00:33 [1234] Information Session: line 33                  │ │
+│ │ 2026-12-07T01:00:34 [1234] Information Session: line 34                  │ │
+│ │ 2026-12-07T01:00:35 [1234] Information Session: line 35                  │ │
+│ │ 2026-12-07T01:00:36 [1234] Information Session: line 36                  │ │
+│ │ 2026-12-07T01:00:37 [1234] Information Session: line 37                  │ │
+│ │ 2026-12-07T01:00:38 [1234] Information Session: line 38                  │ │
+│ │ 2026-12-07T01:00:39 [1234] Information Session: line 39                  │ │
+│ │ 2026-12-07T01:00:40 [1234] Information Session: line 40                  │ │
+│ │                                                                          │ │
+│ │ ↑/↓ scroll  Esc to close                                                 │ │
+│ └──────────────────────────────────────────────────────────────────────────┘ │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

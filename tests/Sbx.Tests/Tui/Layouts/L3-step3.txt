@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ New sandbox — Ready                                                      3/3 │
+│                                                                              │
+│ Folder  C:\sbxtui\my-project                                                 │
+│ Config  C:\sbxtui\my-project\.sandbox\config.json                            │
+│         git-bash — Git Bash · claude-api-only · 2 mounts · 2 env vars        │
+│                                                                              │
+│  ⟦ Start ⟧           start it now; adds it to the list                       │
+│  ⟦ Edit settings ⟧   edit the config first                                   │
+│                                                                              │
+│ Esc to go back                                                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

@@ -45,6 +45,13 @@ internal sealed class TuiHarness : IDisposable
         foreach (char c in text) Press(new Key(c));
     }
 
+    /// <summary>Presses ↓ until the focused row's text starts with <paramref name="text"/>.</summary>
+    public void FocusRow(string text)
+    {
+        for (int i = 0; i < 30 && !(Tui.Screen?.View.MostFocused?.Text.StartsWith(text) ?? false); i++) Press(Key.CursorDown);
+        Assert.StartsWith(text, Tui.Screen?.View.MostFocused?.Text ?? "");
+    }
+
     public void Advance(TimeSpan by) => Scheduler.Advance(by);
 
     /// <summary>The 2 s refresh.</summary>

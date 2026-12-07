@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Sandbox settings — my-project                           running (2 sessions) │
+│                                                                              │
+│ Sandbox                                                                      │
+│   Folder   C:\sbxtui\my-project                                              │
+│   Config   C:\sbxtui\my-project\.sandbox\config.json                         │
+│   Profile  240 MB                                                            │
+│                                                                              │
+│ Sessions                                                                     │
+│   sbx PID 4120   container PID 9312   proxy port 51234                       │
+│   sbx PID 7788   container PID 9840   proxy port 51290                       │
+│                                                                              │
+│ Config                                                                       │
+│   Shell    < git-bash — Git Bash >                                           │
+│   Network  < claude-api-only >                                               │
+│   Mounts                                                                     │
+│     source                          mode  target                             │
+│     .                               rw                                       │
+│     ~/.ssh                          ro    @profile/.ssh                      │
+│                                                                              │
+│ Changes apply to sessions started after saving                               │
+│ ←/→ change  a add  Del remove  Ctrl+S save  Esc back                         │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
