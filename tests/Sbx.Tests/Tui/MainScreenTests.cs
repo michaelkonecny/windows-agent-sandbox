@@ -48,19 +48,20 @@ public sealed class MainScreenTests : TuiTest
     }
 
     [Fact]
-    public void T06_SharedNamesShowPathsSharedPathsShowConfigNames()
+    public void T06_SharedNamesShowPathsSharedFoldersAddConfigNames()
     {
         string one = Directory.CreateDirectory(Path.Combine(Temp, "one", "app")).FullName;
         string two = Directory.CreateDirectory(Path.Combine(Temp, "two", "app")).FullName;
         string solo = Project("solo");
-        string ci = Path.Combine(solo, "ci.json");
-        Engine.Listing = [Row(one), Row(two), Row(solo), Row(solo, config: ci)];
+        Engine.Listing = [Row(one), Row(two), Row(two, config: Path.Combine(two, "ci.json")), Row(solo), Row(solo, config: Path.Combine(solo, "ci.json"))];
         var screen = Start().Screen;
 
         Assert.Contains(@"\one\app", screen);   // long paths are elided from the left
-        Assert.Contains(@"\two\app", screen);
-        Assert.Contains(@"\solo (config.json)", screen);
-        Assert.Contains(@"\solo (ci.json)", screen);
+        Assert.Contains(@"\two\app (config.json)", screen);
+        Assert.Contains(@"\two\app (ci.json)", screen);
+        Assert.Contains("solo (config.json)", screen);   // a unique folder name stays short
+        Assert.Contains("solo (ci.json)", screen);
+        Assert.DoesNotContain(@"\solo (", screen);
         Assert.Equal(@"…\one\app", MainScreen.Fit(one, 9));
     }
 
