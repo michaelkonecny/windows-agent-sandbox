@@ -9,6 +9,7 @@ public sealed class RunningSbx : IDisposable
     readonly Process process;
     readonly StringBuilder stdout = new(), stderr = new();
     readonly string[] args;
+    readonly DateTime started = DateTime.UtcNow;
 
     RunningSbx(Process process, string[] args)
     {
@@ -77,7 +78,7 @@ public sealed class RunningSbx : IDisposable
             Assert.Fail($"sbx {string.Join(' ', args)} did not finish\n--- stdout:\n{Vt.Strip(Stdout)}");
         }
         process.WaitForExit();
-        lock (stderr) return new SbxResult(args, process.ExitCode, Stdout, stderr.ToString());
+        lock (stderr) return new SbxResult(args, process.ExitCode, Stdout, stderr.ToString()) { Log = SbxCli.SessionLog(args, started) };
     }
 
     public bool HasExited => process.HasExited;

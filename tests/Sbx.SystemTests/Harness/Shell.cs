@@ -65,7 +65,7 @@ public sealed record Shell(string Name)
     public string ListDir(string id, string path, string entry) => Name switch
     {
         "cmd" => Verdict(id, $"dir /b \"{path}\" 2>nul | findstr /x /c:\"{entry}\" >nul"),
-        "git-bash" => Verdict(id, $"ls -1 '{Posix(path)}' 2>/dev/null | grep -qx '{entry}'"),
+        "git-bash" => Verdict(id, $"command ls -1 '{Posix(path)}' 2>/dev/null | grep -qx '{entry}'"),
         _ => $"if (Get-ChildItem -LiteralPath '{path}' -Name -ErrorAction SilentlyContinue | Where-Object {{ $_ -eq '{entry}' }}) {{ 'PROBE {id} OK' }} else {{ 'PROBE {id} DENIED' }}",
     };
 
@@ -73,7 +73,7 @@ public sealed record Shell(string Name)
     public string ListAny(string id, string path) => Name switch
     {
         "cmd" => Verdict(id, $"dir \"{path}\" >nul 2>&1"),
-        "git-bash" => Verdict(id, $"ls '{Posix(path)}' >/dev/null 2>&1"),
+        "git-bash" => Verdict(id, $"command ls '{Posix(path)}' >/dev/null 2>&1"),
         _ => Verdict(id, $"Get-ChildItem -LiteralPath '{path}' -ErrorAction Stop | Out-Null"),
     };
 
