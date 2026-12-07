@@ -23,9 +23,9 @@ internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyLis
     protected override void Fill(View box)
     {
         box.Add(Ui.Label("Add mount", 1, 0));
-        box.Add(Ui.Label("Source", 1, 2), sourceField = Ui.Field(source, 9, 2, 50, Submit));
+        box.Add(Ui.Label("Source", 1, 2), sourceField = Ui.Field(source, 9, 2, Width - 12, Submit));
         box.Add(Ui.Label("Mode", 1, 3), modeRow = Ui.Row($"< {(mode == MountMode.ReadWrite ? "rw" : "ro")} >", 9, 3));
-        box.Add(Ui.Label("Target", 1, 4), targetField = Ui.Field(target, 9, 4, 50, Submit));
+        box.Add(Ui.Label("Target", 1, 4), targetField = Ui.Field(target, 9, 4, Width - 12, Submit));
         box.Add(Ui.Label("optional — where it appears in the sandbox profile", 9, 5));
         if (error is not null) box.Add(Ui.Label(error, 1, 7));
         box.Add(Ui.Label("Enter to add  Esc to cancel", 1, 9));

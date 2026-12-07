@@ -38,6 +38,18 @@ public abstract class TuiTest : IDisposable
 
     internal static SandboxState Running(int n) => new SandboxState.Running(n);
 
+    /// <summary>Confirm dialogs wrap their message at this width.</summary>
+    internal const int ConfirmWidth = 50;
+    /// <summary>Message dialogs wrap their message at this width.</summary>
+    internal const int MessageWidth = 70;
+
+    /// <summary>Asserts <paramref name="text"/> is on screen as a dialog shows it, wrapped at <paramref name="width"/>.</summary>
+    internal static void AssertShows(string screen, string text, int width)
+    {
+        foreach (string line in MessageDialog.Wrap(text, width).Where(l => l.Length > 0))
+            Assert.Contains(line, screen);
+    }
+
     /// <summary>The screen line containing <paramref name="text"/> (or null).</summary>
     internal static string? LineWith(string screen, string text) => screen.Split('\n').FirstOrDefault(l => l.Contains(text));
 
