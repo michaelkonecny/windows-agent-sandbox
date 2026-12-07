@@ -53,18 +53,29 @@ public sealed class RunningSbx : IDisposable
         process.StandardInput.Flush();
     }
 
+    /// <summary>Waits until stdout (VT stripped) matches <paramref name="pattern"/>.</summary>
+    public System.Text.RegularExpressions.Match WaitForMatch(string pattern, TimeSpan? timeout = null)
+    {
+        var regex = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.Multiline);
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Match.Empty;
+        WaitFor(() => (m = regex.Match(Vt.Strip(Stdout))).Success, $"/{pattern}/", timeout);
+        return m;
+    }
+
     /// <summary>Waits until stdout contains <paramref name="text"/>.</summary>
-    public void WaitForOutput(string text, TimeSpan? timeout = null)
+    public void WaitForOutput(string text, TimeSpan? timeout = null) => WaitFor(() => Vt.Strip(Stdout).Contains(text), $"'{text}'", timeout);
+
+    void WaitFor(Func<bool> seen, string what, TimeSpan? timeout)
     {
         var until = DateTime.UtcNow + (timeout ?? SbxCli.SessionLimit);
-        while (!Vt.Strip(Stdout).Contains(text))
+        while (!seen())
         {
-            if (DateTime.UtcNow > until) Assert.Fail($"no '{text}' from sbx {string.Join(' ', args)}\n--- stdout:\n{Vt.Strip(Stdout)}");
-            if (process.HasExited && !Vt.Strip(Stdout).Contains(text))
+            if (DateTime.UtcNow > until) Assert.Fail($"no {what} from sbx {string.Join(' ', args)}\n--- stdout:\n{Vt.Strip(Stdout)}");
+            if (process.HasExited)
             {
                 Thread.Sleep(200);
-                if (!Vt.Strip(Stdout).Contains(text))
-                    Assert.Fail($"sbx {string.Join(' ', args)} exited ({process.ExitCode}) before '{text}'\n--- stdout:\n{Vt.Strip(Stdout)}\n--- stderr:\n{stderr}");
+                if (!seen())
+                    Assert.Fail($"sbx {string.Join(' ', args)} exited ({process.ExitCode}) before {what}\n--- stdout:\n{Vt.Strip(Stdout)}\n--- stderr:\n{stderr}");
             }
             Thread.Sleep(100);
         }

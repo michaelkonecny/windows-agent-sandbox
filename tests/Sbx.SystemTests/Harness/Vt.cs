@@ -17,6 +17,12 @@ internal static partial class Vt
     [GeneratedRegex(@"^PROBE (\S+) (OK|DENIED)\s*$", RegexOptions.Multiline)]
     private static partial Regex ProbeLine();
 
+    [GeneratedRegex(@"\G(?:\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[@-Z\\-_=>78])")]
+    private static partial Regex Sequence();
+
+    /// <summary>Whether a whole VT sequence starts at <paramref name="index"/> (false: cut off, more bytes to come).</summary>
+    public static bool CompleteAt(string text, int index) => Sequence().Match(text, index).Success;
+
     /// <summary>VT sequences removed; cursor positioning becomes a newline (ConPTY may start lines that way).</summary>
     public static string Strip(string text)
     {
