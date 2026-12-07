@@ -14,7 +14,7 @@ ProcessContainer — Windows backend.
 - Role: runs a process inside an AppContainer (Windows' low-privilege app sandbox, identified by a package SID) created by PSEC.
 - PSEC: Windows' native process-sandbox API (`CreateProcessSecurityEnvironment`).
 - Holds: filesystem allow-lists, per-container WFP egress filters (WFP = Windows Filtering Platform), per-container WinHTTP proxy, `HTTP(S)_PROXY` env vars. No UAC prompt per launch.
-- Notes: needs Windows 11 24H2 build 26100.9278+ or 25H2 build 26200.9278+ (the August 2026 cumulative update), or 26H1 build 28000.2804+. See `docs/backends/process-container/os-version-support.md`.
+- Notes: needs Windows 11 24H2 build 26100.9278+ or 25H2 build 26200.9278+ (the August 2026 cumulative update), 26H2 build 26300.9550+ (September 2026), or 26H1 build 28000.2804+. See `docs/backends/process-container/os-version-support.md`.
 - Notes: v1.1.0 removed the old Tier 2 / Tier 3 fallbacks. Hosts without native PSEC are rejected before launch.
 - Notes: not available on Windows Server SKUs. GitHub `windows-2022` / `windows-2025` runners report "PSEC is not enabled". `windows-11-arm` works (per a comment in #1061).
 

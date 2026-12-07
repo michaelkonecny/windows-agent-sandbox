@@ -1,7 +1,7 @@
 # Windows Agent Sandbox — Spec
 
 Status: approved
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 ## Goal
 
@@ -79,11 +79,13 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 | `git-bash` | Git Bash | the Git bundle's `usr\bin\bash.exe`, as a login shell |
 | `cmd` | Command Prompt | `cmd.exe` |
 | `powershell` | PowerShell 5.1 | `powershell.exe` |
-| `pwsh` | PowerShell 7+ | `pwsh.exe` (Store or Program Files install) |
+| `pwsh` | PowerShell 7+ | `pwsh.exe` (Program Files install, or a per-user install with a `ro` mount) |
 
 Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
 
 `sbx install` reports missing shells as warnings. Start refuses to launch when the configured shell isn't found or isn't readable in the sandbox (e.g. pwsh installed per user without a `ro` mount).
+
+pwsh from the Microsoft Store can't run in a sandbox: its files grant execute only to its own package's capabilities, not to AppContainers, so no process in a container may start it. sbx doesn't use it — with only the Store install present, pwsh counts as not found and the message names the MSI install.
 
 ### Network presets
 
@@ -279,8 +281,17 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 
 ## Platform requirements
 
-- Windows 11 24H2 build 26100.9278+, 25H2 26200.9278+ or 26H1 28000.2804+, with native PSEC (MXC 1.1.0's ProcessContainer). Not Windows Server.
-- `sbx install` and `sbx start` refuse unsupported hosts with a one-line error naming the requirement.
+- Windows 11 with MXC's Process Isolation (native PSEC), minimum build per release ([MXC os-version-support](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md), checked 2026-12-07):
+
+  | Windows 11 release | minimum build (build.UBR) | update that brings it |
+  | --- | --- | --- |
+  | 24H2 | 26100.9278 | KB5120998 (August 2026) |
+  | 25H2 | 26200.9278 | KB5120998 (August 2026) |
+  | 26H2 | 26300.9550 | KB5124010 (September 2026) |
+  | 26H1 | 28000.2804 | KB5120996 (August 2026) |
+
+- Not Windows Server.
+- `sbx install` and `sbx start` refuse unsupported hosts with a one-line error naming the requirement: the build must be in the table at or above its minimum, and MXC must report its ProcessContainer backend available.
 
 ## Follow-ups
 
@@ -308,6 +319,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Name lookups may leave the sandbox under every preset: Windows resolves names in its DNS Client service, outside the container, so data encoded in a looked-up name (`<data>.example.com`) can reach that domain's DNS server. Not verified.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
+- pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
