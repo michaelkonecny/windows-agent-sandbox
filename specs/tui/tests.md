@@ -64,6 +64,9 @@ sbx settings
 - T38. Remove all sandboxes → confirm with counts (orphans included); Remove all → `RemoveAll` → main screen.
 - T39. Uninstall → confirm; Uninstall → `Uninstall` → `sbx uninstalled. Delete the install folder: <path>`; Enter exits.
 
+Scrolling
+- T40. More rows than fit on the main screen, or settings taller than the screen → `▼ more` on the last visible row; moving the selection past it scrolls; at the end `▲ more` on the first visible row and no `▼ more`. Everything fits → neither marker.
+
 ## Layout
 
 One text snapshot of the 80×24 screen per state; baselines generated during implementation, reviewed afterwards.
@@ -71,5 +74,5 @@ One text snapshot of the 80×24 screen per state; baselines generated during imp
 - L1. Welcome.
 - L2. Main screen with every row state; empty main screen.
 - L3. Each New sandbox step: 1, 1 with `! Folder not found`, 2a, 2b, 2c, 3, 3 with invalid config.
-- L4. Sandbox settings running (with sessions), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line.
+- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line.
 - L5. sbx settings; each confirm dialog in the TUI spec's table; refusal and `SessionFailed` dialogs; the log view.
