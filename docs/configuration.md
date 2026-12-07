@@ -1,0 +1,125 @@
+# Configuration
+
+Each sandbox is configured by one JSON file: `.sandbox/config.json` in the project folder, or any file you pass as `--config <file>`. `sbx init` creates the default one:
+
+```json
+{
+  "mounts": [
+    { "source": ".", "mode": "rw" }
+  ],
+  "shell": "git-bash",
+  "network": "none"
+}
+```
+
+That gives you the project folder read-write, a Git Bash shell, and no network.
+
+- sbx reads the file at every `sbx start`. Changes apply to sessions started afterwards; running sessions keep what they started with.
+- Inside the sandbox, `<project>\.sandbox\` is read-only — an agent can't change its own config.
+- Unknown keys are ignored.
+
+## A fuller example
+
+```json
+{
+  "mounts": [
+    { "source": ".", "mode": "rw" },
+    { "source": "~/AppData/Local/Programs/Python/Python314", "mode": "ro" },
+    { "source": "~/.ssh", "target": "@profile/.ssh", "mode": "ro" }
+  ],
+  "shell": "git-bash",
+  "network": "claude-api-only",
+  "environment": {
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "CLAUDE_CODE_OAUTH_TOKEN": { "file": "~/.sbx/claude-token" },
+    "GH_TOKEN": { "env": "GH_TOKEN" }
+  }
+}
+```
+
+## Paths
+
+Every path in the config may use:
+
+| path form | means |
+| --- | --- |
+| `.` | the project folder — the folder given to `sbx start`, even when `--config` points elsewhere |
+| `~` or `~/...` | your Windows user profile (`C:\Users\<you>`) |
+| relative, e.g. `tools/bin` | under the project folder |
+| absolute, e.g. `D:/data` | as is |
+
+Use forward slashes; backslashes work too but must be doubled in JSON (`"D:\\data"`).
+
+## `mounts`
+
+Role: the host files and folders the sandbox may use, beyond its defaults.
+
+- `source` — host file or folder. Required. The sandbox sees it at the same path as the host.
+- `mode` — `ro` (read-only) or `rw` (read-write). Default `ro`.
+- `target` — optional, only `@profile/<path>`: also make the source appear at that path inside the sandbox profile (the sandbox's home folder, see Sandbox profile below). For logins and settings tools look for in your home folder, e.g. `~/.ssh`.
+
+Notes:
+- Every source must exist, or `sbx start` refuses, naming the mount.
+- Mount the project folder (`.`) yourself — `sbx init` does; without it the sandbox can't see your project.
+- Duplicate sources or targets, and targets containing `..`, are rejected.
+- A `target` not starting with `@profile/` is ignored with a warning; the mount still works at its real path.
+- A file `target` is a hardlink (a second name for the same file). It works only when the file is on the same drive as the sandbox profile (`%LOCALAPPDATA%`). A tool that saves by writing a new file and renaming it over the old one breaks the link: the sandbox gets its own copy, your host file stays unchanged. Claude Code saves this way — give its login as an env var instead (see [credentials](credentials.md)).
+- A tool installed in your profile (e.g. per-user Python) needs a `ro` mount of its folder to run in the sandbox. Tools under `C:\Program Files` work without one.
+
+## `shell`
+
+Goal: pick the shell each session runs. Default `git-bash`.
+
+| `shell` value | shell | notes |
+| --- | --- | --- |
+| `git-bash` | Git Bash | the copy of Git for Windows that ships with sbx; login shell |
+| `cmd` | Command Prompt | |
+| `powershell` | Windows PowerShell 5.1 | its web cmdlets need `-Proxy $env:HTTPS_PROXY` under `claude-api-only` |
+| `pwsh` | PowerShell 7+ | the MSI install; a per-user install also needs a `ro` mount of its folder. The Microsoft Store build can't run in a sandbox |
+
+Every shell gets sbx's own `git` first on `PATH` — a host Git for Windows can't run inside a sandbox.
+
+`sbx install` warns about shells it can't find; `sbx start` refuses a shell that isn't found or isn't readable in the sandbox.
+
+## `network`
+
+Goal: pick what the sandbox may reach over the network. Default `none`.
+
+| `network` value | sandbox may reach |
+| --- | --- |
+| `none` | nothing — no TCP or UDP, IPv4 or IPv6 |
+| `claude-api-only` | HTTPS to the Anthropic API and Claude login domains, plus plain-HTTP certificate checks for them. Enough to run Claude Code |
+| `all` | anything |
+
+Notes:
+- `claude-api-only` works through a proxy sbx runs per session; the session gets `HTTP_PROXY` / `HTTPS_PROXY` set. A tool that ignores them is blocked, not let through.
+- Under `claude-api-only`, processes in the sandbox can't reach each other over loopback (`localhost`) — local dev servers, `dotnet test` and Playwright fail. Use `all` for those, or run them outside the sandbox.
+- `ping` never works in a sandbox.
+- Custom allowlists aren't supported yet.
+
+Details: [security](security.md).
+
+## `environment`
+
+Role: env vars set in every session.
+
+Each value is one of:
+- a string — set as is: `"DOTNET_CLI_TELEMETRY_OPTOUT": "1"`.
+- `{ "file": "<path>" }` — the content of a host file, trimmed. The file itself is never visible in the sandbox.
+- `{ "env": "<NAME>" }` — a host env var, read from the environment of `sbx start`.
+
+Notes:
+- Read at every start. A missing or empty source makes `sbx start` refuse, naming the variable.
+- Never put a token in as a string — the config file is readable inside the sandbox, and often committed. Use `file` or `env`.
+
+## What else the sandbox gets
+
+Every session also gets, without any config:
+- Its sandbox profile, read-write — a folder sbx creates per sandbox, used as the sandbox's home folder (`USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP`). Tool settings, logins made inside the sandbox, `git config --global` and package caches land here. It persists across sessions, isn't shared with other sandboxes, and `sbx rm` deletes it.
+- Read-only `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` and sbx's install folder.
+- Your user and system env vars as a fresh Windows logon would get them — not variables set only in the terminal you ran `sbx start` from.
+- For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile) and `CLAUDE_CODE_GIT_BASH_PATH`.
+
+## Several configs for one folder
+
+One folder with two config files (`--config a.json`, `--config b.json`) is two sandboxes, each with its own profile. Pass the same `--config` to every command for that sandbox.
