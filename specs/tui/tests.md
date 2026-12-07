@@ -21,7 +21,7 @@ Launch and welcome
 
 Main screen
 - T5. Rows: sandboxes, most recent start first, then orphans; states `running (2 sessions)`, `stopped`, `folder missing`, `orphan`; empty → `[no sandboxes]`.
-- T6. Naming: two folders named `app` → both shown by path; a uniquely named folder with two configs → folder name plus config file name; a folder sharing its name with another, holding two configs → path plus config file name.
+- T6. Naming: rows show the sandbox names (engine E73) — two folders named `app` → both shown by path; a uniquely named folder with two configs → folder name plus config file name.
 - T7. Refresh: a sandbox added, removed or changing state in the fake engine shows within one 2 s tick; selection, focus and open inputs untouched.
 - T8. Key hints follow the selection: orphan → only Del; `x` only on a running sandbox.
 - T9. Enter on a stopped sandbox → `PrepareStart`, terminal handed over, `RunSession`; back on the main screen with `Session ended (exit 3)` for exit 3.
