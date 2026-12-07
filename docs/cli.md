@@ -86,7 +86,7 @@ Function: show one sandbox's details.
 
 ## `sbx list`
 
-Function: list every sandbox sbx knows, most useful for finding old ones.
+Function: list every sandbox sbx knows.
 
 - One line per sandbox: folder, config (when not the default), state, last start.
 - States: `running (<n> sessions)`, `stopped`, `folder missing`.
