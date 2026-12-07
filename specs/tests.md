@@ -170,6 +170,7 @@ Through the proxy — `claude-api-only`:
 - E18. [integration] `EnsureLinks`: folder → junction, file → hardlink; a correct link is left alone; a hardlink split by an atomic save is recreated; a source on another volume → error naming the mount (skip without a second volume).
 - E19. [integration] `Delete`: junction targets and hardlinked host files intact afterwards; a locked file → partial report, entry kept; a retry after unlocking finishes.
 - E20. [integration] `Size` → bytes in the profile, links not followed.
+- E75. [integration] Claude status line in the profile's `settings.json`: no file → created with the tag command; no `statusLine` → added, other keys kept; a user command → tag command, `; `, the command, `padding` kept; already tagged → byte-identical file; unparseable, `statusLine` without a string `command`, a hardlinked file, or a junctioned Claude config folder → untouched, warning returned. The tag command run by the bundle's bash with `SBX_SANDBOX` set, followed by `echo line` → prints `(sbx:<name>) line`.
 
 ### Sessions
 
