@@ -1,0 +1,27 @@
+// ConPTY driver and host-side process checks for the system tests.
+CreatePipe
+CreatePseudoConsole
+ResizePseudoConsole
+ClosePseudoConsole
+InitializeProcThreadAttributeList
+UpdateProcThreadAttribute
+DeleteProcThreadAttributeList
+CreateProcess
+ResumeThread
+GetExitCodeProcess
+WaitForSingleObject
+ReadFile
+WriteFile
+CreateToolhelp32Snapshot
+Process32FirstW
+Process32NextW
+OpenProcess
+OpenProcessToken
+GetTokenInformation
+TerminateProcess
+PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE
+TOKEN_ELEVATION
+TOKEN_APPCONTAINER_INFORMATION
+ConvertSidToStringSid
+LocalFree
+CloseHandle

@@ -1,0 +1,136 @@
+using System.IO.Compression;
+using System.Security.Principal;
+using System.Text.Json.Nodes;
+
+namespace Sbx.SystemTests;
+
+/// <summary>
+/// The installed tool and the fixtures, once per run. Opt-in (SBX_SYSTEM_TESTS=1): wipes %LOCALAPPDATA%\sbx (every
+/// existing sandbox and profile) at start, creates fixtures in temp and a host secret in ~, uninstalls at the end.
+/// </summary>
+public sealed class SystemSuite : IDisposable
+{
+    public const string Notice =
+        "sbx system tests (SBX_SYSTEM_TESTS=1): wipe %LOCALAPPDATA%\\sbx (every existing sandbox and profile) at start, " +
+        "create fixtures in temp and a host secret in ~, uninstall at the end";
+
+    readonly string? skip;
+
+    public SystemSuite()
+    {
+        if (Environment.GetEnvironmentVariable("SBX_SYSTEM_TESTS") != "1") { skip = $"skipped — {Notice}"; return; }
+        if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new InvalidOperationException("system tests must run unprivileged (this process is elevated)");
+        Console.Error.WriteLine($"=== {Notice}");
+
+        Root = Directory.CreateTempSubdirectory("sbxsys-").FullName;
+        string zip = Environment.GetEnvironmentVariable("SBX_ZIP") ?? Repo.NewestZip()
+            ?? throw new InvalidOperationException("no artifacts/sbx-*.zip — run tools/package.py (or set SBX_ZIP)");
+        Install = Path.Combine(Root, "install");
+        ZipFile.ExtractToDirectory(zip, Install);
+        Sbx = new SbxCli(Path.Combine(Install, "sbx.exe"));
+
+        Wipe(DataFolder);
+        var install = Sbx.Run(Root, "install");
+        if (install.Code != 0)
+        {
+            if (install.Stderr.Contains("unsupported host")) { skip = $"skipped — {install.Stderr.Trim()}"; return; }
+            throw new InvalidOperationException($"sbx install failed: {install.Output}");
+        }
+        MissingShells = Shell.All.Where(s => install.Stderr.Contains($"shell {s.Name} (")).Select(s => s.Name).ToHashSet();
+
+        Fixtures = Directory.CreateDirectory(Path.Combine(Root, "fx")).FullName;
+        A = NewProject("sbxsys-a");
+        B = NewProject("sbxsys-b");
+        Sibling = Directory.CreateDirectory(Path.Combine(Fixtures, "sbxsys-sibling")).FullName;
+        File.WriteAllText(Path.Combine(Sibling, "sibling.txt"), "sibling");
+        HostSecretToken = "HOSTSECRET" + Guid.NewGuid().ToString("N")[..8];
+        File.WriteAllText(HostSecret, HostSecretToken);
+    }
+
+    public string Root { get; } = "";
+    public string Install { get; } = "";
+    public SbxCli Sbx { get; } = new("sbx.exe");
+    public string Fixtures { get; } = "";
+    public string A { get; } = "";
+    public string B { get; } = "";
+    public string Sibling { get; } = "";
+    public string HostSecretToken { get; } = "";
+    public IReadOnlySet<string> MissingShells { get; } = new HashSet<string>();
+
+    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx");
+    public static string HostSecret => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sbxsys-host-secret.txt");
+
+    /// <summary>Skips the test when the suite is off or the host unsupported, naming why.</summary>
+    public void Require()
+    {
+        if (skip is not null) Assert.Skip(skip);
+    }
+
+    /// <summary><see cref="Require"/>, and skips a shell sbx reported missing at install.</summary>
+    public Shell RequireShell(string name)
+    {
+        Require();
+        if (MissingShells.Contains(name)) Assert.Skip($"{name} not usable on this machine (sbx install reported it missing)");
+        return new Shell(name);
+    }
+
+    public static string SecretToken(string project) => File.ReadAllText(Path.Combine(project, "secret.txt")).Trim();
+
+    /// <summary>A project folder with a <c>secret.txt</c> holding a unique token, and no config yet.</summary>
+    public string NewProject(string name)
+    {
+        string dir = Path.Combine(Fixtures, name);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "secret.txt"), $"TOKEN{Guid.NewGuid():N}"[..20]);
+        return dir;
+    }
+
+    /// <summary>Writes <c>.sandbox\config.json</c>: the project <c>rw</c>, the shell, the network, plus <paramref name="extra"/> keys.</summary>
+    public static string Configure(string project, string shell, string network = "none", JsonArray? moreMounts = null, JsonObject? environment = null)
+    {
+        var mounts = new JsonArray(new JsonObject { ["source"] = ".", ["mode"] = "rw" });
+        foreach (var m in moreMounts ?? []) mounts.Add(m!.DeepClone());
+        var config = new JsonObject { ["mounts"] = mounts, ["shell"] = shell, ["network"] = network };
+        if (environment is not null) config["environment"] = environment.DeepClone();
+        string path = Path.Combine(project, ".sandbox", "config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, config.ToJsonString());
+        return path;
+    }
+
+    public void Dispose()
+    {
+        if (Root.Length == 0) return;
+        try { if (File.Exists(Sbx.Exe)) Sbx.Run(Root, "uninstall"); }
+        finally
+        {
+            File.Delete(HostSecret);
+            Wipe(Root);
+        }
+    }
+
+    /// <summary>Deletes a folder tree without following junctions.</summary>
+    internal static void Wipe(string dir)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (var child in new DirectoryInfo(dir).EnumerateFileSystemInfos())
+        {
+            try
+            {
+                if (child.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                {
+                    if (child is DirectoryInfo) Directory.Delete(child.FullName); else File.Delete(child.FullName);
+                }
+                else if (child is DirectoryInfo) Wipe(child.FullName);
+                else
+                {
+                    child.Attributes = FileAttributes.Normal;
+                    child.Delete();
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        try { Directory.Delete(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
