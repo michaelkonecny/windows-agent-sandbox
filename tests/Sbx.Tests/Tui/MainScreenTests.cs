@@ -114,6 +114,22 @@ public sealed class MainScreenTests : TuiTest
     }
 
     [Fact]
+    public void T09_StartWarningsGoToTheConsoleBeforeTheSession()
+    {
+        string a = Project("alpha");
+        Engine.Listing = [Row(a)];
+        Engine.Plan = FakeEngine.NewPlan(new SandboxRef(a, null), false, "mount 'x': target 'C:\\elsewhere' ignored");
+        var tui = Start();
+        var error = new StringWriter();
+        var was = Console.Error;
+        Console.SetError(error);
+        try { tui.Press(Key.Enter); }
+        finally { Console.SetError(was); }
+
+        Assert.Contains("warning: mount 'x': target 'C:\\elsewhere' ignored", error.ToString());
+    }
+
+    [Fact]
     public void T10_ARefusalShowsADialogAndNoSession()
     {
         Engine.Listing = [Row(Project("alpha"))];
