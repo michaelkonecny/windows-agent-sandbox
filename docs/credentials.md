@@ -27,6 +27,8 @@ Three ways, best first:
 
 sbx points Claude Code's config folder into the sandbox profile, so its settings, history and sessions stay per sandbox.
 
+Claude Code's status line starts with `(sbx:<sandbox name>) `. sbx adds the tag to the status line in the profile's Claude Code settings at each start; a status line you set there keeps running, after the tag. A project that sets its own status line (in its `.claude/settings.json` or `.claude/settings.local.json`) hides the tag.
+
 Don't mount your host `~/.claude` — hooks and settings there run commands outside the sandbox.
 
 ## GitHub CLI and other tokens
