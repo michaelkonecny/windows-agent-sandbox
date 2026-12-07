@@ -20,6 +20,7 @@ internal sealed class AddVariableDialog(Tui tui, IReadOnlyList<string> existing,
     TextField? nameField, valueField;
     View? kindRow;
     string focus = "name";
+    string? restore;
 
     protected override int Width => 66;
 
@@ -32,6 +33,7 @@ internal sealed class AddVariableDialog(Tui tui, IReadOnlyList<string> existing,
 
     protected override void Fill(View box)
     {
+        restore = focus;   // adding the views moves focus; Focus puts it back
         box.Add(Ui.Label("Add variable", 1, 0));
         box.Add(Ui.Label("Name", 1, 2), nameField = Ui.Field(name, 8, 2, Width - 11, Submit));
         box.Add(Ui.Label("Kind", 1, 3), kindRow = Ui.Row($"< {Kinds[kind]} >", 8, 3));
@@ -39,12 +41,13 @@ internal sealed class AddVariableDialog(Tui tui, IReadOnlyList<string> existing,
         box.Add(Ui.Label(Hint(kind), 8, 5));
         if (error is not null) box.Add(Ui.Label(error, 1, 7));
         box.Add(Ui.Label("Enter to add  Esc to cancel", 1, 9));
+        Ui.Cycle(nameField, kindRow, valueField);
         nameField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "name"; };
         kindRow.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "kind"; };
         valueField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "value"; };
     }
 
-    public override void Focus() => (focus switch { "kind" => kindRow, "value" => valueField, _ => nameField } as View)!.SetFocus();
+    public override void Focus() => ((restore ?? focus) switch { "kind" => kindRow, "value" => valueField, _ => nameField } as View)!.SetFocus();
 
     void Keep()
     {

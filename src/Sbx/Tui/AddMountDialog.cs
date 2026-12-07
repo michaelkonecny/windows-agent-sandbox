@@ -17,11 +17,13 @@ internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyLis
     TextField? sourceField, targetField;
     View? modeRow;
     string focus = "source";
+    string? restore;
 
     protected override int Width => 66;
 
     protected override void Fill(View box)
     {
+        restore = focus;   // adding the views moves focus; Focus puts it back
         box.Add(Ui.Label("Add mount", 1, 0));
         box.Add(Ui.Label("Source", 1, 2), sourceField = Ui.Field(source, 9, 2, Width - 12, Submit));
         box.Add(Ui.Label("Mode", 1, 3), modeRow = Ui.Row($"< {(mode == MountMode.ReadWrite ? "rw" : "ro")} >", 9, 3));
@@ -29,12 +31,13 @@ internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyLis
         box.Add(Ui.Label("optional — where it appears in the sandbox profile", 9, 5));
         if (error is not null) box.Add(Ui.Label(error, 1, 7));
         box.Add(Ui.Label("Enter to add  Esc to cancel", 1, 9));
+        Ui.Cycle(sourceField, modeRow, targetField);
         sourceField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "source"; };
         modeRow.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "mode"; };
         targetField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "target"; };
     }
 
-    public override void Focus() => (focus switch { "mode" => modeRow, "target" => targetField, _ => sourceField } as View)!.SetFocus();
+    public override void Focus() => ((restore ?? focus) switch { "mode" => modeRow, "target" => targetField, _ => sourceField } as View)!.SetFocus();
 
     void Keep()
     {

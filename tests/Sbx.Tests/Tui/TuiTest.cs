@@ -50,6 +50,9 @@ public abstract class TuiTest : IDisposable
             Assert.Contains(line, screen);
     }
 
+    /// <summary>Asserts <paramref name="text"/> is on screen; prints the screen when it isn't.</summary>
+    internal static void AssertOn(string screen, string text) => Assert.True(screen.Contains(text), $"no '{text}' on screen:\n{screen}");
+
     /// <summary>The screen line containing <paramref name="text"/> (or null).</summary>
     internal static string? LineWith(string screen, string text) => screen.Split('\n').FirstOrDefault(l => l.Contains(text));
 

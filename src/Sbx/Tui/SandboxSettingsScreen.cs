@@ -86,11 +86,17 @@ internal sealed class SandboxSettingsScreen : TuiScreen
         scroll = new View { X = 0, Y = 2, Width = Dim.Fill(), Height = Dim.Fill(3), CanFocus = true, TabStop = TabBehavior.TabGroup };
         content.Add(scroll);
         int y = 0;
-        void Line(string text, int x = 1) => scroll.Add(Ui.Label(text, x, y++));
+        void Line(string text, int x = 1) => y = Ui.Wrapped(scroll, text, x, y, 76 - x);
+        void Pair(string key, string value, int x = 3)   // a long value continues under itself
+        {
+            int width = 76 - x - key.Length;
+            for (int i = 0; i == 0 || i < value.Length; i += width)
+                scroll.Add(Ui.Label((i == 0 ? key : new string(' ', key.Length)) + value[i..Math.Min(value.Length, i + width)], x, y++));
+        }
 
         Line("Sandbox");
-        Line($"Folder   {sandbox.NormalizedFolder}", 3);
-        Line($"Config   {ConfigPath}", 3);
+        Pair("Folder   ", sandbox.NormalizedFolder);
+        Pair("Config   ", ConfigPath);
         Line($"Profile  {(status?.Entry is null ? "not created yet" : CliFormat.Size(status.ProfileSizeBytes))}", 3);
         if (status is { State: SandboxState.Running } && status.Sessions.Count > 0)
         {
@@ -102,7 +108,9 @@ internal sealed class SandboxSettingsScreen : TuiScreen
         y++;
         if (doc is null)
         {
-            Line(configError ?? "");
+            int colon = (configError ?? "").IndexOf(": ", StringComparison.Ordinal);
+            if (colon < 0) Line(configError ?? "");
+            else Pair(configError![..(colon + 2)], configError[(colon + 2)..], 1);
             content.Add(Ui.Label("Esc to go back", 1, Pos.AnchorEnd(1)));
         }
         else
