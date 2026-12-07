@@ -25,7 +25,8 @@ ProcessContainer — Windows backend.
 | v0.6.1 – v0.9.0 | 2026-06-02 – 2026-09-29 | pre-release |
 | v1.0.0 | 2026-10-07 | GA; preview disclaimer removed from README (PR #1388) |
 | v1.0.1 | 2026-10-17 | stable |
-| v1.1.0 | 2026-11-15 | latest; PSEC-only ProcessContainer |
+| v1.1.0 | 2026-11-15 | PSEC-only ProcessContainer |
+| v1.2.0 | 2026-12-05 | latest (NuGet 2026-12-04); ProcessContainer: merged stdout/stderr pipes (`SpawnStdio.MergedPipes`), relative filesystem policy paths rejected; experimental policy-preparation APIs |
 
 ## Git Bash / MSYS2 under MXC — still broken with stock Git for Windows
 
