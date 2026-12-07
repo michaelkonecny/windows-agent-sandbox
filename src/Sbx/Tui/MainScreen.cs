@@ -48,7 +48,7 @@ internal sealed class MainScreen : TuiScreen
         _ => Equals(a, b),
     };
 
-    /// <summary>Row names (TUI spec): folder name; the path when two share a name; plus the config file's name when two share the path.</summary>
+    /// <summary>Row names (TUI spec): folder name; the path when another folder has the same name; plus the config file's name when several sandboxes share the folder.</summary>
     public static Dictionary<SandboxRef, string> Names(IEnumerable<SandboxRef> refs)
     {
         var list = refs.ToList();
@@ -56,13 +56,16 @@ internal sealed class MainScreen : TuiScreen
         foreach (var r in list)
         {
             string folder = r.NormalizedFolder;
-            string leaf = Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } l ? l : folder;
-            bool nameShared = list.Count(o => string.Equals(Path.GetFileName(o.NormalizedFolder.TrimEnd('\\')), leaf, StringComparison.OrdinalIgnoreCase)) > 1;
-            bool pathShared = list.Count(o => Paths.Equal(o.ProjectFolder, r.ProjectFolder)) > 1;
-            names[r] = pathShared ? $"{folder} ({Path.GetFileName(r.EffectiveConfigPath)})" : nameShared ? folder : leaf;
+            string leaf = Leaf(folder);
+            bool nameShared = list.Any(o => !Paths.Equal(o.ProjectFolder, r.ProjectFolder) && string.Equals(Leaf(o.NormalizedFolder), leaf, StringComparison.OrdinalIgnoreCase));
+            bool folderShared = list.Count(o => Paths.Equal(o.ProjectFolder, r.ProjectFolder)) > 1;
+            string name = nameShared ? folder : leaf;
+            names[r] = folderShared ? $"{name} ({Path.GetFileName(r.EffectiveConfigPath)})" : name;
         }
         return names;
     }
+
+    static string Leaf(string folder) => Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } l ? l : folder;
 
     protected override void Fill(View content)
     {
