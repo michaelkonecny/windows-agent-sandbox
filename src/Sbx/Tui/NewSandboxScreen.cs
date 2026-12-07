@@ -10,6 +10,8 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
 {
     enum Step { Folder, NoConfig, FoundConfig, OtherConfig, Ready }
 
+    const int Wide = 75;   // text columns inside the window
+
     Step step = Step.Folder;
     readonly Stack<Step> back = new();
     string folder = tui.Cwd;
@@ -36,42 +38,49 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
         {
             case Step.Folder:
                 content.Add(Ui.Label("Folder", 1, 2));
-                var f = Ui.Field(folder, 9, 2, 60, () => { });
+                var f = Ui.Field(folder, 9, 2, Wide - 8, () => { });
                 f.Accepting += (_, _) => { folder = f.Text; Folder(); };
                 content.Add(focus = f);
                 content.Add(Ui.Label("Enter to continue  Esc to go back", 1, 6));
                 break;
             case Step.NoConfig:
-                content.Add(Ui.Label($"No .sandbox/config.json in {folder}", 1, 2));
-                content.Add(focus = Ui.Button("Initialize a new config", 2, 4, Initialize));
-                content.Add(Ui.Button("Use a config from another path", 2, 5, () => Go(Step.OtherConfig)));
-                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, 9));
-                errorRow = 7;
+            {
+                int y = Ui.Wrapped(content, $"No .sandbox/config.json in {folder}", 1, 2, Wide) + 1;
+                content.Add(focus = Ui.Button("Initialize a new config", 2, y, Initialize));
+                content.Add(Ui.Button("Use a config from another path", 2, y + 1, () => Go(Step.OtherConfig)));
+                errorRow = y + 3;
+                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, y + 5));
                 break;
+            }
             case Step.FoundConfig:
-                content.Add(Ui.Label($"Found {SandboxRef.DefaultConfigPath(folder)}", 1, 2));
-                content.Add(focus = Ui.Button("Use this one", 2, 4, () => Chosen(SandboxRef.DefaultConfigPath(folder))));
-                content.Add(Ui.Button("Choose a different path", 2, 5, () => Go(Step.OtherConfig)));
-                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, 9));
-                errorRow = 7;
+            {
+                int y = Ui.Wrapped(content, $"Found {SandboxRef.DefaultConfigPath(folder)}", 1, 2, Wide) + 1;
+                content.Add(focus = Ui.Button("Use this one", 2, y, () => Chosen(SandboxRef.DefaultConfigPath(folder))));
+                content.Add(Ui.Button("Choose a different path", 2, y + 1, () => Go(Step.OtherConfig)));
+                errorRow = y + 3;
+                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, y + 5));
                 break;
+            }
             case Step.OtherConfig:
                 content.Add(Ui.Label("Config", 1, 2));
-                var c = Ui.Field(configText, 9, 2, 60, () => { });
+                var c = Ui.Field(configText, 9, 2, Wide - 8, () => { });
                 c.Accepting += (_, _) => { configText = c.Text; OtherConfig(); };
                 content.Add(focus = c);
                 content.Add(Ui.Label("Enter to continue  Esc to go back", 1, 6));
                 break;
             case Step.Ready:
-                content.Add(Ui.Label("Folder", 1, 2), Ui.Label(folder, 9, 2));
-                content.Add(Ui.Label("Config", 1, 3), Ui.Label(config, 9, 3));
-                content.Add(Ui.Label(Summary(), 9, 4));
-                content.Add(focus = Ui.Button("Start", 2, 6, () => Tui.StartSession(Ref)));
-                content.Add(Ui.Label("start it now; adds it to the list", 22, 6));
-                content.Add(Ui.Button("Edit settings", 2, 7, () => Tui.Show(new SandboxSettingsScreen(Tui, Ref, back: () => Tui.Show(this)))));
-                content.Add(Ui.Label("edit the config first", 22, 7));
-                content.Add(Ui.Label("Esc to go back", 1, 9));
+            {
+                content.Add(Ui.Label("Folder", 1, 2), Ui.Label("Config", 1, 2 + MessageDialog.Wrap(folder, Wide - 8).Count));
+                int y = Ui.Wrapped(content, folder, 9, 2, Wide - 8);
+                y = Ui.Wrapped(content, config, 9, y, Wide - 8);
+                y = Ui.Wrapped(content, Summary(), 9, y, Wide - 8) + 1;
+                content.Add(focus = Ui.Button("Start", 2, y, () => Tui.StartSession(Ref)));
+                content.Add(Ui.Label("start it now; adds it to the list", 22, y));
+                content.Add(Ui.Button("Edit settings", 2, y + 1, () => Tui.Show(new SandboxSettingsScreen(Tui, Ref, back: () => Tui.Show(this)))));
+                content.Add(Ui.Label("edit the config first", 22, y + 1));
+                content.Add(Ui.Label("Esc to go back", 1, y + 3));
                 break;
+            }
         }
         if (error is not null) content.Add(Ui.Label(error, 1, errorRow));
         if (listed is null) return;
