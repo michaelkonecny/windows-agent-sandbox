@@ -50,5 +50,6 @@ Accepted trade-offs, not bugs:
 - `ping` (ICMP) never works.
 - Windows PowerShell 5.1's `Invoke-WebRequest` / `Invoke-RestMethod` need `-Proxy $env:HTTPS_PROXY` under `claude-api-only`. pwsh, curl and git need nothing.
 - PowerShell 7 from the Microsoft Store can't run in a sandbox; install it from the MSI.
+- Claude Code's status line lacks the `(sbx:<name>)` tag in a project whose own `.claude/settings.json` or `.claude/settings.local.json` sets a status line. Until you trust the folder in Claude Code, the status line is blank, tag included.
 - Closing the terminal ends the session; sessions don't survive a reboot.
 - Linked login files (`target: "@profile/..."`) split from the host copy when a tool saves by replacing the file.
