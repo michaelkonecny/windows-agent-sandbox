@@ -19,7 +19,20 @@ Sections below this one are from the earlier Python implementation; kept for his
 - System test probes speak TLS (`curl -k`), not plain HTTP — the proxy requires a ClientHello whose SNI names the CONNECT host, so plain HTTP to :443 is refused. tests.md Harness updated.
 - S48 split: Windows PowerShell 5.1's `Invoke-WebRequest` reads WinINet's per-user proxy, not MXC's per-container WinHTTP proxy nor `HTTPS_PROXY`, so it goes direct and is blocked. Spec now says WinHTTP (not "WinHTTP/WinINet") and lists it as a known limitation; S48 expects pwsh to work bare and Windows PowerShell to need `-Proxy`. Needs your review.
 
+## TUI deviations (specs/tui/spec.md, still marked draft)
+
+- Logo only on Welcome and the main screen — the other mockups show a title line instead of `SBX`.
+- Dialogs are boxes drawn inside the window (the screen below disabled), not Terminal.Gui modal runs — keeps tests headless and the hand-over simple.
+- Main screen: long names elide from the left (`…\one\app`); elsewhere long paths wrap. With `+ New sandbox` selected the hint reads `Enter new sandbox` (spec silent).
+- Sandbox settings before a first start: state `never started`, profile `not created yet` (spec silent).
+- Wording the spec doesn't give: add-mount reasons (`! Source not found: …`, `! Target must start with @profile/`, `! Target must not contain ..`, `! Already mounted: …`, `! Target already used: …`), add-variable reasons (`! Name is empty`, `! Name must not contain =`, `! Already in the list: …`), the `file` kind hint (`file to read at each start`).
+- `TextView` is obsolete in Terminal.Gui 2.6; the log view is a plain view scrolled with ↑/↓/PgUp/PgDn.
+
 ## Follow-ups (C# rewrite)
+
+- TUI main screen doesn't scroll: more rows than fit (about 10) run off the screen.
+- TUI Sandbox settings scrolls with focus but shows no scroll indicator.
+- TUI drops `PrepareStart` warnings (e.g. a mount target outside `@profile/`) that `sbx start` prints.
 
 - git-bash prompt shows `MSYS` (MSYSTEM unset); set `MSYSTEM=UCRT64` in the shell variables?
 - ptybridge: EOF on piped stdin doesn't end bash — piped scripts must end with `exit`.
