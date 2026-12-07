@@ -12,7 +12,6 @@ IDs: `S` system, `E` `Sbx.Engine.Tests`, `C` `Sbx.Tests`. IDs are stable; retire
 
 Rules:
 - Name each test after the behaviour it checks; never cite source line numbers.
-- Port the kept cases from the Python tests listed in `python-migration.md` into the matching module below.
 
 ## System — `Sbx.SystemTests`
 
