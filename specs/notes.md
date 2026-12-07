@@ -2,6 +2,35 @@
 
 Deviations from `plan.md` and follow-ups noticed during implementation.
 
+# C# / MXC rewrite (`plan.md`, December 2026)
+
+Sections below this one are from the earlier Python implementation; kept for history.
+
+## Deviations from the architecture contract
+
+- `SessionRegistry.Register(sandboxId, proxyPort)`, then `SessionHandle.SetContainerPid` — the container PID isn't known until MXC spawns, after the session must already be registered (the proxy port is in the record).
+- `IEngine.Install()` returns warnings (missing shells, e.g. Store-only pwsh) for the CLI to print.
+- `StartPlan.ShellExecutable` is internal — the CLI doesn't need it; the engine's tests do.
+- Container init (`sbx _container-init`) has its own `LibraryImport` of `GetCommandLineW` rather than the engine's Interop — .NET rebuilds `Environment.CommandLine` from argv, which loses the shell command line's exact quoting; init must stay small and load nothing else.
+- Platform check: build.UBR from MXC's os-version table *and* MXC reporting ProcessContainer (spec Platform requirements, researched 2026-12-07).
+- Git bundle: PortableGit 2.56.1 uses the `ucrt64` layout (not `mingw64`); shell folders and PATH follow it.
+- Bundle install: `post-install.bat` always ends with errorlevel 1 ("The batch file cannot be found" — it deletes itself), so success = the file is gone. It runs with PATH limited to the bundle's folders — otherwise `copy-dlls` finds the host's Git and targets `C:\Program Files\Git`. `IsInstalled` also requires the file gone.
+- `<project>\.sandbox` is granted read-only only when it exists — MXC refuses grants of missing paths (0x80070003).
+- System test probes speak TLS (`curl -k`), not plain HTTP — the proxy requires a ClientHello whose SNI names the CONNECT host, so plain HTTP to :443 is refused. tests.md Harness updated.
+- S48 split: Windows PowerShell 5.1's `Invoke-WebRequest` reads WinINet's per-user proxy, not MXC's per-container WinHTTP proxy nor `HTTPS_PROXY`, so it goes direct and is blocked. Spec now says WinHTTP (not "WinHTTP/WinINet") and lists it as a known limitation; S48 expects pwsh to work bare and Windows PowerShell to need `-Proxy`. Needs your review.
+
+## Follow-ups (C# rewrite)
+
+- git-bash prompt shows `MSYS` (MSYSTEM unset); set `MSYSTEM=UCRT64` in the shell variables?
+- ptybridge: EOF on piped stdin doesn't end bash — piped scripts must end with `exit`.
+- `Microsoft.Mxc.Sdk` 1.2.0 is out (pinned 1.1.0).
+- .NET 10 `Directory.Delete(recursive)` fails on junctions in-process; sbx and the tests use their own link-safe deletes.
+- Container init costs ~140 ms per start (median 292 ms vs 151 ms for bare cmd).
+- `HOMEDRIVE` / `HOMEPATH` are left as the host's (spec names neither).
+- A git-bash session once exited `0xC0000142` with no output, twice in one system-test run; not reproduced since. System-test results now carry the session log.
+
+# Python implementation (before the rewrite)
+
 ## Deviations
 
 - ConPTY (restored) — was briefly replaced with pipe-redirected I/O after it produced zero

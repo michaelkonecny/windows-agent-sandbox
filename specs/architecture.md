@@ -434,8 +434,11 @@ The modules each change should touch — if one touches more, revisit the split:
 ## Open decisions
 
 - Terminal.Gui v2 hand-over: the API for releasing the terminal to a session and taking it back (Textual's `App.suspend()` equivalent) — verify against v2.
-- TUI tests: Terminal.Gui v2's headless driver and any snapshot support — verify before writing `tests.md`.
-- CLI argument parsing: `System.CommandLine` (check its release state for .NET 10) or a small hand parser.
-- PSReadLine history: S2 turned history saving off because it wrote to the host profile; with `USERPROFILE` and `APPDATA` pointing at the sandbox profile it may just work there — check, then drop the workaround if so.
-- Container init start-up time inside a container — measure; if large, revisit the separate helper.
-- Session log retention.
+
+## Settled decisions
+
+- TUI tests (spike 2026-12-07, Terminal.Gui 2.6.0): `Application.Create(VirtualTimeProvider)`, `Init("ansi")`, `Driver.SetScreenSize(80, 24)`, `Begin(root)`; keys via `InjectKey`; screen text via `Driver.ToString()`. Re-set the size before each read — the ANSI driver's size monitor resizes otherwise. Timeouts don't fire without `Run`, so the TUI takes a scheduler the tests advance by hand. Keys reach the focused view first, then bubble up to the window.
+- CLI argument parsing: `System.CommandLine` 2.0.15.
+- PSReadLine history: works in the sandbox profile (`AppData\Roaming\...\ConsoleHost_history.txt`, S54); no workaround.
+- Container init start-up: ~140 ms per start (median 292 ms vs 151 ms for bare cmd) — keep it in `sbx.exe`.
+- Session log retention: newest 50 session logs.
