@@ -16,6 +16,7 @@ internal sealed class MainScreen : TuiScreen
     IReadOnlyList<SandboxListing> rows = [];
     readonly List<Button> buttons = [];
     Label? hints1, hints2;
+    View? list;
     object? selected;   // SandboxRef, orphan id (string) or NewSandbox
     object? restore;
     string shown = "";
@@ -69,7 +70,9 @@ internal sealed class MainScreen : TuiScreen
         restore = selected;   // adding the views moves focus (and so the selection); Focus puts it back
         content.Add(Ui.Label(Ui.Logo, 1, 0));
         content.Add(Ui.Label("Sandboxes", 1, Ui.LogoHeight + 1));
-        int y = Ui.LogoHeight + 3;
+        list = new View { X = 0, Y = Ui.LogoHeight + 3, Width = Dim.Fill(), Height = Dim.Fill(3), CanFocus = true };
+        content.Add(list);
+        int y = 0;
         var names = Names(rows.OfType<SandboxListing.Sandbox>().Select(s => s.Ref));
         foreach (var row in rows)
         {
@@ -81,13 +84,14 @@ internal sealed class MainScreen : TuiScreen
             };
             var b = Ui.Button(Fit(label, RowWidth - 7 - state.Length), 2, y, () => Enter(row));
             Track(b, Key(row));
-            content.Add(b, Ui.Right(state, y));
+            list.Add(b, Ui.Right(state, y));
             y++;
         }
-        if (rows.Count == 0) content.Add(Ui.Label("[no sandboxes]", 3, y++));
+        if (rows.Count == 0) list.Add(Ui.Label("[no sandboxes]", 3, y++));
         var add = Ui.Button(NewSandbox, 2, y, () => Tui.Show(new NewSandboxScreen(Tui)));
         Track(add, NewSandbox);
-        content.Add(add);
+        list.Add(add);
+        list.SetContentSize(new System.Drawing.Size(RowWidth, y + 1));
         content.Add(hints1 = Ui.Label("", 1, Pos.AnchorEnd(2)), hints2 = Ui.Label("", 1, Pos.AnchorEnd(1)));
         shown = Signature();
         Hints();
@@ -102,7 +106,23 @@ internal sealed class MainScreen : TuiScreen
     {
         b.Data = key;
         buttons.Add(b);
-        b.HasFocusChanged += (_, e) => { if (e.NewValue && buttons.Contains(b)) { selected = key; Hints(); } };
+        b.HasFocusChanged += (_, e) =>
+        {
+            if (!e.NewValue || !buttons.Contains(b)) return;
+            selected = key;
+            Hints();
+            Reveal(b);
+        };
+    }
+
+    /// <summary>Scrolls the list so <paramref name="row"/> is visible (more rows than fit).</summary>
+    void Reveal(View row)
+    {
+        if (list is null) return;
+        var vp = list.Viewport;
+        int top = row.Frame.Y;
+        if (top < vp.Y) list.Viewport = vp with { Y = top };
+        else if (vp.Height > 0 && top >= vp.Y + vp.Height) list.Viewport = vp with { Y = top - vp.Height + 1 };
     }
 
     public override void Focus()
