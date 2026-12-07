@@ -38,6 +38,15 @@ sbx ships as a zip: unzip anywhere, run `sbx install`.
 
 No step needs elevation.
 
+### Sandbox name
+
+What the TUI and a session's shell prompt call a sandbox. Never used to address one (see CLI). Derived from the history each time it's shown, not stored:
+- Use the project folder's name.
+- Use the folder's full path instead when another sandbox's folder has the same name (case ignored).
+- Append the config file's name when several sandboxes share the folder: `app (ci.json)`, or `C:\code\app (ci.json)` when another folder is also named `app`.
+
+A session keeps the name it started with; adding or removing other sandboxes changes it from the next start.
+
 ## Configuration
 
 Project-local JSON file, `.sandbox/config.json` in the project folder, or any file passed as `--config`. Devcontainer-inspired.
@@ -237,7 +246,16 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
+- `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
+- Prompt variables (see Shell prompt).
 - The config's `environment`.
+
+#### Shell prompt
+
+Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `(venv) `:
+- cmd: `PROMPT` = the tag (`$` escaped as `$$`) + the logon environment's `PROMPT`, or `$P$G` when it has none.
+- git-bash: `PROMPT_COMMAND` puts the tag in front of `PS1` before each prompt, unless `PS1` already starts with it. The tag reads `$SBX_SANDBOX`, so the name is never parsed as prompt escapes. Needed because Git for Windows' `/etc/profile.d/git-prompt.sh` overwrites any inherited `PS1`. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no tag then.
+- powershell, pwsh: started with `-NoExit -EncodedCommand <script>`; after the profiles load, the script wraps the current `prompt` function. A `prompt` function defined later replaces the wrapper.
 
 ### Session start sequence
 
