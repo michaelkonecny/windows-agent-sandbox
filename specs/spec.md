@@ -224,7 +224,7 @@ Goal: tell users how to install, configure and use sbx, matching the current beh
   - `cli.md` — one card per command.
   - `tui.md` — the fullscreen UI.
   - `security.md` — what a sandbox can and can't reach; known limitations.
-- Kept in sync by: the rule in the repo's `CLAUDE.md` — every commit that changes user-visible behaviour updates the docs.
+- Kept in sync by: the `/docs-update` skill (`.claude/skills/docs-update/`) — diffs against the last docs commit and updates only the affected pages. The repo's `CLAUDE.md` says to run it after every user-visible change.
 - This spec stays the source of truth; the docs are task-oriented and may omit technical detail, never contradict it.
 
 ---
