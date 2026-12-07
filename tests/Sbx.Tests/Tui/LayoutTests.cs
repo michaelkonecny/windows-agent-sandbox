@@ -176,13 +176,18 @@ public sealed class LayoutTests : IDisposable
         Snapshot("L5-confirm-uninstall", tui.Screen);
         tui.Press(Key.Esc, Key.Esc);
 
-        tui.Press(Key.Delete);
-        Snapshot("L5-confirm-remove-running", tui.Screen);
-        tui.Press(Key.Esc, Key.CursorDown, Key.Delete);
-        Snapshot("L5-confirm-remove-stopped", tui.Screen);
-        tui.Press(Key.Esc, Key.CursorDown, Key.CursorDown, Key.Delete);
-        Snapshot("L5-confirm-remove-orphan", tui.Screen);
-        tui.Press(Key.Esc);
+        void ConfirmFor(string row, string title, string snapshot)
+        {
+            tui.FocusRow(row);
+            tui.Press(Key.Delete);
+            var screen = tui.Screen;
+            Assert.Contains(title, screen);
+            Snapshot(snapshot, screen);
+            tui.Press(Key.Esc);
+        }
+        ConfirmFor("my-project", "Remove my-project?", "L5-confirm-remove-running");
+        ConfirmFor("other", "Remove other?", "L5-confirm-remove-stopped");
+        ConfirmFor("orphaned profile", "Remove orphaned profile 3f9a1c2e?", "L5-confirm-remove-orphan");
 
         var settings = Start();
         settings.Press(Key.CursorDown, Key.S, Key.CursorRight, Key.Esc);
