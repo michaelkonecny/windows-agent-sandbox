@@ -69,6 +69,7 @@ Rules:
 - S23. [system] The folder `GetTempPath` returns inside the container exists and is writable.
 - S24. [system] Config changed while a session runs (mount added) → a second session sees the new mount; the first doesn't.
 - S25. [system] Folder mount at `@profile/.ssh`, `ro` → its files readable at `%USERPROFILE%\.ssh`; writing there DENIED.
+- S76. [system] Prompt (per shell) — after `sbx start` in a console, the first prompt starts with `(sbx:<project folder name>) `; `echo` of `SBX_SANDBOX` prints the folder name.
 - S26. [system] File mount at `@profile/tool.json` → readable; replaced host-side by an atomic save → next start reads the new content; written by an atomic save inside the sandbox → host file unchanged, and the next start shows the host's content again.
 
 ### Filesystem isolation (per shell)
@@ -169,6 +170,7 @@ Through the proxy — `claude-api-only`:
 - E18. [integration] `EnsureLinks`: folder → junction, file → hardlink; a correct link is left alone; a hardlink split by an atomic save is recreated; a source on another volume → error naming the mount (skip without a second volume).
 - E19. [integration] `Delete`: junction targets and hardlinked host files intact afterwards; a locked file → partial report, entry kept; a retry after unlocking finishes.
 - E20. [integration] `Size` → bytes in the profile, links not followed.
+- E75. [integration] Claude status line in the profile's `settings.json`: no file → created with the tag command; no `statusLine` → added, other keys kept; a user command → tag command, `; `, the command, `padding` kept; already tagged → byte-identical file; unparseable, `statusLine` without a string `command`, a hardlinked file, or a junctioned Claude config folder → untouched, warning returned. The tag command run by the bundle's bash with `SBX_SANDBOX` set, followed by `echo line` → prints `(sbx:<name>) line`.
 
 ### Sessions
 
@@ -195,9 +197,13 @@ Through the proxy — `claude-api-only`:
 ### Shells
 
 - E32. Kinds, config values and full names match the spec's Shell table.
-- E33. Command lines: git-bash → `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others → their executable. Attach mode: git-bash VT relay, others inherit.
+- E33. Command lines: git-bash → `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; cmd → its executable; powershell, pwsh → their executable + `-NoExit -EncodedCommand`, decoding to a script that wraps the current `prompt` with the tag. Attach mode: git-bash VT relay, others inherit.
 - E34. Lookup (fake filesystem): `pwsh` in Program Files or on `PATH`; only the Store install (app execution alias, or a path under `WindowsApps`) → not found, flagged as the Store install; not installed → not found.
 - E72. Platform: each release's minimum build.UBR passes, one UBR below fails, a build not in the table fails, Windows Server fails, MXC reporting no ProcessContainer fails — each naming the requirement.
+
+### Sandbox name
+
+- E73. Folder name when unique; full path when another folder has the same name (case ignored); config file name appended when several sandboxes share the folder — after the folder name or, when the name is shared too, the path; a single sandbox → folder name.
 
 ### Bundle
 
@@ -223,6 +229,7 @@ Through the proxy — `claude-api-only`:
 - E44. Profile variables point at the profile in the standard layout.
 - E45. `PATH`: the bundle's `git\cmd` first for every shell, ahead of a host Git entry; unreadable entries dropped; the shell's folders appended; `PSModulePath` = the system module folders only.
 - E46. Proxy variables only for `claude-api-only`; Claude Code variables always; `CHERE_INVOKING=1` only for git-bash.
+- E74. `SBX_SANDBOX` = the given sandbox name, every shell. cmd: `PROMPT` = tag + logon `PROMPT`, or + `$P$G` when unset; a `$` in the name doubled. git-bash: `PROMPT_COMMAND` set, referencing `SBX_SANDBOX`, not the name itself. powershell, pwsh: no prompt variable. The config's `environment` overrides each.
 - E47. `environment`: string as is; `file` content trimmed; `env` from the session host's environment; missing file, unset variable or empty value → `StartRefused` naming the variable and its source.
 - E48. `ResolvedEnvironment.ToString()` and every log line name variables only — a known secret value never appears in captured log output.
 
@@ -247,6 +254,7 @@ Through the proxy — `claude-api-only`:
 - E59. First start creates entry and profile before the checks; a refusal after that keeps them.
 - E60. `PrepareStart` with a live session → `AnotherSessionRunning`.
 - E61. `RunSession`: proxy started only for `claude-api-only` and disposed after; session registered and its record removed after; last start touched.
+- E76. `RunSession`: `SBX_SANDBOX` = the sandbox name over the history; the profile's Claude status line tagged before the container spawns.
 - E62. `Stop` with no sessions → no-op result; `Remove` on a running sandbox → stops first.
 - E63. `RemoveOrphan` deletes only that profile folder; `RemoveAll` covers sandboxes and orphans; `Uninstall` removes the data folder and reports the install folder.
 - E64. `List`: sandbox rows with states and orphan rows as the orphan variant; `Status`: sessions with host PID, container PID, proxy port; profile size.

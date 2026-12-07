@@ -38,6 +38,15 @@ sbx ships as a zip: unzip anywhere, run `sbx install`.
 
 No step needs elevation.
 
+### Sandbox name
+
+What the TUI, a session's shell prompt and Claude Code's status line call a sandbox. Never used to address one (see CLI). Derived from the history each time it's shown, not stored:
+- Use the project folder's name.
+- Use the folder's full path instead when another sandbox's folder has the same name (case ignored).
+- Append the config file's name when several sandboxes share the folder: `app (ci.json)`, or `C:\code\app (ci.json)` when another folder is also named `app`.
+
+A session keeps the name it started with; adding or removing other sandboxes changes it from the next start.
+
 ## Configuration
 
 Project-local JSON file, `.sandbox/config.json` in the project folder, or any file passed as `--config`. Devcontainer-inspired.
@@ -81,7 +90,7 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 | `powershell` | PowerShell 5.1 | `powershell.exe` |
 | `pwsh` | PowerShell 7+ | `pwsh.exe` (Program Files install, or a per-user install with a `ro` mount) |
 
-Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
+Git bundle: the Git for Windows copy sbx ships — stock PortableGit v2.98.0-rc0.windows.1 (checksum-verified), plus `ptybridge.exe` (see Terminal). A pre-release, and the first whose runtime runs in a container (git-for-windows/msys2-runtime PR #148); earlier releases can't (mxc#1061). Move to the first stable release that has it.
 
 Every shell gets the bundle's `git` first on `PATH`, ahead of any host Git (see Session environment).
 
@@ -251,7 +260,25 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
+- `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
+- Prompt variables (see Shell prompt).
 - The config's `environment`.
+
+#### Shell prompt
+
+Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `(venv) `:
+- cmd: `PROMPT` = the tag (`$` escaped as `$$`) + the logon environment's `PROMPT`, or `$P$G` when it has none.
+- git-bash: `PROMPT_COMMAND` puts the tag in front of `PS1` before each prompt, unless `PS1` already starts with it. The tag reads `$SBX_SANDBOX`, so the name is never parsed as prompt escapes. Needed because Git for Windows' `/etc/profile.d/git-prompt.sh` overwrites any inherited `PS1`. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no tag then.
+- powershell, pwsh: started with `-NoExit -EncodedCommand <script>`; after the profiles load, the script wraps the current `prompt` function. A `prompt` function defined later replaces the wrapper.
+
+#### Claude Code status line
+
+Claude Code's status line shows the same tag. Claude Code runs `statusLine.command` from its settings through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. At each session start, before the container spawns, sbx edits `settings.json` in the profile's Claude config folder (`CLAUDE_CONFIG_DIR`). The tag command is `printf '(sbx:%s) ' "$SBX_SANDBOX"`:
+- No file, or no `statusLine` → add `statusLine` `{ "type": "command", "command": <tag command> }`.
+- `statusLine.command` starts with the tag command → leave it.
+- Any other `statusLine.command` → `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
+- Leave the file untouched, with a warning in the session log, when it doesn't parse, `statusLine` has no string `command`, or the file or a folder on its way from the profile root is a link (hardlink, junction) — it may be a host file (see Mounts).
+- Keep every other key; write a temp file, then rename over.
 
 ### Session start sequence
 
@@ -276,7 +303,7 @@ An entry naming another sandbox than the one being started (hash collision) → 
 ### Git bundle
 
 - Lives in sbx's install folder (read-only in every session).
-- Provenance recorded with the bundle: Git for Windows version and checksum, runtime source commit.
+- Provenance recorded with the bundle: Git for Windows release tag and PortableGit checksum.
 - Launched as `usr\bin\bash.exe --login` — Git's `bin\bash.exe` stub starts a bash that can't fork in the container (S4).
 - Its `post-install.bat` runs once at `sbx install`, on the host.
 
@@ -290,7 +317,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - `Microsoft.Mxc.Sdk` (1.2.0 at time of writing).
 - TUI: Terminal.Gui v2.
 - Proxy: in-process, per session.
-- `ptybridge.exe`: C, built in MSYS2 against the patched runtime.
+- `ptybridge.exe`: C, built in MSYS2 (same runtime ABI as the bundle's).
 - System tests: C# (xUnit), black-box against the installed tool — they launch `sbx.exe` only and don't reference the engine.
 
 ---
@@ -318,8 +345,8 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Credential relays, as VS Code Dev Containers do — the session's `sbx start` answers requests over named pipes only that session's container can open, so the secret store stays on the host (feasible: spikes, Credential relays):
   - git — a credential helper in the sandbox asks `sbx start`, which runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps).
   - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
-- Switch to stock Git for Windows once msys2-runtime #148 ships (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
-- Build the Git bundle in CI; check redistribution licence obligations (Git, patched runtime) before distributing outside the team.
+- Move the bundle to the first stable Git for Windows release with msys2-runtime #148 (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
+- Build the Git bundle in CI; check redistribution licence obligations (Git for Windows) before distributing outside the team.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
 - MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
@@ -337,6 +364,7 @@ Accepted trade-offs, not bugs.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - Windows PowerShell 5.1's own web cmdlets (`Invoke-WebRequest`, `Invoke-RestMethod`) don't pick up the proxy under `claude-api-only` — .NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY` — so without `-Proxy $env:HTTPS_PROXY` they fail. With it they work; tools run from 5.1 (curl, git) use the proxy as usual. pwsh needs no flag.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
+- Claude Code's status line misses the sandbox tag in a project whose own `.claude/settings.json` or `.claude/settings.local.json` sets `statusLine` — those outrank the user settings sbx edits. It's blank, tag included, until the folder is trusted in Claude Code.
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).

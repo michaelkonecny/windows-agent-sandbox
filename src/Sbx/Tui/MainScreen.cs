@@ -48,21 +48,8 @@ internal sealed class MainScreen : TuiScreen
         _ => Equals(a, b),
     };
 
-    /// <summary>Row names (TUI spec): folder name; the path when two share a name; plus the config file's name when two share the path.</summary>
-    public static Dictionary<SandboxRef, string> Names(IEnumerable<SandboxRef> refs)
-    {
-        var list = refs.ToList();
-        var names = new Dictionary<SandboxRef, string>();
-        foreach (var r in list)
-        {
-            string folder = r.NormalizedFolder;
-            string leaf = Path.GetFileName(folder.TrimEnd('\\')) is { Length: > 0 } l ? l : folder;
-            bool nameShared = list.Count(o => string.Equals(Path.GetFileName(o.NormalizedFolder.TrimEnd('\\')), leaf, StringComparison.OrdinalIgnoreCase)) > 1;
-            bool pathShared = list.Count(o => Paths.Equal(o.ProjectFolder, r.ProjectFolder)) > 1;
-            names[r] = pathShared ? $"{folder} ({Path.GetFileName(r.EffectiveConfigPath)})" : nameShared ? folder : leaf;
-        }
-        return names;
-    }
+    /// <summary>Row names: the sandbox names (main spec, Sandbox name) over the listed sandboxes.</summary>
+    public static Dictionary<SandboxRef, string> Names(IEnumerable<SandboxRef> refs) => SandboxNames.For(refs);
 
     protected override void Fill(View content)
     {
