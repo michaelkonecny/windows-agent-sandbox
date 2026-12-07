@@ -1,0 +1,57 @@
+# TUI
+
+Run `sbx` with no arguments for a fullscreen terminal UI. It does everything the [CLI](cli.md) does, plus config editing, without remembering commands or paths. The mouse works too.
+
+Ctrl+C quits from any screen.
+
+## First run
+
+When sbx isn't installed yet, the TUI shows Install. Missing-shell warnings, if any, show in a dialog afterwards.
+
+## Main screen
+
+Lists your sandboxes, most recently started first, with their state: `running (<n> sessions)`, `stopped`, `folder missing`, or `orphan` for an orphaned profile.
+
+| key | action | CLI equivalent |
+| --- | --- | --- |
+| Enter | start a session | `sbx start` |
+| `x` | stop every session (running sandboxes only) | `sbx stop` |
+| `s` | open Sandbox settings | `sbx status`, plus config editing |
+| Del | remove the sandbox or orphaned profile | `sbx rm` |
+| `,` | open sbx settings | |
+
+The list refreshes every 2 seconds, so changes made from the CLI or by sessions ending show up on their own.
+
+Sandboxes are named by their folder name; by full path when two folders share a name; plus the config file's name when two share the folder.
+
+## Starting a session
+
+The TUI hands your terminal to the session, exactly like `sbx start`. When the shell exits you're back on the main screen with `Session ended (exit N)`. A start check that fails shows the same one-line message as the CLI; a session that fails to start also offers `View log`.
+
+## New sandbox
+
+`+ New sandbox` walks three steps:
+
+1. Folder — the project folder; prefilled with the current folder.
+2. Config — use the folder's `.sandbox/config.json`, create a default one (as `sbx init`), or pick a config file elsewhere.
+3. Ready — shows shell, network, mount and env var counts. Start it now, or Edit settings first.
+
+The sandbox joins the list at its first start.
+
+## Sandbox settings
+
+Shows the sandbox's folder, config path and profile size, its running sessions, and its config for editing:
+
+- Shell — ←/→ cycles the shells; ones not found on this machine are marked `(not found)`.
+- Network — ←/→ cycles the presets.
+- Mounts — `a` adds, Del removes, ←/→ switches `ro`/`rw`.
+- Environment — `a` adds, Del removes. Sources show as `file: <path>` or `env: <NAME>`, never their content.
+
+Ctrl+S saves to the config file; keys the TUI doesn't know are kept. Esc goes back, asking first when there are unsaved changes. Changes apply to sessions started after saving.
+
+## sbx settings
+
+- Remove all sandboxes — as `sbx rm --all`.
+- Uninstall — as `sbx uninstall`; shows the install folder to delete.
+
+Every remove and uninstall asks first, with Cancel focused — a stray Enter never deletes anything.
