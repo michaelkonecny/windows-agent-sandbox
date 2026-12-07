@@ -48,7 +48,8 @@ One change often hits several pages (e.g. a new network preset → `configuratio
 
 - Write for users, not contributors: no build steps, internals, spike or stage references.
 - Keep the existing style: terse, task-oriented, define a term where it first appears.
-- Describe options and commands as cards: a one-line `Function:` / `Role:` / `Goal:` lead, then short bullets.
+- Describe each command or option with a plain sentence of what it does (`Ends every session of the sandbox.`) — no `Function:` / `Role:` / `Goal:` label — then short bullets.
+- Don't list what a command prints; describe what it does.
 - Quote CLI output and messages exactly as the code prints them.
 - Never contradict the spec; leave out detail users don't need.
 - Don't bold the lead-in of list items; cross-reference sections by name, not number.
