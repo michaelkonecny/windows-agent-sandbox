@@ -45,6 +45,13 @@ public sealed class RunningSbx : IDisposable
 
     public void CloseInput() => process.StandardInput.Close();
 
+    /// <summary>Types more of the script.</summary>
+    public void Write(string text)
+    {
+        process.StandardInput.Write(text);
+        process.StandardInput.Flush();
+    }
+
     /// <summary>Waits until stdout contains <paramref name="text"/>.</summary>
     public void WaitForOutput(string text, TimeSpan? timeout = null)
     {

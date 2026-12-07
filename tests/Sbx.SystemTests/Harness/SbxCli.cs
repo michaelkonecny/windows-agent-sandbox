@@ -54,11 +54,11 @@ public sealed class SbxCli(string exe)
         return new SbxResult(args, p.ExitCode, stdout.Result, stderr.Result);
     }
 
-    /// <summary>One piped session: the shell's preamble, <paramref name="lines"/>, then <c>exit</c>.</summary>
+    /// <summary>One piped session: the shell's preamble, <paramref name="lines"/>, then <c>exit 0</c>.</summary>
     public SbxResult Session(Shell shell, string project, IEnumerable<string> lines, IDictionary<string, string?>? env = null, string? config = null)
     {
         string nl = shell.Name == "git-bash" ? "\n" : "\r\n";
-        string script = string.Join(nl, shell.Preamble().Concat(lines).Append("exit")) + nl;
+        string script = string.Join(nl, shell.Preamble().Concat(lines).Append("exit 0")) + nl;
         string[] args = config is null ? ["start"] : ["start", "--config", config];
         return Run(project, script, env, args);
     }
