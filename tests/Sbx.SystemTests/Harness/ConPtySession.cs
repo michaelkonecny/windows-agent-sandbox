@@ -149,6 +149,10 @@ public sealed unsafe class ConPtySession : IDisposable
         if (hr.Failed) throw new InvalidOperationException($"ResizePseudoConsole failed: 0x{hr.Value:X8}");
     }
 
+    /// <summary>Waits for the hosted process to exit; false on timeout.</summary>
+    public bool WaitForExit(TimeSpan timeout) =>
+        PInvoke.WaitForSingleObject(process, (uint)timeout.TotalMilliseconds) == WAIT_EVENT.WAIT_OBJECT_0;
+
     /// <summary>Closes the pseudo-console as closing a terminal window would; processes are left to react on their own.</summary>
     public void CloseConsole()
     {
