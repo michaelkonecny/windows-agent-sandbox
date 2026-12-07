@@ -60,25 +60,15 @@ Ends every session of the sandbox.
 
 Shows one sandbox's details: folder, config, state, profile folder and size, last start.
 
-- Per running session: the `sbx start` process ID, the container's process ID, the proxy port (`-` without a proxy).
-- A sandbox never started shows `state: never started`.
-
 ## `sbx list`
 
 Lists every sandbox sbx knows.
-
-- One line per sandbox: folder, config (when not the default), state, last start.
-- States: `running (<n> sessions)`, `stopped`, `folder missing`.
-- Also lists orphaned profiles — profile folders no sandbox refers to — with their size. `sbx rm --all` removes them.
 
 ## `sbx rm [path] [--config file]`
 
 Removes a sandbox — stops its sessions, deletes its sandbox profile and forgets it.
 
 - Deletes everything made inside the sandbox's profile, logins included. Never touches the project folder, its files or the config.
-- Works when the project folder no longer exists.
-- Linked logins (`target: "@profile/..."`) are unlinked; your host files stay.
-- A locked file in the profile → error, exit 1, the sandbox stays listed. Close whatever holds the file and run `sbx rm` again.
 
 ## `sbx rm --all`
 
