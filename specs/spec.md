@@ -83,6 +83,8 @@ Paths: `.` is the project folder (the folder `sbx start` was given, also when `-
 
 Git bundle: the Git for Windows copy sbx ships — PortableGit (checksum-verified) with `usr\bin\msys-2.0.dll` built from git-for-windows/msys2-runtime PR #148, plus `ptybridge.exe` (see Terminal). Stock Git for Windows can't run in a container (mxc#1061). Rebuilt for each Git for Windows release.
 
+Every shell gets the bundle's `git` first on `PATH`, ahead of any host Git (see Session environment).
+
 `sbx install` reports missing shells as warnings. Start refuses to launch when the configured shell isn't found or isn't readable in the sandbox (e.g. pwsh installed per user without a `ro` mount).
 
 pwsh from the Microsoft Store can't run in a sandbox: its files grant execute only to its own package's capabilities, not to AppContainers, so no process in a container may start it. sbx doesn't use it — with only the Store install present, pwsh counts as not found and the message names the MSI install.
@@ -230,7 +232,7 @@ One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse an
 
 Start from a fresh logon environment — the host user's system and user variables as Windows builds them for a new logon (`CreateEnvironmentBlock`), not the `sbx start` process's environment, so variables set only in the launching terminal don't cross over. Then set:
 - Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout — MSBuild's FileTracker crashes on any other (S3).
-- `PATH`: its entries readable in the sandbox, then the shell's own folders.
+- `PATH`: the Git bundle's `git\cmd` first, in every shell — the bundle's git works in a container, a host Git for Windows doesn't (see Shell); then the host entries readable in the sandbox; then the shell's own folders.
 - `PSModulePath`: the system module folders only (the host value names the host profile).
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
 - Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).

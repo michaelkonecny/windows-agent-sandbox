@@ -24,6 +24,7 @@ Harness:
 - Probe tools: shell built-ins plus `curl.exe` (in `System32`). Network probes reach `host:443` through the proxy (or directly) over TLS without certificate checks (`-k`; the proxy wants a ClientHello whose SNI names the host); any HTTP status proves the connection. Certificate validation has its own tests (S47–S49).
 - Shells: tests marked "per shell" run for `git-bash` (always present — the Git bundle), `cmd`, `powershell`, `pwsh`; skip `pwsh` when not installed, saying so.
 - Fixtures: projects `sbxsys-a`, `sbxsys-b` under a temp folder, each with `secret.txt` holding a unique token, plus a sibling folder `sbxsys-sibling` with a file; host secret `~\sbxsys-host-secret.txt`, mounted nowhere.
+- Test app — `Sbx.TuiProbe`, a small Terminal.Gui app the suite publishes (self-contained) into each project folder: shows `TUIPROBE <cols>x<rows>` and the keys typed so far; redraws on resize; `q` quits.
 - Console session — `cmd.exe` hosted in a ConPTY the test creates; keystrokes written as VT bytes (`\r` Enter, `\x7f` Backspace, `ESC [ A` Up, `\t` Tab, `\x03` Ctrl+C); screen text = output with VT stripped, raw stream kept. Host prompt `HOST$G`; sandbox prompt set to `SBX>` right after entry.
 
 Rules:
@@ -131,6 +132,12 @@ Through the proxy — `claude-api-only`:
 - S62. [system] `sbx stop` from another console during an interactive git-bash session → the first console is back at `HOST>` with working line editing.
 - S63. [system] Isolation typed (per shell) — every probe scenario of S27–S45 and S65–S69 typed at `SBX>` instead of piped → same verdicts. Two-sandbox scenarios use two consoles.
 
+### Workloads (per shell, from the CLI and from the TUI)
+
+- S73. [system] git (per shell) — after `sbx start` in a console, typed at `SBX>`: `git` resolves to the bundle's (`git --exec-path` under the install folder); in a new folder `git init`, a local `user.name` / `user.email`, a file `git add`ed and `git commit`ted, `git status` clean, `git log --oneline` shows the commit, `git switch -c` to a new branch, a change shown by `git diff`, committed on the branch, `git switch` back.
+- S74. [system] Full-screen app (per shell) — after `sbx start` in a console, the test app draws `TUIPROBE <cols>x<rows>` with the console's size; typed keys show in it; resizing the console → it shows the new size; `q` → back at `SBX>` with working line editing.
+- S75. [system] From the TUI (per shell) — the installed TUI starts the sandbox (+ New sandbox → the folder's existing config → Start); in that session S73's git steps and S74's app steps pass; `exit` → the TUI shows `Session ended (exit 0)`.
+
 ### TUI
 
 - S64. [system] The installed TUI in an 80×24 ConPTY, driven by keystrokes: Install → New sandbox (folder, Initialize, Start) → `SBX>` → `exit` → the sandbox shows `stopped` → `s` shows its config → Del removes it → `,` → Uninstall → the install-folder message → Enter exits. No stack trace text on screen.
@@ -213,7 +220,7 @@ Through the proxy — `claude-api-only`:
 
 - E43. Starts from the logon block (fake): a variable only in the process environment is absent.
 - E44. Profile variables point at the profile in the standard layout.
-- E45. `PATH`: unreadable entries dropped, the shell's folders appended; `PSModulePath` = the system module folders only.
+- E45. `PATH`: the bundle's `git\cmd` first for every shell, ahead of a host Git entry; unreadable entries dropped; the shell's folders appended; `PSModulePath` = the system module folders only.
 - E46. Proxy variables only for `claude-api-only`; Claude Code variables always; `CHERE_INVOKING=1` only for git-bash.
 - E47. `environment`: string as is; `file` content trimmed; `env` from the session host's environment; missing file, unset variable or empty value → `StartRefused` naming the variable and its source.
 - E48. `ResolvedEnvironment.ToString()` and every log line name variables only — a known secret value never appears in captured log output.
