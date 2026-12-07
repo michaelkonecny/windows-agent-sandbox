@@ -254,6 +254,7 @@ Through the proxy — `claude-api-only`:
 - E59. First start creates entry and profile before the checks; a refusal after that keeps them.
 - E60. `PrepareStart` with a live session → `AnotherSessionRunning`.
 - E61. `RunSession`: proxy started only for `claude-api-only` and disposed after; session registered and its record removed after; last start touched.
+- E76. `RunSession`: `SBX_SANDBOX` = the sandbox name over the history; the profile's Claude status line tagged before the container spawns.
 - E62. `Stop` with no sessions → no-op result; `Remove` on a running sandbox → stops first.
 - E63. `RemoveOrphan` deletes only that profile folder; `RemoveAll` covers sandboxes and orphans; `Uninstall` removes the data folder and reports the install folder.
 - E64. `List`: sandbox rows with states and orphan rows as the orphan variant; `Status`: sessions with host PID, container PID, proxy port; profile size.

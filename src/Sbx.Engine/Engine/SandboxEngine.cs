@@ -100,6 +100,14 @@ public sealed class SandboxEngine : IEngine
 
             var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port);
             string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
+            try
+            {
+                if (ClaudeStatusLine.Ensure(entry.Profile) is { } skipped) slog.LogWarning("{Warning}", skipped);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                slog.LogWarning("Claude status line not tagged: {Error}", e.Message);   // cosmetic; never blocks a session
+            }
             var env = EnvironmentBuilder.Build(plan.Environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
                 host.Install, port, name, host.LogonEnvironment());
             spec = spec with { Environment = env };

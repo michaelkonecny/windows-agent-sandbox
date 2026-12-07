@@ -142,6 +142,25 @@ public sealed class SandboxEngineTests : IDisposable
     }
 
     [Fact]
+    public void RunSessionGivesTheSandboxNameAndTagsClaudesStatusLineBeforeTheSpawn()
+    {
+        f.ReadyToStart("""{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd" }""");
+        var plan = Engine.PrepareStart(f.Ref);
+        string settings = Path.Combine(plan.Sandbox.Profile.ClaudeConfig, "settings.json");
+        bool taggedAtSpawn = false;
+        f.Launcher.OnSpawn = () =>
+        {
+            taggedAtSpawn = File.Exists(settings) && File.ReadAllText(settings).Contains("(sbx:%s)");
+            Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
+        };
+
+        Engine.RunSession(plan, CancellationToken.None);
+
+        Assert.Equal(Path.GetFileName(f.Ref.NormalizedFolder), f.Launcher.Spec!.Environment["SBX_SANDBOX"]);
+        Assert.True(taggedAtSpawn);
+    }
+
+    [Fact]
     public void RunSessionUsesTheVtRelayForGitBash()
     {
         f.ReadyToStart("""{ "mounts": [ { "source": ".", "mode": "rw" } ] }""");
