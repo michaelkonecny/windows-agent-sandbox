@@ -213,6 +213,20 @@ Fullscreen terminal application that mirrors the CLI: every command has a TUI ac
 - A profile file is locked during `sbx rm` → report it, keep the history entry, exit non-zero; a retry finishes the job.
 - `environment` source empty or missing → start refuses, naming the env var.
 
+## Documentation
+
+Goal: tell users how to install, configure and use sbx, matching the current behaviour.
+
+- Audience: users of sbx — developers running agents in sandboxes. Not contributors.
+- Lives in: the repo only — `README.md` (pitch, requirements, install, quickstart, links) and `docs/`:
+  - `configuration.md` — config file: mounts, shell, network, environment.
+  - `credentials.md` — giving a sandbox a host login.
+  - `cli.md` — one card per command.
+  - `tui.md` — the fullscreen UI.
+  - `security.md` — what a sandbox can and can't reach; known limitations.
+- Kept in sync by: the rule in the repo's `CLAUDE.md` — every commit that changes user-visible behaviour updates the docs.
+- This spec stays the source of truth; the docs are task-oriented and may omit technical detail, never contradict it.
+
 ---
 
 ## Technical design
