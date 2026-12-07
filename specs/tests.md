@@ -209,6 +209,7 @@ Through the proxy — `claude-api-only`:
 - E37. One deep grant → every sibling at every ancestor level denied; ancestors and the grant not.
 - E38. Two grants sharing ancestors → neither ancestor chain denied; no duplicates.
 - E39. A junction among the siblings → skipped. Folders inside the read-only default trees and `C:\ProgramData` → skipped.
+- E39b. A grant nested in another (`app\.sandbox` in `app`) → no subfolder of the outer grant denied.
 
 ### ContainerSpecBuilder
 
