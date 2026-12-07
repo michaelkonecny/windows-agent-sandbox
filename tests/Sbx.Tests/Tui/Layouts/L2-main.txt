@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│       █                                                                      │
+│ ▗█▀▀  █▛▀▙▖ ▝▚▄  ▄▛                                                          │
+│  ▀▀█▖ █▌ █▌  ▗▟▀▜▄   ▖                                                       │
+│ ▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀                                                        │
+│                                                                              │
+│ Sandboxes                                                                    │
+│                                                                              │
+│  ⟦ my-project ⟧                                         running (2 sessions) │
+│  ⟦ other ⟧                                                           stopped │
+│  ⟦ thing ⟧                                                    folder missing │
+│  ⟦ orphaned profile 3f9a1c2e ⟧                                        orphan │
+│  ⟦ + New sandbox ⟧                                                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ Enter start  x stop  s settings  Del remove                                  │
+│ , sbx settings                                                               │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

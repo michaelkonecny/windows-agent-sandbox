@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Settings                                                                     │
+│                                                                              │
+│  ⟦ Remove all sandboxes ⟧                                                    │
+│  ⟦ Uninstall ⟧                                                               │
+│                                                                              │
+│ Esc to go back                                                               │
+│            ┌────────────────────────────────────────────────────┐            │
+│            │ Uninstall sbx?                                     │            │
+│            │                                                    │            │
+│            │ Removes every sandbox and sbx's data folder.       │            │
+│            │ Project files and configs are not touched.         │            │
+│            │                                                    │            │
+│            │ ⟦ Cancel ⟧   ⟦ Uninstall ⟧                         │            │
+│            │                                                    │            │
+│            │ Enter to choose  Esc to cancel                     │            │
+│            └────────────────────────────────────────────────────┘            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

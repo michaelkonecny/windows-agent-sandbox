@@ -158,7 +158,7 @@ public sealed class SandboxSettingsTests : TuiTest
     public void T33_AddVariableRefusesWithTheReason(string name, string reason)
     {
         var tui = Open();
-        Focus(tui, "GH");
+        tui.FocusRow("GH");
         tui.Press(Key.A);
         Assert.Contains("Add variable", tui.Screen);
         Assert.Contains(AddVariableDialog.TokenHint, tui.Screen);
@@ -173,9 +173,9 @@ public sealed class SandboxSettingsTests : TuiTest
     public void T33_AddVariableSourcesShowAsSources()
     {
         var tui = Open();
-        Focus(tui, "TOKEN");   // scrolls the environment into view
+        tui.FocusRow("TOKEN");   // scrolls the environment into view
         Assert.Contains("file: ~/.sbx/token", tui.Screen);
-        Focus(tui, "GH");
+        tui.FocusRow("GH");
         AssertOn(tui.Screen, "env: GH_TOKEN");
         tui.Press(Key.A);
         tui.Type("NEW_ONE");
@@ -185,14 +185,6 @@ public sealed class SandboxSettingsTests : TuiTest
         tui.Press(Key.Enter);
 
         Assert.Matches(@"NEW_ONE\s+env: HOST_VAR", LineWith(tui.Screen, "NEW_ONE"));
-    }
-
-    /// <summary>Moves focus down until the focused settings row is the one showing <paramref name="text"/>.</summary>
-    static void Focus(TuiHarness tui, string text)
-    {
-        for (int i = 0; i < 20 && tui.Tui.Screen is SandboxSettingsScreen s && !(s.View.MostFocused?.Text.StartsWith(text) ?? false); i++)
-            tui.Press(Key.CursorDown);
-        Assert.StartsWith(text, tui.Tui.Screen!.View.MostFocused?.Text);
     }
 
     [Fact]

@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Settings                                                                     │
+│                                                                              │
+│  ⟦ Remove all sandboxes ⟧                                                    │
+│  ⟦ Uninstall ⟧                                                               │
+│                                                                              │
+│ Esc to go b┌────────────────────────────────────────────────────┐            │
+│            │ Remove all sandboxes?                              │            │
+│            │                                                    │            │
+│            │ Ends every session, then deletes all 4 sandbox     │            │
+│            │ profiles (orphans included). Project files and     │            │
+│            │ configs are not touched.                           │            │
+│            │                                                    │            │
+│            │ ⟦ Cancel ⟧   ⟦ Remove all ⟧                        │            │
+│            │                                                    │            │
+│            │ Enter to choose  Esc to cancel                     │            │
+│            └────────────────────────────────────────────────────┘            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

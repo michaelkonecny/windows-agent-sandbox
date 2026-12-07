@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│       █                                                                      │
+│ ▗█▀▀  █▛▀▙▖ ▝▚▄  ▄▛                                                          │
+│  ▀▀█▖ █▌ █▌  ▗▟▀▜▄   ▖                                                       │
+│ ▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀                                                        │
+│                                                                              │
+│ Sandboxes                                                                    │
+│            ┌────────────────────────────────────────────────────┐            │
+│  ⟦ my-proje│ Remove my-project?                                 │2 sessions) │
+│  ⟦ other ⟧ │                                                    │    stopped │
+│  ⟦ thing ⟧ │ Ends its 2 running sessions, then deletes its      │der missing │
+│  ⟦ orphaned│ sandbox profile (240 MB).                          │     orphan │
+│  ⟦ + New sa│                                                    │            │
+│            │ ⟦ Cancel ⟧   ⟦ Remove ⟧                            │            │
+│            │                                                    │            │
+│            │ Enter to choose  Esc to cancel                     │            │
+│            └────────────────────────────────────────────────────┘            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ Enter start  x stop  s settings  Del remove                                  │
+│ , sbx settings                                                               │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
