@@ -20,6 +20,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
     string readText = "";
     bool modified;
     string focusId = "shell";
+    string? restoreId;
     string shownStatus = "";
     View? scroll;
 
@@ -79,6 +80,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
 
     protected override void Fill(View content)
     {
+        restoreId = focusId;   // adding the views moves focus; Focus puts it back
         string state = status is null || status.Entry is null ? "never started" : CliFormat.State(status.State);
         content.Add(Ui.Label($"Sandbox settings — {Name}", 1, 0), Ui.Right(state, 0));
         scroll = new View { X = 0, Y = 2, Width = Dim.Fill(), Height = Dim.Fill(3), CanFocus = true, TabStop = TabBehavior.TabGroup };
@@ -144,7 +146,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
         v.Data = id;
         v.HasFocusChanged += (_, e) =>
         {
-            if (!e.NewValue) return;
+            if (!e.NewValue || v.SuperView != scroll) return;   // ignore views of an earlier build
             focusId = id;
             Reveal(v);
         };
@@ -166,7 +168,9 @@ internal sealed class SandboxSettingsScreen : TuiScreen
     public override void Focus()
     {
         if (scroll is null) return;
-        var target = scroll.SubViews.FirstOrDefault(v => Equals(v.Data, focusId))
+        string want = restoreId ?? focusId;
+        restoreId = null;
+        var target = scroll.SubViews.FirstOrDefault(v => Equals(v.Data, want))
             ?? scroll.SubViews.FirstOrDefault(v => v.CanFocus);
         if (target is null) View.SetFocus();
         else target.SetFocus();

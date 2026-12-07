@@ -46,11 +46,10 @@ internal sealed class Tui(IEngine engine, ISessionHost host, ITuiScheduler sched
         status = new Label { Text = statusText, X = 1, Y = Pos.AnchorEnd(1), Width = Dim.Fill(1) };
         root.Add(body, status);
         root.KeyDown += (_, key) => key.Handled = OnKey(key) || key == Key.Esc;   // Esc never quits the app
-        app.Keyboard.KeyDown += (_, key) =>
+        app.Keyboard.KeyDown += (_, key) =>   // before any view sees the key
         {
-            if (key != Key.C.WithCtrl) return;
-            key.Handled = true;
-            Quit();
+            if (key == Key.C.WithCtrl) { key.Handled = true; Quit(); }
+            else if (Busy) key.Handled = true;   // a start or long call is under way: drop it
         };
         root.IsModalChanged += (_, e) => { if (e.Value) Refocus(); };   // Begin/Run move focus; put it back
         screen ??= Engine.IsInstalled ? new MainScreen(this) : new WelcomeScreen(this);
@@ -89,8 +88,8 @@ internal sealed class Tui(IEngine engine, ISessionHost host, ITuiScheduler sched
 
     void Mount(TuiScreen s)
     {
+        var view = s.Build();   // new views first: focus events from the old ones being removed are ignored
         body!.RemoveAll();
-        var view = s.Build();
         view.Enabled = overlay is null;
         body.Add(view);
         if (overlay is null) s.Focus();

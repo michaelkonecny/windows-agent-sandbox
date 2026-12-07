@@ -17,6 +17,7 @@ internal sealed class MainScreen : TuiScreen
     readonly List<Button> buttons = [];
     Label? hints1, hints2;
     object? selected;   // SandboxRef, orphan id (string) or NewSandbox
+    object? restore;
     string shown = "";
 
     public MainScreen(Tui tui, SandboxRef? select = null) : base(tui)
@@ -65,6 +66,7 @@ internal sealed class MainScreen : TuiScreen
     protected override void Fill(View content)
     {
         buttons.Clear();
+        restore = selected;   // adding the views moves focus (and so the selection); Focus puts it back
         content.Add(Ui.Label(Ui.Logo, 1, 0));
         content.Add(Ui.Label("Sandboxes", 1, Ui.LogoHeight + 1));
         int y = Ui.LogoHeight + 3;
@@ -77,7 +79,7 @@ internal sealed class MainScreen : TuiScreen
                 SandboxListing.OrphanProfile o => ($"orphaned profile {o.ProfileId}", "orphan"),
                 _ => throw new ArgumentOutOfRangeException(nameof(row)),
             };
-            var b = Ui.Button(label, 2, y, () => Enter(row));
+            var b = Ui.Button(Fit(label, RowWidth - 7 - state.Length), 2, y, () => Enter(row));
             Track(b, Key(row));
             content.Add(b, Ui.Right(state, y));
             y++;
@@ -91,16 +93,23 @@ internal sealed class MainScreen : TuiScreen
         Hints();
     }
 
+    const int RowWidth = 78;
+
+    /// <summary>Elides a long name from the left so its row fits: <c>…\one\app</c>.</summary>
+    public static string Fit(string name, int width) => name.Length <= width ? name : "…" + name[^(width - 1)..];
+
     void Track(Button b, object key)
     {
         b.Data = key;
         buttons.Add(b);
-        b.HasFocusChanged += (_, e) => { if (e.NewValue) { selected = key; Hints(); } };
+        b.HasFocusChanged += (_, e) => { if (e.NewValue && buttons.Contains(b)) { selected = key; Hints(); } };
     }
 
     public override void Focus()
     {
-        var target = buttons.FirstOrDefault(b => Same(b.Data, selected)) ?? buttons[0];
+        var want = restore ?? selected;
+        restore = null;
+        var target = buttons.FirstOrDefault(b => Same(b.Data, want)) ?? buttons[0];
         target.SetFocus();
         selected = target.Data;
         Hints();
