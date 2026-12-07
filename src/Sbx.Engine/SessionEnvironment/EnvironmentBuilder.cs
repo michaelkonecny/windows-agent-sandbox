@@ -61,9 +61,11 @@ public static class EnvironmentBuilder
         e["DOTNET_CLI_HOME"] = p.Root;
         e["NUGET_PACKAGES"] = Path.Combine(p.Root, ".nuget", "packages");
 
+        string bundleGit = Path.Combine(install.GitRoot, "cmd");   // first in every shell: a host Git can't run in a container
         var path = (logon.GetValueOrDefault("PATH") ?? "")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(entry => Path.IsPathFullyQualified(entry) && spec.IsReadable(entry))
+            .Where(entry => Path.IsPathFullyQualified(entry) && spec.IsReadable(entry) && !Paths.Equal(entry, bundleGit))
+            .Prepend(bundleGit)
             .ToList();
         foreach (string folder in ShellCatalog.Folders(shell, shellExecutable, install))
             if (!path.Any(entry => Paths.Equal(entry, folder))) path.Add(folder);

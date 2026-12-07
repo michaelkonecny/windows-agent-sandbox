@@ -62,7 +62,7 @@ public class EnvironmentBuilderTests
     {
         var env = Build(Config(ShellKind.GitBash), shellExe: Install.BashExe);
         Assert.Equal(
-            @"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\cmd;C:\tools\sbx\git\ucrt64\bin;C:\tools\sbx\git\usr\bin",
+            @"C:\tools\sbx\git\cmd;C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\ucrt64\bin;C:\tools\sbx\git\usr\bin",
             env["PATH"]);
     }
 
@@ -70,7 +70,20 @@ public class EnvironmentBuilderTests
     public void PathDoesNotRepeatAShellFolderAlreadyOnIt()
     {
         var env = Build(Config());
-        Assert.Equal(@"C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd", env["PATH"]);
+        Assert.Equal(@"C:\tools\sbx\git\cmd;C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd", env["PATH"]);
+    }
+
+    [Theory]
+    [InlineData(ShellKind.GitBash, @"C:\tools\sbx\git\usr\bin\bash.exe")]
+    [InlineData(ShellKind.Cmd, @"C:\Windows\System32\cmd.exe")]
+    [InlineData(ShellKind.PowerShell, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")]
+    [InlineData(ShellKind.Pwsh, @"C:\Program Files\PowerShell\7\pwsh.exe")]
+    public void TheBundlesGitComesFirstInEveryShell(ShellKind shell, string exe)
+    {
+        var entries = Build(Config(shell), shellExe: exe)["PATH"].Split(';');
+        Assert.Equal(@"C:\tools\sbx\git\cmd", entries[0]);
+        Assert.Single(entries, e => e.Equals(@"C:\tools\sbx\git\cmd", StringComparison.OrdinalIgnoreCase));
+        Assert.True(Array.IndexOf(entries, @"C:\Program Files\Git\cmd") > 0);   // the host's Git comes after
     }
 
     [Fact]
