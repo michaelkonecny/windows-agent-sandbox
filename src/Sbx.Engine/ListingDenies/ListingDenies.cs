@@ -5,6 +5,7 @@ internal static class ListingDenies
 {
     /// <summary>
     /// Every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant (or above one).
+    /// Ancestors inside another grant (the project folder above <c>.sandbox</c>) deny nothing.
     /// Skips junctions (denying one denies its target), and the trees in <paramref name="skipTrees"/> with
     /// everything inside them (read-only defaults, <c>C:\ProgramData</c>).
     /// </summary>
@@ -13,6 +14,7 @@ internal static class ListingDenies
         var needed = grants.Select(Paths.Normalize).Distinct(Paths.Comparer).ToList();
         var skip = skipTrees.Select(Paths.Normalize).ToList();
         var ancestors = needed.SelectMany(Ancestors).Distinct(Paths.Comparer)
+            .Where(a => !needed.Any(n => Paths.IsUnder(a, n)))   // inside a grant: its contents stay reachable
             .OrderBy(a => a.Length).ToList();
         var chain = new HashSet<string>(ancestors.Concat(needed), Paths.Comparer);
 

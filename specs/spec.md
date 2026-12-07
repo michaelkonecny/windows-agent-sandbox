@@ -223,7 +223,7 @@ How the engine builds each session. Module boundaries and contracts: `specs/arch
 
 One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse anything else):
 - UI enabled (`UiPolicy.Disable = false`) — else console programs fail with 0xC0000142 (S1).
-- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`), folders inside the read-only default trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell), and `C:\ProgramData` (left listable in every tested run). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
+- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip ancestors inside another grant (the project folder holds the `.sandbox\` grant; denying its other subfolders would cut the project mount). Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`), folders inside the read-only default trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell), and `C:\ProgramData` (left listable in every tested run). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
 - Network per Network isolation. Proxied presets also need `Ingress.Default = Allow` and `Ingress.HostLoopback = Allow` (SDK requirement for an identity-less proxy) and no egress allow rules.
 - Working directory: the project folder.
 - No timeout.
