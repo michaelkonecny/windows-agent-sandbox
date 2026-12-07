@@ -1,3 +1,10 @@
+# AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
+
+Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows pieces, MXC + console, engine + CLI); hand-run lifecycle from the zip passed for cmd, powershell, git-bash.
+
+- Your answers just before leaving: refuse Store pwsh; research the build list. Done in the spec (commit "spec: store pwsh…"): MXC's os-version table adds 26H2 26300.9550+ (this VM, 26300.9974, passes); the platform check now requires build.UBR from the table *and* MXC reporting ProcessContainer.
+- Store pwsh: treated as not found; install warning and start error name the MSI install. tests.md E34 reworded, E72 added (platform table).
+
 # AFK log — 2026-10-02, 3 h window (user-per-sbx phase 6 verification)
 
 Branch: `user-per-sbx` (from `afk/tui`; neither merged into main).

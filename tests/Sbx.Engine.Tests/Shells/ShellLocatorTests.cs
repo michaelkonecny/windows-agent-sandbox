@@ -17,12 +17,28 @@ public class ShellLocatorTests
     }
 
     [Fact]
-    public void PwshFromTheStoreResolvesItsAppExecutionAlias()
+    public void StorePwshAloneIsNotFoundAndFlagged()
     {
         const string target = @"C:\Program Files\WindowsApps\Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe\pwsh.exe";
         host.AppExecLinks[@"C:\Users\u\AppData\Local\Microsoft\WindowsApps\pwsh.exe"] = target;
         host.Files.Add(target);
-        Assert.Equal(target, Locator.Find(ShellKind.Pwsh));
+        host.Variables["PATH"] = @"C:\Windows\System32;C:\Users\u\AppData\Local\Microsoft\WindowsApps;C:\Program Files\WindowsApps\Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe";
+
+        Assert.Null(Locator.Find(ShellKind.Pwsh));
+        Assert.True(Locator.OnlyStorePwsh());
+        var info = Locator.All().Single(s => s.Kind == ShellKind.Pwsh);
+        Assert.False(info.Found);
+        Assert.Contains("MSI", info.Note);
+    }
+
+    [Fact]
+    public void ProgramFilesPwshWinsOverTheStoreOne()
+    {
+        host.AppExecLinks[@"C:\Users\u\AppData\Local\Microsoft\WindowsApps\pwsh.exe"] = @"C:\Program Files\WindowsApps\x\pwsh.exe";
+        host.Files.Add(@"C:\Program Files\PowerShell\7\pwsh.exe");
+        Assert.Equal(@"C:\Program Files\PowerShell\7\pwsh.exe", Locator.Find(ShellKind.Pwsh));
+        Assert.False(Locator.OnlyStorePwsh());
+        Assert.Null(Locator.NotFoundNote(ShellKind.Pwsh));
     }
 
     [Fact]

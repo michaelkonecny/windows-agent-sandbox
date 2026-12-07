@@ -35,7 +35,7 @@ public sealed class SandboxEngine : IEngine
         host.PlatformCheck();
         bundle.Install();
         log.LogInformation("installed from {Folder}", host.Install.Folder);
-        return [.. shells.All().Where(s => !s.Found).Select(s => $"shell {s.ConfigValue} ({s.FullName}) not found")];
+        return [.. shells.All().Where(s => !s.Found).Select(s => $"shell {s.ConfigValue} ({s.FullName}) not found{(s.Note is null ? "" : $" — {s.Note}")}")];
     }
 
     public string Init(string projectFolder)
@@ -59,7 +59,8 @@ public sealed class SandboxEngine : IEngine
         var (config, warnings) = Refuse(() => ConfigLoader.Load(sandbox));
 
         string shellExe = shells.Find(config.Shell)
-            ?? throw new StartRefused($"shell {ShellCatalog.ConfigValue(config.Shell)} ({ShellCatalog.FullName(config.Shell)}) not found");
+            ?? throw new StartRefused($"shell {ShellCatalog.ConfigValue(config.Shell)} ({ShellCatalog.FullName(config.Shell)}) not found"
+                + (shells.NotFoundNote(config.Shell) is { } note ? $" — {note}" : ""));
         ushort? placeholderPort = config.Network == NetworkPreset.ClaudeApiOnly ? (ushort)1 : null;
         var spec = ContainerSpecBuilder.Build(config, entry.Profile, host.Install, shellExe, placeholderPort);
         if (!spec.IsReadable(shellExe))

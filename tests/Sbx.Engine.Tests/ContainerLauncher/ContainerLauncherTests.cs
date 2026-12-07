@@ -82,15 +82,39 @@ public class ContainerLauncherTests
         Assert.Contains("BaseContainer", e.Message);
     }
 
-    [Fact]
-    public void UnsupportedPlatformOrServerThrowsNotSupportedHostNamingTheRequirement()
+    static readonly Func<(bool, string?, IReadOnlyList<string>)> MxcOk = () => (true, null, ["ProcessContainer"]);
+
+    [Theory]
+    [InlineData(26100, 9278)]
+    [InlineData(26200, 9278)]
+    [InlineData(26300, 9550)]
+    [InlineData(28000, 2804)]
+    [InlineData(26300, 9974)]
+    public void EachReleasesMinimumBuildPasses(int build, int ubr) =>
+        ContainerPlatform.Check(MxcOk, () => "Client", () => (build, ubr));
+
+    [Theory]
+    [InlineData(26100, 9277)]
+    [InlineData(26200, 9277)]
+    [InlineData(26300, 9549)]
+    [InlineData(28000, 2803)]
+    [InlineData(22631, 9999)]
+    [InlineData(26657, 1002)]
+    public void BuildsBelowTheMinimumOrNotInTheTableFailNamingTheRequirement(int build, int ubr)
     {
-        var e = Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(() => (false, "no PSEC", []), () => "Client"));
-        Assert.Contains("26100.9278", e.Message);
+        var e = Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(MxcOk, () => "Client", () => (build, ubr)));
+        Assert.Contains($"{build}.{ubr}", e.Message);
+        Assert.Contains("26300.9550", e.Message);
+    }
+
+    [Fact]
+    public void ServerOrNoProcessContainerFailNamingTheRequirement()
+    {
+        Assert.Contains("26100.9278", Assert.Throws<NotSupportedHost>(() =>
+            ContainerPlatform.Check(MxcOk, () => "Server", () => (26100, 9300))).Message);
+        var e = Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(() => (false, "no PSEC", []), () => "Client", () => (26100, 9300)));
         Assert.Contains("no PSEC", e.Message);
-        Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(() => (true, null, ["IsolationSession"]), () => "Client"));
-        Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(() => (true, null, ["ProcessContainer"]), () => "Server"));
-        ContainerPlatform.Check(() => (true, null, ["ProcessContainer"]), () => "Client");
+        Assert.Throws<NotSupportedHost>(() => ContainerPlatform.Check(() => (true, null, ["IsolationSession"]), () => "Client", () => (26100, 9300)));
     }
 
     [Fact]
