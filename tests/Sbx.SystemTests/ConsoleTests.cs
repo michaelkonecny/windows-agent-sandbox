@@ -1,6 +1,6 @@
 namespace Sbx.SystemTests;
 
-/// <summary>S53–S62: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
+/// <summary>S53–S62, S76: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
 public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
 {
     public static TheoryData<string> Shells => Shell.Names;
@@ -95,6 +95,19 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         Thread.Sleep(500);
         c.Line(shell.WidthQuery());
         c.Expect(@"\b123\b");
+        Exit(c);
+    }
+
+    [Theory, MemberData(nameof(Shells))]
+    public void S76_ThePromptShowsTheSandboxName(string name)
+    {
+        var (project, shell) = Project(name);
+        string folder = Path.GetFileName(project);   // unique per test, so the sandbox name is the folder name
+        var c = Console(project);
+        c.Line("sbx start");
+        c.ExpectText($"(sbx:{folder}) ", SbxCli.SessionLimit);
+        c.Line(shell.Print("SBX_SANDBOX"));
+        c.Expect($@"^SBX_SANDBOX={System.Text.RegularExpressions.Regex.Escape(folder)}\s*$");
         Exit(c);
     }
 
