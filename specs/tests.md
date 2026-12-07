@@ -190,7 +190,8 @@ Through the proxy — `claude-api-only`:
 
 - E32. Kinds, config values and full names match the spec's Shell table.
 - E33. Command lines: git-bash → `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; others → their executable. Attach mode: git-bash VT relay, others inherit.
-- E34. Lookup (fake filesystem): `pwsh` in Program Files or from the Store; not installed → not found.
+- E34. Lookup (fake filesystem): `pwsh` in Program Files or on `PATH`; only the Store install (app execution alias, or a path under `WindowsApps`) → not found, flagged as the Store install; not installed → not found.
+- E72. Platform: each release's minimum build.UBR passes, one UBR below fails, a build not in the table fails, Windows Server fails, MXC reporting no ProcessContainer fails — each naming the requirement.
 
 ### Bundle
 
