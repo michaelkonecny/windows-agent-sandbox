@@ -1,3 +1,4 @@
+using System.Text;
 using Sbx.Engine;
 
 namespace Sbx.Engine.Tests.Shells;
@@ -34,18 +35,48 @@ public class ShellCatalogTests
             @"""C:\tools\sbx\git\usr\bin\ptybridge.exe"" ""C:\tools\sbx\git\usr\bin\bash.exe"" --login",
             ShellCatalog.CommandLine(ShellKind.GitBash, Install.BashExe, Install));
         Assert.Equal(AttachMode.VtRelay, ShellCatalog.Attach(ShellKind.GitBash));
-        Assert.Equal("1", ShellCatalog.Variables(ShellKind.GitBash)["CHERE_INVOKING"]);
+        Assert.Equal("1", ShellCatalog.Variables(ShellKind.GitBash, "app", null)["CHERE_INVOKING"]);
+    }
+
+    [Fact]
+    public void CmdRunsItsExecutableOnTheInheritedConsole()
+    {
+        const string exe = @"C:\Windows\System32\cmd.exe";
+        Assert.Equal($"\"{exe}\"", ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install));
+        Assert.Equal(AttachMode.Inherit, ShellCatalog.Attach(ShellKind.Cmd));
+        Assert.Equal([Path.GetDirectoryName(exe)!], ShellCatalog.Folders(ShellKind.Cmd, exe, Install));
     }
 
     [Theory]
-    [InlineData(ShellKind.Cmd, @"C:\Windows\System32\cmd.exe")]
     [InlineData(ShellKind.PowerShell, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")]
     [InlineData(ShellKind.Pwsh, @"C:\Program Files\PowerShell\7\pwsh.exe")]
-    public void OtherShellsRunTheirExecutableOnTheInheritedConsole(ShellKind kind, string exe)
+    public void PowerShellsRunTheirExecutableWithThePromptWrapperOnTheInheritedConsole(ShellKind kind, string exe)
     {
-        Assert.Equal($"\"{exe}\"", ShellCatalog.CommandLine(kind, exe, Install));
+        string line = ShellCatalog.CommandLine(kind, exe, Install);
+        string prefix = $"\"{exe}\" -NoExit -EncodedCommand ";
+        Assert.StartsWith(prefix, line);
+        string script = Encoding.Unicode.GetString(Convert.FromBase64String(line[prefix.Length..]));
+        Assert.Contains("$function:prompt", script);                         // wraps the prompt the profiles left
+        Assert.Contains("function global:prompt", script);
+        Assert.Contains("\"(sbx:$env:SBX_SANDBOX) \"", script);              // the name read at prompt time, never pasted into code
         Assert.Equal(AttachMode.Inherit, ShellCatalog.Attach(kind));
-        Assert.Empty(ShellCatalog.Variables(kind));
+        Assert.Empty(ShellCatalog.Variables(kind, "app", null));
         Assert.Equal([Path.GetDirectoryName(exe)!], ShellCatalog.Folders(kind, exe, Install));
+    }
+
+    [Theory]
+    [InlineData("app", null, "(sbx:app) $P$G")]
+    [InlineData("app", "$N$G", "(sbx:app) $N$G")]
+    [InlineData("a$b (ci.json)", null, "(sbx:a$$b (ci.json)) $P$G")]
+    public void CmdPromptIsTheTagPlusTheLogonPrompt(string name, string? logonPrompt, string expected) =>
+        Assert.Equal(expected, ShellCatalog.Variables(ShellKind.Cmd, name, logonPrompt)["PROMPT"]);
+
+    [Fact]
+    public void GitBashPromptCommandTagsPs1FromTheVariableNotTheName()
+    {
+        string command = ShellCatalog.Variables(ShellKind.GitBash, @"C:\code\$app", null)["PROMPT_COMMAND"];
+        Assert.Contains("${SBX_SANDBOX}", command);
+        Assert.DoesNotContain("$app", command);
+        Assert.Contains("\"(sbx:\"*", command);                               // skips a PS1 already tagged
     }
 }

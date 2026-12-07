@@ -30,9 +30,39 @@ public class EnvironmentBuilderTests
     static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null) =>
         new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []);
 
-    static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe") =>
+    static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
+        IReadOnlyDictionary<string, string>? logon = null) =>
         EnvironmentBuilder.Build(env ?? EnvironmentBuilder.Resolve(c, _ => null, _ => null), Profile,
-            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, Logon);
+            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, "app (ci.json)", logon ?? Logon);
+
+    [Theory]
+    [InlineData(ShellKind.Cmd, "PROMPT")]
+    [InlineData(ShellKind.GitBash, "PROMPT_COMMAND")]
+    [InlineData(ShellKind.PowerShell, null)]
+    [InlineData(ShellKind.Pwsh, null)]
+    public void SandboxNameAndPromptVariablesPerShell(ShellKind shell, string? promptVariable)
+    {
+        var env = Build(Config(shell));
+        Assert.Equal("app (ci.json)", env["SBX_SANDBOX"]);
+        foreach (string v in new[] { "PROMPT", "PROMPT_COMMAND" })
+            Assert.Equal(v == promptVariable, env.ContainsKey(v));
+    }
+
+    [Fact]
+    public void CmdPromptKeepsTheLogonPrompt()
+    {
+        var logon = new Dictionary<string, string>(Logon, StringComparer.OrdinalIgnoreCase) { ["PROMPT"] = "$N$G" };
+        Assert.Equal("(sbx:app (ci.json)) $N$G", Build(Config(), logon: logon)["PROMPT"]);
+    }
+
+    [Fact]
+    public void ConfigEnvironmentOverridesTheSandboxNameAndPrompt()
+    {
+        var config = Config(env: new() { ["SBX_SANDBOX"] = new EnvValue.Literal("mine"), ["PROMPT"] = new EnvValue.Literal("$G") });
+        var env = Build(config);
+        Assert.Equal("mine", env["SBX_SANDBOX"]);
+        Assert.Equal("$G", env["PROMPT"]);
+    }
 
     [Fact]
     public void StartsFromTheLogonBlockNotTheProcessEnvironment()
