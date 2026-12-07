@@ -2,7 +2,7 @@
 
 Usage: python tools/build_ptybridge.py [--msys2 C:\\msys64] [--out artifacts/ptybridge/ptybridge.exe]
 
-At run time ptybridge uses the Git bundle's patched msys-2.0.dll (same ABI as MSYS2's runtime).
+At run time ptybridge uses the Git bundle's msys-2.0.dll (same ABI as MSYS2's runtime).
 """
 
 import argparse
