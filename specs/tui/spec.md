@@ -1,7 +1,7 @@
 # TUI — Spec
 
 Status: draft
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 ## Goal
 
@@ -43,6 +43,7 @@ Every CLI command has a TUI action, and the TUI uses the CLI's words for states,
 - Exit: Ctrl+C quits from any screen. With unsaved config changes, show the unsaved-changes confirm first (see Confirm dialog).
 - Refresh: every 2 s, reload the list, each sandbox's state and the open config file — picks up changes made by the CLI, by hand or by sessions ending. Leave focus, input fields and unsaved edits alone.
 - Long engine calls (install, remove, uninstall): show a progress line; keep the screen responsive.
+- Scrolling: the main screen's rows and Sandbox settings scroll to keep the selection in view. While more lies above or below the visible part, show `▲ more` / `▼ more` at the right edge of its first / last visible row.
 
 ### Start
 
