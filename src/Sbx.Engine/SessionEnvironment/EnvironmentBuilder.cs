@@ -43,12 +43,13 @@ public static class EnvironmentBuilder
         return new ResolvedEnvironment(values);
     }
 
+    /// <summary><paramref name="sandboxName"/>: spec, Sandbox name — for <c>SBX_SANDBOX</c> and the prompt.</summary>
     public static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
-        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort) =>
-        Build(env, p, spec, shell, shellExecutable, install, proxyPort, LogonEnvironment.ForCurrentUser());
+        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName) =>
+        Build(env, p, spec, shell, shellExecutable, install, proxyPort, sandboxName, LogonEnvironment.ForCurrentUser());
 
     internal static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
-        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, IReadOnlyDictionary<string, string> logon)
+        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, IReadOnlyDictionary<string, string> logon)
     {
         var e = new Dictionary<string, string>(logon, StringComparer.OrdinalIgnoreCase);
 
@@ -91,7 +92,8 @@ public static class EnvironmentBuilder
 
         e["CLAUDE_CONFIG_DIR"] = p.ClaudeConfig;
         e["CLAUDE_CODE_GIT_BASH_PATH"] = install.BashExe;
-        foreach (var (name, value) in ShellCatalog.Variables(shell)) e[name] = value;
+        e["SBX_SANDBOX"] = sandboxName;
+        foreach (var (name, value) in ShellCatalog.Variables(shell, sandboxName, logon.GetValueOrDefault("PROMPT"))) e[name] = value;
 
         foreach (var (name, value) in env.Values) e[name] = value;
         return e;
