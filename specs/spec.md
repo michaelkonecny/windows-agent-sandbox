@@ -319,7 +319,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Name lookups may leave the sandbox under every preset: Windows resolves names in its DNS Client service, outside the container, so data encoded in a looked-up name (`<data>.example.com`) can reach that domain's DNS server. Not verified.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
-- Windows PowerShell 5.1's `Invoke-WebRequest` / `Invoke-RestMethod` ignore the proxy under `claude-api-only` (.NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY`) and fail; pass `-Proxy $env:HTTPS_PROXY`, or use pwsh.
+- Windows PowerShell 5.1's own web cmdlets (`Invoke-WebRequest`, `Invoke-RestMethod`) don't pick up the proxy under `claude-api-only` — .NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY` — so without `-Proxy $env:HTTPS_PROXY` they fail. With it they work; tools run from 5.1 (curl, git) use the proxy as usual. pwsh needs no flag.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
