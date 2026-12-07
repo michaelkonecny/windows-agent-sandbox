@@ -433,10 +433,11 @@ The modules each change should touch — if one touches more, revisit the split:
 
 ## Open decisions
 
-- Terminal.Gui v2 hand-over: the API for releasing the terminal to a session and taking it back (Textual's `App.suspend()` equivalent) — verify against v2.
+None.
 
 ## Settled decisions
 
+- Terminal.Gui v2 hand-over: no suspend API is needed — stop the app (`RequestStop`), dispose it (the terminal is restored), run the session on the bare console, then create a new app on the same TUI state. Keys typed meanwhile are flushed before the session. Verified by S64 on the VM (2026-12-07).
 - TUI tests (spike 2026-12-07, Terminal.Gui 2.6.0): `Application.Create(VirtualTimeProvider)`, `Init("ansi")`, `Driver.SetScreenSize(80, 24)`, `Begin(root)`; keys via `InjectKey`; screen text via `Driver.ToString()`. Re-set the size before each read — the ANSI driver's size monitor resizes otherwise. Timeouts don't fire without `Run`, so the TUI takes a scheduler the tests advance by hand. Keys reach the focused view first, then bubble up to the window.
 - CLI argument parsing: `System.CommandLine` 2.0.15.
 - PSReadLine history: works in the sandbox profile (`AppData\Roaming\...\ConsoleHost_history.txt`, S54); no workaround.
