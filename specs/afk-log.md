@@ -4,6 +4,10 @@ Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows
 
 - Your answers just before leaving: refuse Store pwsh; research the build list. Done in the spec (commit "spec: store pwsh…"): MXC's os-version table adds 26H2 26300.9550+ (this VM, 26300.9974, passes); the platform check now requires build.UBR from the table *and* MXC reporting ProcessContainer.
 - Store pwsh: treated as not found; install warning and start error name the MSI install. tests.md E34 reworded, E72 added (platform table).
+- Phase 6 system tests: the suite runs from the newest `artifacts/sbx-*.zip`; repackaged before each run after engine changes. pwsh cases skip on this VM (only Store pwsh) — not installing the MSI, that's a machine-wide change.
+- Piped sessions end with `exit 0`, not `exit` — cmd's bare `exit` passes on the last probe's errorlevel (e.g. a DENIED `findstr`).
+- git-bash's profile aliases `ls` to `ls -F` (`usr/`); listing probes call `command ls`.
+- Seen twice in one run, not reproduced since (30 sequential git-bash sessions, then a clean full-suite run): a git-bash session exiting `0xC0000142` (DLL init failed) with no output. Results now carry the session's sbx log on failure, and the suite copies logs to `artifacts/system-test-logs/` before uninstalling. Watching for it.
 
 # AFK log — 2026-10-02, 3 h window (user-per-sbx phase 6 verification)
 

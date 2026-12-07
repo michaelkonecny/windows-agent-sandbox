@@ -99,9 +99,21 @@ public sealed class SystemSuite : IDisposable
         return path;
     }
 
+    /// <summary>Copies sbx's session logs to <c>artifacts\system-test-logs\&lt;time&gt;</c> — uninstall deletes them.</summary>
+    static void KeepLogs()
+    {
+        string logs = Path.Combine(DataFolder, "logs");
+        string? repo = Repo.Root();
+        if (repo is null || !Directory.Exists(logs)) return;
+        string keep = Directory.CreateDirectory(Path.Combine(repo, "artifacts", "system-test-logs", DateTime.Now.ToString("yyyyMMdd-HHmmss"))).FullName;
+        foreach (string f in Directory.EnumerateFiles(logs)) File.Copy(f, Path.Combine(keep, Path.GetFileName(f)));
+        Console.Error.WriteLine($"=== sbx session logs kept in {keep}");
+    }
+
     public void Dispose()
     {
         if (Root.Length == 0) return;
+        KeepLogs();
         try { if (File.Exists(Sbx.Exe)) Sbx.Run(Root, "uninstall"); }
         finally
         {

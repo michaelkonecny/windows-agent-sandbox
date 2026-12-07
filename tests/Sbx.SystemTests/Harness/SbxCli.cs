@@ -34,6 +34,7 @@ public sealed class SbxCli(string exe)
                 else psi.Environment[k] = v;
             }
 
+        var started = DateTime.UtcNow;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
@@ -51,7 +52,17 @@ public sealed class SbxCli(string exe)
             Assert.Fail($"sbx {string.Join(' ', args)} ran longer than {SessionLimit.TotalSeconds} s\n--- stdout so far:\n{(stdout.IsCompleted ? Vt.Strip(stdout.Result) : "")}");
         }
         p.WaitForExit();
-        return new SbxResult(args, p.ExitCode, stdout.Result, stderr.Result);
+        return new SbxResult(args, p.ExitCode, stdout.Result, stderr.Result) { Log = SessionLog(args, started) };
+    }
+
+    /// <summary>The log of the session a <c>start</c> just ran: the newest session log written since it began.</summary>
+    internal static string? SessionLog(string[] args, DateTime started)
+    {
+        string logs = Path.Combine(SystemSuite.DataFolder, "logs");
+        if (args.Length == 0 || args[0] != "start" || !Directory.Exists(logs)) return null;
+        var newest = new DirectoryInfo(logs).EnumerateFiles("session-*.log")
+            .Where(f => f.LastWriteTimeUtc >= started).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+        return newest is null ? null : File.ReadAllText(newest.FullName);
     }
 
     /// <summary>One piped session: the shell's preamble, <paramref name="lines"/>, then <c>exit 0</c>.</summary>
