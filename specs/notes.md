@@ -31,7 +31,6 @@ Sections below this one are from the earlier Python implementation; kept for his
 ## Follow-ups (C# rewrite)
 
 - TUI Sandbox settings scrolls with focus but shows no scroll indicator.
-- TUI drops `PrepareStart` warnings (e.g. a mount target outside `@profile/`) that `sbx start` prints.
 
 - git-bash prompt shows `MSYS` (MSYSTEM unset); set `MSYSTEM=UCRT64` in the shell variables?
 - ptybridge: EOF on piped stdin doesn't end bash — piped scripts must end with `exit`.

@@ -187,7 +187,11 @@ internal sealed class Tui(IEngine engine, ISessionHost host, ITuiScheduler sched
 
     void HandOver(SandboxRef sandbox, StartPlan plan) =>
         host.HandOver(
-            () => Engine.RunSession(plan, CancellationToken.None),
+            () =>
+            {
+                foreach (string w in plan.Warnings) Console.Error.WriteLine($"warning: {w}");   // on the bare console, as sbx start does
+                return Engine.RunSession(plan, CancellationToken.None);
+            },
             code =>
             {
                 Busy = false;
