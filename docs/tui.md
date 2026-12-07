@@ -22,7 +22,7 @@ Lists your sandboxes, most recently started first, with their state: `running (<
 
 The list refreshes every 2 seconds, so changes made from the CLI or by sessions ending show up on their own.
 
-Rows show each sandbox's [sandbox name](cli.md#sandbox-name): the folder name; the full path when two folders share a name; plus the config file's name when several sandboxes share the folder.
+Rows show each sandbox's name: the folder name; the full path when two folders share a name; plus the config file's name when several sandboxes share the folder.
 
 ## Starting a session
 
