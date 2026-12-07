@@ -22,7 +22,7 @@ Harness:
 - Install: unzip the build's zip into a temp install folder, run its `sbx install`; every test drives that `sbx.exe` as a subprocess.
 - Probe — a shell command run inside a sandbox that prints one line, `PROBE <id> OK` or `PROBE <id> DENIED`. Assert on probe lines only.
 - Session — one `sbx start` with a probe script piped to stdin, ending with `exit`.
-- Probe tools: shell built-ins plus `curl.exe` (in `System32`). Network probes reach `host:443` through the proxy (or directly) and speak plain HTTP; any HTTP status proves the connection. Windows-native TLS has its own tests (S47–S49).
+- Probe tools: shell built-ins plus `curl.exe` (in `System32`). Network probes reach `host:443` through the proxy (or directly) over TLS without certificate checks (`-k`; the proxy wants a ClientHello whose SNI names the host); any HTTP status proves the connection. Certificate validation has its own tests (S47–S49).
 - Shells: tests marked "per shell" run for `git-bash` (always present — the Git bundle), `cmd`, `powershell`, `pwsh`; skip `pwsh` when not installed, saying so.
 - Fixtures: projects `sbxsys-a`, `sbxsys-b` under a temp folder, each with `secret.txt` holding a unique token, plus a sibling folder `sbxsys-sibling` with a file; host secret `~\sbxsys-host-secret.txt`, mounted nowhere.
 - Console session — `cmd.exe` hosted in a ConPTY the test creates; keystrokes written as VT bytes (`\r` Enter, `\x7f` Backspace, `ESC [ A` Up, `\t` Tab, `\x03` Ctrl+C); screen text = output with VT stripped, raw stream kept. Host prompt `HOST$G`; sandbox prompt set to `SBX>` right after entry.
@@ -97,7 +97,7 @@ Rules:
 - S45. [system] From a `claude-api-only` session of A, `curl -x` to the proxy port of a session of B → fails.
 - S46. [system] Host process reaches `example.com` while sandboxes run.
 - S47. [system] `claude-api-only`, System32 `curl.exe`, strict revocation, no proxy flag → `api.anthropic.com` gives an HTTP status; `example.com` → refused.
-- S48. [system] `claude-api-only`, PowerShell `Invoke-WebRequest` without `-Proxy` → `api.anthropic.com` gives an HTTP status; `example.com` → refused; with `none` → fails.
+- S48. [system] `claude-api-only`, pwsh `Invoke-WebRequest` without `-Proxy` → `api.anthropic.com` gives an HTTP status; `example.com` → refused; with `none` → fails. Windows PowerShell 5.1 without `-Proxy` → fails (known limitation); with `-Proxy $env:HTTPS_PROXY` → `api.anthropic.com` gives an HTTP status.
 - S49. [system] `all`, Git (Schannel) → `git ls-remote https://github.com/git/git HEAD` lists a hash.
 
 Direct routes — under `none` and `claude-api-only`:

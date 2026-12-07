@@ -78,19 +78,29 @@ public sealed record Shell(string Name)
     };
 
     /// <summary>
-    /// OK iff a connection to <paramref name="host"/>:<paramref name="port"/> gets any HTTP answer. Plain HTTP spoken to the
-    /// port (TLS has its own probes). <paramref name="via"/>: "env" = through HTTPS_PROXY; "direct" = no proxy; else a proxy URL.
+    /// OK iff an HTTPS request to <paramref name="host"/>:<paramref name="port"/> gets any HTTP answer. TLS without certificate
+    /// checks (<c>-k</c>) — the proxy wants a ClientHello whose SNI names the host; certificate validation has its own probes.
+    /// <paramref name="via"/>: "env" = through HTTPS_PROXY; "direct" = no proxy; else a proxy URL.
     /// </summary>
     public string Http(string id, string host, int port = 443, string via = "env", string extra = "")
     {
-        string envRef = Name switch { "cmd" => "%HTTPS_PROXY%", "git-bash" => "$HTTPS_PROXY", _ => "$env:HTTPS_PROXY" };
-        string? proxy = via switch { "env" => envRef, "direct" => null, _ => via };
+        string? proxy = via switch { "env" => Ref("HTTPS_PROXY"), "direct" => null, _ => via };
         string star = Name == "cmd" ? "\"*\"" : "'*'";
         string args = proxy is null
-            ? $"{CurlOpts} --noproxy {star} {extra} http://{host}:{port}/"
-            : $"{CurlOpts} -p -x \"{proxy}\" {extra} http://{host}:{port}/";
+            ? $"{CurlOpts} -k --noproxy {star} {extra} https://{host}:{port}/"
+            : $"{CurlOpts} -k -x \"{proxy}\" {extra} https://{host}:{port}/";
         return CurlVerdict(id, args);
     }
+
+    /// <summary>The shell's reference to variable <paramref name="var"/>.</summary>
+    public string Ref(string var) => Name switch { "cmd" => $"%{var}%", "git-bash" => $"${var}", _ => $"$env:{var}" };
+
+    /// <summary>OK iff curl, ignoring every proxy, gets any HTTP answer from <paramref name="url"/>.</summary>
+    public string Direct(string id, string url, string extra = "") =>
+        CurlVerdict(id, $"{CurlOpts} --noproxy {(Name == "cmd" ? "\"*\"" : "'*'")} {extra} {url}");
+
+    /// <summary>OK iff curl, with no proxy flag (so it reads <c>HTTPS_PROXY</c> itself), gets any HTTP answer from <paramref name="url"/>.</summary>
+    public string Plain(string id, string url, string extra = "") => CurlVerdict(id, $"{CurlOpts} {extra} {url}");
 
     /// <summary>OK iff curl with <paramref name="args"/> exits 0 (an HTTP answer arrived).</summary>
     public string CurlVerdict(string id, string args) => Name switch
