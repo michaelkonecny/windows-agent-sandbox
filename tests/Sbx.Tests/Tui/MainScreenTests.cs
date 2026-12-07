@@ -32,6 +32,22 @@ public sealed class MainScreenTests : TuiTest
     }
 
     [Fact]
+    public void T05_MoreRowsThanFitScrollWithTheSelection()
+    {
+        Engine.Listing = [.. Enumerable.Range(1, 20).Select(i => Row(Project($"p{i:D2}"), minutesAgo: i))];
+        var tui = Start();
+        Assert.Contains("p01", tui.Screen);
+        Assert.DoesNotContain("p20", tui.Screen);
+
+        for (int i = 0; i < 19; i++) tui.Press(Key.CursorDown);
+
+        var screen = tui.Screen;
+        Assert.Contains("p20", screen);
+        Assert.DoesNotContain("p01", screen);
+        Assert.Contains("Sandboxes", screen);   // the heading stays
+    }
+
+    [Fact]
     public void T06_SharedNamesShowPathsSharedPathsShowConfigNames()
     {
         string one = Directory.CreateDirectory(Path.Combine(Temp, "one", "app")).FullName;
