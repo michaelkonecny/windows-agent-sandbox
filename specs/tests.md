@@ -207,7 +207,7 @@ Through the proxy — `claude-api-only`:
 
 ### Bundle
 
-- E35. Install folder = the folder of `sbx.exe`; Git bundle paths under it; provenance file read.
+- E35. Install folder = the folder of `sbx.exe`; Git bundle paths under it; provenance file read (release tag, PortableGit checksum, runtime commit, patch).
 - E36. [integration] Install runs `post-install.bat` once and writes the install marker; a second install doesn't rerun it.
 
 ### ListingDenies
