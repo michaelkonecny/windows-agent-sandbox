@@ -14,6 +14,7 @@ Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows
 - TUI: `specs/tui/spec.md` still says `Status: draft`; implemented it anyway because the plan's phase 7 includes it. Logo only on Welcome and main (where the mockups show `SBX`). Dialogs are drawn inside the window (not nested app runs) so tests stay headless. Long names elide from the left on the main screen; long paths wrap elsewhere. Settings scroll with focus.
 - TUI hand-over: stop and dispose the app, run the session on the bare console, recreate the app. S64 proves it on the VM.
 - Layout baselines (L1–L5) are generated under `C:\sbxtui` so paths on screen are machine-independent; they're committed for your review (`tests/Sbx.Tests/Tui/Layouts`).
+- Final state: full system suite in one run on the VM — 143 passed, 0 failed, 42 skipped (36 pwsh: Store-only build; 6 IPv6: no host route), 12 min 44 s. Unit + integration: 350 passed. S64 rerun on the final zip: passed.
 - Seen twice in one run, not reproduced since (30 sequential git-bash sessions, then a clean full-suite run): a git-bash session exiting `0xC0000142` (DLL init failed) with no output. Results now carry the session's sbx log on failure, and the suite copies logs to `artifacts/system-test-logs/` before uninstalling. Watching for it.
 
 # AFK log — 2026-10-02, 3 h window (user-per-sbx phase 6 verification)
