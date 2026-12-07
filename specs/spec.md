@@ -129,7 +129,7 @@ Fail-safe by design — both layers default to "no network":
 
 If the proxy dies or a tool ignores the proxy settings, WFP blocks the traffic — no fallback to direct egress. Windows services that fetch on a caller's behalf (BITS, the WebDAV redirector) don't fetch for a sandbox under `none` or `claude-api-only`. Sandboxes with different presets run side by side; each session's proxy holds only that session's policy.
 
-Each proxied session gets MXC's per-container proxy setting (WinHTTP/WinINet, used by Windows' own HTTP stack and certificate revocation checks) and `HTTP_PROXY`/`HTTPS_PROXY` for tools with their own HTTP stack.
+Each proxied session gets MXC's per-container proxy setting (WinHTTP, used by Windows' own HTTP stack and certificate revocation checks) and `HTTP_PROXY`/`HTTPS_PROXY` for tools with their own HTTP stack. WinINet-based clients that read neither — Windows PowerShell 5.1's `Invoke-WebRequest` — go direct and are blocked (see Known limitations).
 
 ## Credentials
 
@@ -319,6 +319,7 @@ Accepted trade-offs, not bugs.
 - ICMP doesn't work in the sandbox (`ping` fails, whatever the preset).
 - Name lookups may leave the sandbox under every preset: Windows resolves names in its DNS Client service, outside the container, so data encoded in a looked-up name (`<data>.example.com`) can reach that domain's DNS server. Not verified.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
+- Windows PowerShell 5.1's `Invoke-WebRequest` / `Invoke-RestMethod` ignore the proxy under `claude-api-only` (.NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY`) and fail; pass `-Proxy $env:HTTPS_PROXY`, or use pwsh.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.

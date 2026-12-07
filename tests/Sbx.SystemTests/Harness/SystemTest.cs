@@ -21,6 +21,28 @@ public abstract partial class SystemTest(SystemSuite suite) : IDisposable
         return r;
     }
 
+    /// <summary>
+    /// A session of <paramref name="project"/> (its config's shell must be <paramref name="shell"/>: cmd or git-bash) left
+    /// running; returns once the shell runs commands. Finish it with <see cref="Finish"/>.
+    /// </summary>
+    protected RunningSbx Hold(string project, Shell shell)
+    {
+        string marker = shell.Calc(4111, 3) + (shell.Name == "cmd" ? " & echo." : "");   // cmd's set /a prints no newline
+        var s = Launch(project, string.Join(Newline(shell), shell.Preamble().Append(marker)) + Newline(shell), "start");
+        s.WaitForOutput("12333");
+        return s;
+    }
+
+    /// <summary>Types <paramref name="lines"/> and <c>exit 0</c> into a held session and waits for it to end.</summary>
+    protected static SbxResult Finish(RunningSbx s, Shell shell, params string[] lines)
+    {
+        s.Write(string.Join(Newline(shell), lines.Append("exit 0")) + Newline(shell));
+        s.CloseInput();
+        return s.Finish();
+    }
+
+    static string Newline(Shell shell) => shell.Name == "git-bash" ? "\n" : "\r\n";
+
     [GeneratedRegex(@"session \S+: sbx start PID (\d+), container PID (\d+|-), proxy port (\d+|-)")]
     private static partial Regex SessionLine();
 
