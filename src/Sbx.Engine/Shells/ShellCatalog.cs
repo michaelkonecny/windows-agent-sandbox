@@ -34,19 +34,34 @@ internal static class ShellCatalog
     public static AttachMode Attach(ShellKind kind) => kind == ShellKind.GitBash ? AttachMode.VtRelay : AttachMode.Inherit;
 
     /// <summary>The command line the container init starts; <paramref name="executable"/> as found by <see cref="ShellLocator"/>.</summary>
-    public static string CommandLine(ShellKind kind, string executable, InstallLayout install) => kind == ShellKind.GitBash
-        ? $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login"
-        : Quote(executable);
+    public static string CommandLine(ShellKind kind, string executable, InstallLayout install) => kind switch
+    {
+        ShellKind.GitBash => $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login",
+        ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedPromptWrapper}",
+        _ => Quote(executable),
+    };
+
+    /// <summary>Spec, Shell prompt: runs after the profiles load and wraps whatever <c>prompt</c> they left. Reads the name at prompt time.</summary>
+    const string PromptWrapper =
+        "$global:__sbxPrompt = $function:prompt; function global:prompt { \"(sbx:$env:SBX_SANDBOX) \" + (& $global:__sbxPrompt) }";
+
+    static readonly string EncodedPromptWrapper = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(PromptWrapper));
+
+    /// <summary>Spec, Shell prompt: tags PS1 before each prompt unless already tagged; the tag expands <c>SBX_SANDBOX</c>, so the name is never parsed as prompt escapes.</summary>
+    const string BashPromptCommand = "case \"$PS1\" in \"(sbx:\"*) ;; *) PS1='(sbx:${SBX_SANDBOX}) '\"$PS1\" ;; esac";
 
     /// <summary>Folders appended to the session's PATH.</summary>
     public static IReadOnlyList<string> Folders(ShellKind kind, string executable, InstallLayout install) => kind == ShellKind.GitBash
         ? [Path.Combine(install.GitRoot, "cmd"), Path.Combine(install.GitRoot, "ucrt64", "bin"), Path.Combine(install.GitRoot, "usr", "bin")]
         : [Path.GetDirectoryName(executable)!];
 
-    /// <summary>Shell-specific session variables.</summary>
-    public static IReadOnlyDictionary<string, string> Variables(ShellKind kind) => kind == ShellKind.GitBash
-        ? new Dictionary<string, string> { ["CHERE_INVOKING"] = "1" }
-        : new Dictionary<string, string>();
+    /// <summary>Shell-specific session variables, prompt variables included; <paramref name="logonPrompt"/> is the logon environment's <c>PROMPT</c>.</summary>
+    public static IReadOnlyDictionary<string, string> Variables(ShellKind kind, string sandboxName, string? logonPrompt) => kind switch
+    {
+        ShellKind.GitBash => new Dictionary<string, string> { ["CHERE_INVOKING"] = "1", ["PROMPT_COMMAND"] = BashPromptCommand },
+        ShellKind.Cmd => new Dictionary<string, string> { ["PROMPT"] = $"(sbx:{sandboxName.Replace("$", "$$")}) {logonPrompt ?? "$P$G"}" },
+        _ => new Dictionary<string, string>(),
+    };
 
     static string Quote(string path) => $"\"{path}\"";
 }
