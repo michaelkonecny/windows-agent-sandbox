@@ -40,7 +40,7 @@ No step needs elevation.
 
 ### Sandbox name
 
-What the TUI and a session's shell prompt call a sandbox. Never used to address one (see CLI). Derived from the history each time it's shown, not stored:
+What the TUI, a session's shell prompt and Claude Code's status line call a sandbox. Never used to address one (see CLI). Derived from the history each time it's shown, not stored:
 - Use the project folder's name.
 - Use the folder's full path instead when another sandbox's folder has the same name (case ignored).
 - Append the config file's name when several sandboxes share the folder: `app (ci.json)`, or `C:\code\app (ci.json)` when another folder is also named `app`.
@@ -257,6 +257,15 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 - git-bash: `PROMPT_COMMAND` puts the tag in front of `PS1` before each prompt, unless `PS1` already starts with it. The tag reads `$SBX_SANDBOX`, so the name is never parsed as prompt escapes. Needed because Git for Windows' `/etc/profile.d/git-prompt.sh` overwrites any inherited `PS1`. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no tag then.
 - powershell, pwsh: started with `-NoExit -EncodedCommand <script>`; after the profiles load, the script wraps the current `prompt` function. A `prompt` function defined later replaces the wrapper.
 
+#### Claude Code status line
+
+Claude Code's status line shows the same tag. Claude Code runs `statusLine.command` from its settings through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. At each session start, before the container spawns, sbx edits `settings.json` in the profile's Claude config folder (`CLAUDE_CONFIG_DIR`). The tag command is `printf '(sbx:%s) ' "$SBX_SANDBOX"`:
+- No file, or no `statusLine` → add `statusLine` `{ "type": "command", "command": <tag command> }`.
+- `statusLine.command` starts with the tag command → leave it.
+- Any other `statusLine.command` → `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
+- Leave the file untouched, with a warning in the session log, when it doesn't parse, `statusLine` has no string `command`, or the file or a folder on its way from the profile root is a link (hardlink, junction) — it may be a host file (see Mounts).
+- Keep every other key; write a temp file, then rename over.
+
 ### Session start sequence
 
 1. Start checks (see Start checks).
@@ -341,6 +350,7 @@ Accepted trade-offs, not bugs.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - Windows PowerShell 5.1's own web cmdlets (`Invoke-WebRequest`, `Invoke-RestMethod`) don't pick up the proxy under `claude-api-only` — .NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY` — so without `-Proxy $env:HTTPS_PROXY` they fail. With it they work; tools run from 5.1 (curl, git) use the proxy as usual. pwsh needs no flag.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
+- Claude Code's status line misses the sandbox tag in a project whose own `.claude/settings.json` or `.claude/settings.local.json` sets `statusLine` — those outrank the user settings sbx edits. It's blank, tag included, until the folder is trusted in Claude Code.
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
