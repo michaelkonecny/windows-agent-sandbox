@@ -30,11 +30,11 @@ Sections below this one are from the earlier Python implementation; kept for his
 
 ## Follow-ups (C# rewrite)
 
-- TUI Sandbox settings scrolls with focus but shows no scroll indicator.
+- TUI scroll markers (`▲ more` / `▼ more`): now in the TUI spec (General, Scrolling) and tui tests T40; not implemented yet.
 
 - git-bash prompt shows `MSYS` (MSYSTEM unset); set `MSYSTEM=UCRT64` in the shell variables?
 - ptybridge: EOF on piped stdin doesn't end bash — piped scripts must end with `exit`.
-- `Microsoft.Mxc.Sdk` 1.2.0 is out (pinned 1.1.0).
+- `Microsoft.Mxc.Sdk` 1.2.0 released 2026-12-04 (NuGet, stable; GitHub release 2026-12-05); we pin 1.1.0. Its ProcessContainer change: merged stdout/stderr pipes.
 - .NET 10 `Directory.Delete(recursive)` fails on junctions in-process; sbx and the tests use their own link-safe deletes.
 - Container init costs ~140 ms per start (median 292 ms vs 151 ms for bare cmd).
 - `HOMEDRIVE` / `HOMEPATH` are left as the host's (spec names neither).
