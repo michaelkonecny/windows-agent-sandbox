@@ -90,7 +90,7 @@ After install: show missing-shell warnings (if any) in a dialog, Enter or Esc di
 ```
 
 - Rows: the sandboxes in sbx's history, then orphaned profiles (profile folders without an entry — main spec, CLI); most recent start first.
-- Name a sandbox by its folder name; by its path when two share a name; add the config file's name when two share the path too (`C:\code\app (ci.json)`).
+- Name a sandbox by its folder name; by its path when another folder has the same name. Add the config file's name when several sandboxes share the folder (`app (ci.json)`, or `C:\code\app (ci.json)` when another folder is also named `app`).
 - States as in `sbx list`: `running (<n> sessions)`, `stopped`, `folder missing`, `orphan`.
 - Key hints follow the selected row: an orphaned profile offers only Del; `x` shows only on a running sandbox.
 
