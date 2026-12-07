@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Michael=20Kone=C4=8Dn=C3=BD?= <email@michaelkonecny.com>
+Date: Mon, 7 Dec 2026 22:49:19 +0100
+Subject: [PATCH] Cygwin: pty: don't give up on pseudo console when
+ HKCU\Console is unreadable
+
+setup_pseudoconsole() opens HKEY_CURRENT_USER\Console only to read
+ForceV2, which is 0 when the legacy console mode is enabled; that mode
+is known not to work with pseudo console. When the key cannot be opened
+at all, it returned false, silently.
+
+Inside an AppContainer (for example a process container of Microsoft's
+MXC sandbox, which Git for Windows supports since #148), opening
+HKEY_CURRENT_USER\Console is denied. Every native (non-Cygwin) console
+program started from a Cygwin pty then gets the pty's pipes instead of
+a pseudo console: [Console]::IsOutputRedirected is True, and full-screen
+console programs draw nothing and hang. CreatePseudoConsole() itself
+works in the container; granting the container read access to the key
+makes such programs work.
+
+Treat an unreadable key like a missing ForceV2 value, i.e. the default,
+non-legacy console mode.
+---
+ winsup/cygwin/fhandler/pty.cc | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/winsup/cygwin/fhandler/pty.cc b/winsup/cygwin/fhandler/pty.cc
+index b7b2d4442..b2a269454 100644
+--- a/winsup/cygwin/fhandler/pty.cc
++++ b/winsup/cygwin/fhandler/pty.cc
+@@ -3644,11 +3644,12 @@ fhandler_pty_slave::setup_pseudoconsole ()
+ {
+   /* If the legacy console mode is enabled, pseudo console seems
+      not to work as expected. To determine console mode, registry
+-     key ForceV2 in HKEY_CURRENT_USER\Console is checked. */
++     key ForceV2 in HKEY_CURRENT_USER\Console is checked. The key
++     may be unreadable (e.g. in an AppContainer, which is denied
++     HKEY_CURRENT_USER\Console); treat that like ForceV2 not being
++     set, i.e. not legacy, instead of giving up on pseudo console. */
+   reg_key reg (HKEY_CURRENT_USER, KEY_READ, L"Console", NULL);
+-  if (reg.error ())
+-    return false;
+-  if (reg.get_dword (L"ForceV2", 1) == 0)
++  if (!reg.error () && reg.get_dword (L"ForceV2", 1) == 0)
+     {
+       termios_printf ("Pseudo console is disabled "
+ 		      "because the legacy console mode is enabled.");

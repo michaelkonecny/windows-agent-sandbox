@@ -26,10 +26,12 @@ public sealed class BundleTests : IDisposable
         Assert.Null(BundleProvenance.Read(install));
         Directory.CreateDirectory(install.GitRoot);
         File.WriteAllText(install.Provenance, """
-            {"gitForWindowsTag":"v2.98.0-rc0.windows.1","portableGitSha256":"fc8b"}
+            {"gitForWindowsTag":"v2.98.0-rc0.windows.1","portableGitSha256":"fc8b","runtimeCommit":"2fa60dfe","runtimePatches":["0001-a.patch"]}
             """);
         var p = BundleProvenance.Read(install);
-        Assert.Equal(new BundleProvenance("v2.98.0-rc0.windows.1", "fc8b"), p);
+        Assert.NotNull(p);
+        Assert.Equal(("v2.98.0-rc0.windows.1", "fc8b", "2fa60dfe"), (p.GitForWindowsTag, p.PortableGitSha256, p.RuntimeCommit));
+        Assert.Equal(["0001-a.patch"], p.RuntimePatches);
     }
 
     [Fact]
