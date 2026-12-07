@@ -1,6 +1,8 @@
-"""Build the Git bundle: stock PortableGit (checksum-verified) + ptybridge.exe + provenance.
+"""Build the Git bundle: PortableGit (checksum-verified) + patched msys-2.0.dll + ptybridge.exe + provenance.
 
-Usage: python tools/build_bundle.py [--portable-git PATH] [--ptybridge PATH] [--out DIR]
+Usage: python tools/build_bundle.py [--portable-git PATH] [--runtime DIR] [--ptybridge PATH] [--out DIR]
+
+Run tools/build_runtime.py and tools/build_ptybridge.py first.
 
 Output: <out>/git/ — the folder sbx expects next to sbx.exe. Phases: fetch, verify, extract, overlay, provenance.
 """
@@ -57,6 +59,7 @@ def download(url: str, dest: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--portable-git", help=f"local {PORTABLE_GIT}; default: download to artifacts/cache")
+    ap.add_argument("--runtime", default=str(REPO / "artifacts" / "runtime"), help="tools/build_runtime.py output")
     ap.add_argument("--ptybridge", default=str(REPO / "artifacts" / "ptybridge" / "ptybridge.exe"))
     ap.add_argument("--out", default=str(REPO / "artifacts" / "bundle"))
     args = ap.parse_args()
@@ -74,6 +77,15 @@ def main() -> int:
     got = sha256(installer)
     if got != PORTABLE_GIT_SHA256:
         print(f"error: {installer} sha256 {got}, want {PORTABLE_GIT_SHA256}", file=sys.stderr)
+        return 1
+    runtime = Path(args.runtime)
+    runtime_dll, runtime_record = runtime / "msys-2.0.dll", runtime / "msys-runtime.json"
+    if not runtime_dll.exists() or not runtime_record.exists():
+        print(f"error: {runtime_dll} or its build record missing — run tools/build_runtime.py first", file=sys.stderr)
+        return 1
+    record = json.loads(runtime_record.read_text(encoding="utf-8"))
+    if sha256(runtime_dll) != record["dllSha256"]:
+        print(f"error: {runtime_dll} doesn't match its build record", file=sys.stderr)
         return 1
     ptybridge = Path(args.ptybridge)
     if not ptybridge.exists():
@@ -93,12 +105,15 @@ def main() -> int:
         return 1
 
     phase("overlay")
+    shutil.copy2(runtime_dll, git / "usr" / "bin" / "msys-2.0.dll")
     shutil.copy2(ptybridge, git / "usr" / "bin" / "ptybridge.exe")
 
     phase("provenance")
     provenance = {
         "gitForWindowsTag": GIT_TAG,
         "portableGitSha256": PORTABLE_GIT_SHA256,
+        "runtimeCommit": record["baseCommit"],
+        "runtimePatches": [p["name"] for p in record["patches"]],
     }
     (git / "sbx-bundle.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     print(f"bundle ready: {git}", flush=True)
