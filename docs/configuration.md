@@ -119,6 +119,8 @@ Every session also gets, without any config:
 - Read-only `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` and sbx's install folder.
 - Your user and system env vars as a fresh Windows logon would get them — not variables set only in the terminal you ran `sbx start` from.
 - For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile) and `CLAUDE_CODE_GIT_BASH_PATH`.
+- `SBX_SANDBOX` — the [sandbox name](cli.md#sandbox-name), for scripts and custom prompts (starship, oh-my-posh).
+- A prompt starting with `(sbx:<sandbox name>) ` in every shell.
 
 ## Several configs for one folder
 

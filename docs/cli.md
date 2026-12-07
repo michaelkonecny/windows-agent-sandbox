@@ -23,6 +23,16 @@ A sandbox is a project folder plus its config file — never a name.
 
 The same folder with another `--config` is another sandbox. Moving or renaming the project folder makes a new sandbox on its next start; the old one shows `folder missing` until you `sbx rm` it.
 
+## Sandbox name
+
+Role: what the TUI, the shell prompt and Claude Code's status line call a sandbox. Display only — commands never take it.
+
+- The project folder's name: `app`.
+- The full path instead, when another sandbox's folder has the same name: `C:\code\app`.
+- Plus the config file's name, when several sandboxes share the folder: `app (ci.json)`.
+
+A session keeps the name it started with; adding or removing other sandboxes changes it from the next start.
+
 ## Common options
 
 - `--verbose`, `-v` — also print the log to stderr. Every command logs to `%LOCALAPPDATA%\sbx\logs\sbx.log`.
@@ -62,6 +72,7 @@ In the session:
 - The shell runs in your terminal like it would outside: colours, Tab completion, history, full-screen programs (editors, Claude Code), window resizing.
 - Ctrl+C goes to the sandboxed program, not to sbx.
 - The shell starts in the project folder.
+- The prompt starts with `(sbx:<sandbox name>) `, so you can tell a sandboxed shell from a host one. A `PROMPT_COMMAND` set in your bash startup files, or a PowerShell `prompt` function defined after your profile loads, replaces the tag.
 - Exiting the shell ends the session; `sbx start` returns the shell's exit code.
 - Closing the terminal window ends the session and everything running in it, background jobs included.
 
