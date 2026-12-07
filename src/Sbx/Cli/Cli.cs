@@ -172,11 +172,10 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
     {
         foreach (var p in report.Profiles)
         {
-            string what = p.Ref is { } r ? $"sandbox {r.ProjectFolder}{(CliFormat.CustomConfig(r) is { } c ? $" (config {c})" : "")}" : $"orphaned profile {p.ProfileId}";
             if (p.Complete)
-                output.WriteLine($"removed {what}: deleted its profile ({CliFormat.Size(p.SizeBytes)}); {CliFormat.LoginsNotice}.");
+                output.WriteLine($"removed {CliFormat.Removed(p)}: deleted its profile ({CliFormat.Size(p.SizeBytes)}); {CliFormat.LoginsNotice}.");
             else
-                error.WriteLine($"error: {what}: {p.Failed.Count} item(s) could not be deleted (in use?), e.g. {p.Failed[0]}; run the command again");
+                error.WriteLine($"error: {CliFormat.RemoveIncomplete(p)}");
         }
         return report.Complete ? 0 : 1;
     }

@@ -29,6 +29,14 @@ internal static class CliFormat
     public static string Time(DateTimeOffset? t) =>
         t is { } v ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "never";
 
+    /// <summary>What a removed profile belonged to: <c>sandbox &lt;folder&gt; [(config …)]</c> or <c>orphaned profile &lt;id&gt;</c>.</summary>
+    public static string Removed(RemovedProfile p) =>
+        p.Ref is { } r ? $"sandbox {r.ProjectFolder}{(CustomConfig(r) is { } c ? $" (config {c})" : "")}" : $"orphaned profile {p.ProfileId}";
+
+    /// <summary>A remove that hit locked files (no <c>error:</c> prefix).</summary>
+    public static string RemoveIncomplete(RemovedProfile p) =>
+        $"{Removed(p)}: {p.Failed.Count} item(s) could not be deleted (in use?), e.g. {p.Failed[0]}; run the command again";
+
     /// <summary>The config path when it isn't the default one; null otherwise.</summary>
     public static string? CustomConfig(SandboxRef r) => r.ConfigPath is { } c && !Paths.Equal(c, SandboxRef.DefaultConfigPath(r.ProjectFolder)) ? c : null;
 }
