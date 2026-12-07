@@ -58,6 +58,25 @@ public sealed class SystemSuite : IDisposable
     public string HostSecretToken { get; } = "";
     public IReadOnlySet<string> MissingShells { get; } = new HashSet<string>();
 
+    Lazy<string>? tuiProbe;
+
+    /// <summary>The test app (tests.md, Harness), published self-contained on first use.</summary>
+    public string TuiProbe => (tuiProbe ??= new(PublishTuiProbe)).Value;
+
+    string PublishTuiProbe()
+    {
+        string project = Path.Combine(Repo.Root() ?? throw new InvalidOperationException("repository not found"), "tests", "Sbx.TuiProbe", "Sbx.TuiProbe.csproj");
+        string output = Path.Combine(Root, "tuiprobe");
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in new[] { "publish", project, "-c", "Release", "-r", "win-x64", "-o", output, "--nologo" }) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        string log = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        string exe = Path.Combine(output, "tuiprobe.exe");
+        if (p.ExitCode != 0 || !File.Exists(exe)) throw new InvalidOperationException($"publishing the test app failed:\n{log}");
+        return exe;
+    }
+
     public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx");
     public static string HostSecret => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sbxsys-host-secret.txt");
 

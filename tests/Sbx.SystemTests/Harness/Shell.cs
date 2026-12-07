@@ -92,6 +92,22 @@ public sealed record Shell(string Name)
         return CurlVerdict(id, args);
     }
 
+    /// <summary>OK iff <paramref name="command"/>'s output (stdout and stderr) contains <paramref name="text"/>, case ignored.</summary>
+    public string Outputs(string id, string command, string text) => Name switch
+    {
+        "cmd" => Verdict(id, $"{command} 2>&1 | findstr /i /c:\"{text}\" >nul"),
+        "git-bash" => Verdict(id, $"{command} 2>&1 | grep -qiF -- '{text}'"),
+        _ => $"if (((& {command} 2>&1) | Out-String) -like '*{text}*') {{ 'PROBE {id} OK' }} else {{ 'PROBE {id} DENIED' }}",
+    };
+
+    /// <summary>Runs the program at <paramref name="exe"/> (a Windows path).</summary>
+    public string Start(string exe) => Name switch
+    {
+        "cmd" => $"\"{exe}\"",
+        "git-bash" => $"'{Posix(exe)}'",
+        _ => $"& '{exe}'",
+    };
+
     /// <summary>The shell's reference to variable <paramref name="var"/>.</summary>
     public string Ref(string var) => Name switch { "cmd" => $"%{var}%", "git-bash" => $"${var}", _ => $"$env:{var}" };
 
