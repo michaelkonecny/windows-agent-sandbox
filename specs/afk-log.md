@@ -7,6 +7,13 @@ Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows
 - Phase 6 system tests: the suite runs from the newest `artifacts/sbx-*.zip`; repackaged before each run after engine changes. pwsh cases skip on this VM (only Store pwsh) — not installing the MSI, that's a machine-wide change.
 - Piped sessions end with `exit 0`, not `exit` — cmd's bare `exit` passes on the last probe's errorlevel (e.g. a DENIED `findstr`).
 - git-bash's profile aliases `ls` to `ls -F` (`usr/`); listing probes call `command ls`.
+- Network probes speak TLS (`curl -k`): the proxy (per spec) refuses a CONNECT without a ClientHello whose SNI names the host, so tests.md's "plain HTTP to :443" couldn't work. tests.md Harness updated.
+- Windows PowerShell 5.1's `Invoke-WebRequest` ignores the proxy (reads WinINet, not MXC's WinHTTP setting or `HTTPS_PROXY`) and is blocked under `claude-api-only`. No per-container fix (HKCU is shared with the host). Made it a known limitation in the spec and split S48 (pwsh bare works; 5.1 needs `-Proxy`). Please review — it's a spec change.
+- S50: msys `kill` across sandboxes says `couldn't open pid` (not `Permission denied` as tests.md had from the old design) and exits 0 anyway; the test accepts that wording and checks host-side that B's bash survives. Cygwin's fork/exec breaks Windows parent links, so B's bash PID comes from `/proc/$$/winpid`.
+- PSReadLine history lands in the sandbox profile (S54 checks it) — the architecture's open decision is settled, no workaround.
+- TUI: `specs/tui/spec.md` still says `Status: draft`; implemented it anyway because the plan's phase 7 includes it. Logo only on Welcome and main (where the mockups show `SBX`). Dialogs are drawn inside the window (not nested app runs) so tests stay headless. Long names elide from the left on the main screen; long paths wrap elsewhere. Settings scroll with focus.
+- TUI hand-over: stop and dispose the app, run the session on the bare console, recreate the app. S64 proves it on the VM.
+- Layout baselines (L1–L5) are generated under `C:\sbxtui` so paths on screen are machine-independent; they're committed for your review (`tests/Sbx.Tests/Tui/Layouts`).
 - Seen twice in one run, not reproduced since (30 sequential git-bash sessions, then a clean full-suite run): a git-bash session exiting `0xC0000142` (DLL init failed) with no output. Results now carry the session's sbx log on failure, and the suite copies logs to `artifacts/system-test-logs/` before uninstalling. Watching for it.
 
 # AFK log — 2026-10-02, 3 h window (user-per-sbx phase 6 verification)
