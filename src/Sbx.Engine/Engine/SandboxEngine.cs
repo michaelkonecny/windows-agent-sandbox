@@ -12,6 +12,7 @@ public sealed class SandboxEngine : IEngine
     readonly SessionRegistry sessions;
     readonly BundleInstaller bundle;
     readonly ShellLocator shells;
+    readonly UpdateCheck updates;
     readonly ILogger log;
 
     public SandboxEngine(ILoggerFactory logs) : this(EngineHost.Default(logs)) { }
@@ -23,6 +24,7 @@ public sealed class SandboxEngine : IEngine
         sessions = new SessionRegistry(host.Data);
         bundle = new BundleInstaller(host.Install, host.Data);
         shells = new ShellLocator(host.Install, host.ShellHost);
+        updates = new UpdateCheck(host.Data, host.Now);
         log = host.Logs.CreateLogger<SandboxEngine>();
     }
 
@@ -187,7 +189,7 @@ public sealed class SandboxEngine : IEngine
             log.LogInformation("uninstalling: deleting {Data}", host.Data.Root);
             dataRemoved = DeleteDataFolder();
         }
-        return new UninstallReport(removed, dataRemoved, host.Data.Root, host.Install.Folder);
+        return new UninstallReport(removed, dataRemoved, host.Data.Root, host.Install.Folder) { InstalledBySetup = InstalledBySetup };
     }
 
     public ConfigDocument OpenConfig(string configPath) => ConfigDocument.Open(configPath);
@@ -195,6 +197,57 @@ public sealed class SandboxEngine : IEngine
     public void SaveConfig(ConfigDocument doc) => doc.Save();
 
     public IReadOnlyList<ShellInfo> Shells() => shells.All();
+
+    static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
+
+    public bool InstalledBySetup => host.Releases.IsInstalled;
+
+    bool UpdateChecksOn => InstalledBySetup && host.Variable("SBX_NO_UPDATE_CHECK") != "1";
+
+    public string? UpdateNotice => UpdateChecksOn ? updates.Notice(host.Releases.CurrentVersion) : null;
+
+    public bool UpdateCheckDue => UpdateChecksOn && updates.Due;
+
+    public void CheckForUpdate()
+    {
+        if (!UpdateChecksOn) return;
+        try
+        {
+            updates.Started();
+            updates.Found(host.Releases.Latest(CheckTimeout));
+        }
+        catch (Exception e) { log.LogWarning(e, "update check failed"); }   // silent: the next due check tries again
+    }
+
+    public UpdateResult Update(Action<int> progress)
+    {
+        if (!InstalledBySetup) throw new SbxException("this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it");
+        string current = host.Releases.CurrentVersion ?? "?";
+        string? latest = host.Releases.Latest(TimeSpan.FromSeconds(30));
+        if (latest is null) return new UpdateResult(current, null);
+        int running = sessions.LiveAll().Count;
+        if (running > 0)
+            throw new SbxException($"{running} {(running == 1 ? "session" : "sessions")} running - end them first (sbx stop, or exit the shells)");
+        string downloaded = host.Releases.Download(progress);
+        updates.Found(downloaded);
+        log.LogInformation("updating {Current} -> {Latest}", current, downloaded);
+        host.Releases.ApplyAfterExit();
+        return new UpdateResult(current, downloaded);
+    }
+
+    public void AfterInstall()
+    {
+        UserPath.Add(host.UserPath, host.Install.Folder);
+        try { Install(); }
+        catch (Exception e) { log.LogWarning(e, "install step failed in the install hook; it runs again on first use"); }
+    }
+
+    public void BeforeUninstall()
+    {
+        var u = Uninstall();
+        if (!u.DataFolderRemoved) log.LogWarning("uninstall hook: data folder {Data} not fully removed", u.DataFolder);
+        UserPath.Remove(host.UserPath, host.Install.Folder);
+    }
 
     RemovedProfile RemoveEntry(SandboxEntry e) => RemoveProfile(e.Id, e.Ref);
 

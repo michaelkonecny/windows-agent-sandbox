@@ -12,5 +12,6 @@
     <PackageReference Include="Microsoft.Mxc.Sdk" />
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 </Project>

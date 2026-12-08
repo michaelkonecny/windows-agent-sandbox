@@ -23,4 +23,19 @@ public interface IEngine
     ConfigDocument OpenConfig(string configPath);
     void SaveConfig(ConfigDocument doc);
     IReadOnlyList<ShellInfo> Shells();
+
+    /// <summary>Installed by sbx-Setup.exe (distribution spec); false for dev builds and the test zip.</summary>
+    bool InstalledBySetup { get; }
+    /// <summary><c>sbx X is available ...</c> from the cached check, or null (also when checks are off).</summary>
+    string? UpdateNotice { get; }
+    /// <summary>The daily check is due (and checks are on).</summary>
+    bool UpdateCheckDue { get; }
+    /// <summary>Runs the update check now and caches its result; never throws.</summary>
+    void CheckForUpdate();
+    /// <summary><c>sbx update</c>: refuses when not installed by Setup or while sessions run; downloads and hands over to Velopack.</summary>
+    UpdateResult Update(Action<int> progress);
+    /// <summary>Setup's install hook: user <c>PATH</c> entry, then the install step (failure logged, never thrown).</summary>
+    void AfterInstall();
+    /// <summary>Uninstall hook: every sandbox and the data folder removed, then the user <c>PATH</c> entry.</summary>
+    void BeforeUninstall();
 }
