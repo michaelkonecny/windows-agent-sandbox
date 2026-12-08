@@ -34,7 +34,7 @@ A sandbox is a project folder plus its config file. Each `sbx start` opens a ses
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
 6. Uninstall — `sbx uninstall` removes every sandbox (as `sbx rm --all`) and sbx's data folder, then prints the install folder for the user to delete.
 
-sbx ships as a zip: unzip anywhere, run `sbx install`.
+sbx ships as a per-user `Setup.exe` that updates itself from GitHub Releases: see [distribution](distribution/spec.md).
 
 No step needs elevation.
 
@@ -184,7 +184,7 @@ Addressing: a sandbox is its project folder (`[path]`, default the current dir) 
 #### Start checks
 
 Run on every `sbx start`, before launching; each failure is a one-line error, non-zero exit, no session:
-- `sbx install` has run.
+- The install step has run — `sbx start` runs it itself when pending (see [distribution](distribution/spec.md), Install step on first use).
 - The config parses.
 - Every mount source exists (error names the mount).
 - The shell is found and readable in the sandbox.
@@ -356,7 +356,6 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
   - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
 - Git bundle follow-ups (stable release, upstream patch, CI, licences): see [architecture](architecture.md), Git bundle.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
-- MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
 
 ## Known limitations
