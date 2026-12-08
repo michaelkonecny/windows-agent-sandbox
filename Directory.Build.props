@@ -8,6 +8,9 @@
     <LangVersion>latest</LangVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Version>0.1.0</Version>
+    <!-- MAJOR.MINOR, bumped by hand. PATCH comes from tools/release.py (-p:Version=...); every other build is MAJOR.MINOR.0-dev. -->
+    <SbxMinorVersion>0.1</SbxMinorVersion>
+    <Version>$(SbxMinorVersion).0-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

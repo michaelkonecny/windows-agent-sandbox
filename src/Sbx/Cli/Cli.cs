@@ -27,7 +27,8 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         Argument<string> PathArg() => new("path") { Description = "Project folder (default: current folder)", DefaultValueFactory = _ => "." };
         Option<string?> ConfigOpt() => new("--config") { Description = @"Config file (default: <path>\.sandbox\config.json)" };
 
-        var install = new Command("install", "One-time setup (unprivileged)");
+        // install and uninstall: hidden — Setup's hooks do their job for users; kept for dev builds and the test zip (distribution spec, Hidden commands).
+        var install = new Command("install", "One-time setup (unprivileged)") { Hidden = true };
         install.SetAction(_ => Guard(Install));
         root.Add(install);
 
@@ -51,7 +52,7 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         rm.SetAction(r => Guard(() => r.GetValue(all) ? RemoveAll() : Remove(Address(r.GetValue(rmPath)!, r.GetValue(rmConfig)))));
         root.Add(rm);
 
-        var uninstall = new Command("uninstall", "Remove every sandbox and sbx's data folder");
+        var uninstall = new Command("uninstall", "Remove every sandbox and sbx's data folder") { Hidden = true };
         uninstall.SetAction(_ => Guard(Uninstall));
         root.Add(uninstall);
         return root;
@@ -164,7 +165,9 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         int code = Report(u.Removed);
         if (u.DataFolderRemoved) output.WriteLine($"removed sbx's data folder {u.DataFolder}.");
         else error.WriteLine($"error: could not remove sbx's data folder {u.DataFolder}; run `sbx uninstall` again");
-        output.WriteLine($"to finish, delete the install folder: {u.InstallFolder}");
+        output.WriteLine(u.InstalledBySetup
+            ? "to remove sbx itself: Settings > Apps > sbx > Uninstall"
+            : $"to finish, delete the install folder: {u.InstallFolder}");
         return u.DataFolderRemoved ? code : 1;
     }
 
