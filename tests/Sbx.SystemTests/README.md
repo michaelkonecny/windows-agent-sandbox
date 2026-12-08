@@ -2,9 +2,9 @@
 
 Black-box tests of what a user gets from the zip → `sbx install` → `sbx start`: every step drives the installed `sbx.exe` as a subprocess (or types it into a hosted console), with no fakes and no hand-made grants. Cases: `specs/tests.md`, System.
 
-Meant for an MXC-capable machine you don't mind sbx state being wiped on. The suite:
+Meant for an MXC-capable machine. Your own sandboxes survive a run. The suite:
 
-- wipes `%LOCALAPPDATA%\sbx` at start — every existing sandbox and profile
+- runs sbx with its own data folder, `SBX_DATA` = `%LOCALAPPDATA%\sbxsys`, wiped at start; `%LOCALAPPDATA%\sbx` is left alone
 - unzips the newest `artifacts/sbx-*.zip` (or `SBX_ZIP`) into a temp install folder and runs its `sbx install`
 - creates fixture projects in temp and a host secret, `~\sbxsys-host-secret.txt`
 - uninstalls sbx at the end, deletes the fixtures and the host secret

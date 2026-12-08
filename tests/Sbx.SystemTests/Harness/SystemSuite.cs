@@ -5,14 +5,14 @@ using System.Text.Json.Nodes;
 namespace Sbx.SystemTests;
 
 /// <summary>
-/// The installed tool and the fixtures, once per run. Opt-in (SBX_SYSTEM_TESTS=1): wipes %LOCALAPPDATA%\sbx (every
-/// existing sandbox and profile) at start, creates fixtures in temp and a host secret in ~, uninstalls at the end.
+/// The installed tool and the fixtures, once per run. Opt-in (SBX_SYSTEM_TESTS=1): creates fixtures in temp and a host
+/// secret in ~, runs sbx with its own data folder (SBX_DATA), uninstalls at the end. The user's %LOCALAPPDATA%\sbx is untouched.
 /// </summary>
 public sealed class SystemSuite : IDisposable
 {
-    public const string Notice =
-        "sbx system tests (SBX_SYSTEM_TESTS=1): wipe %LOCALAPPDATA%\\sbx (every existing sandbox and profile) at start, " +
-        "create fixtures in temp and a host secret in ~, uninstall at the end";
+    public static string Notice =>
+        "sbx system tests (SBX_SYSTEM_TESTS=1): create fixtures in temp and a host secret in ~, " +
+        $"run sbx with its own data folder {DataFolder} (SBX_DATA), uninstall at the end";
 
     readonly string? skip;
 
@@ -31,6 +31,7 @@ public sealed class SystemSuite : IDisposable
         Sbx = new SbxCli(Path.Combine(Install, "sbx.exe"));
 
         Wipe(DataFolder);
+        Environment.SetEnvironmentVariable("SBX_DATA", DataFolder);   // every sbx the suite starts inherits it, typed ones included
         var install = Sbx.Run(Root, "install");
         if (install.Code != 0)
         {
@@ -58,26 +59,30 @@ public sealed class SystemSuite : IDisposable
     public string HostSecretToken { get; } = "";
     public IReadOnlySet<string> MissingShells { get; } = new HashSet<string>();
 
-    Lazy<string>? tuiProbe;
+    Lazy<string>? tuiProbe, fakeClaude;
 
     /// <summary>The test app (tests.md, Harness), published self-contained on first use.</summary>
-    public string TuiProbe => (tuiProbe ??= new(PublishTuiProbe)).Value;
+    public string TuiProbe => (tuiProbe ??= new(() => Publish("Sbx.TuiProbe", "tuiprobe"))).Value;
 
-    string PublishTuiProbe()
+    /// <summary>The stand-in Claude's <c>claude.exe</c> (tests.md, Harness), published self-contained on first use, alone in its folder.</summary>
+    public string FakeClaude => (fakeClaude ??= new(() => Publish("Sbx.FakeClaude", "claude"))).Value;
+
+    string Publish(string projectName, string assembly)
     {
-        string project = Path.Combine(Repo.Root() ?? throw new InvalidOperationException("repository not found"), "tests", "Sbx.TuiProbe", "Sbx.TuiProbe.csproj");
-        string output = Path.Combine(Root, "tuiprobe");
+        string project = Path.Combine(Repo.Root() ?? throw new InvalidOperationException("repository not found"), "tests", projectName, projectName + ".csproj");
+        string output = Path.Combine(Root, assembly);
         var psi = new System.Diagnostics.ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string a in new[] { "publish", project, "-c", "Release", "-r", "win-x64", "-o", output, "--nologo" }) psi.ArgumentList.Add(a);
         using var p = System.Diagnostics.Process.Start(psi)!;
         string log = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
         p.WaitForExit();
-        string exe = Path.Combine(output, "tuiprobe.exe");
-        if (p.ExitCode != 0 || !File.Exists(exe)) throw new InvalidOperationException($"publishing the test app failed:\n{log}");
+        string exe = Path.Combine(output, assembly + ".exe");
+        if (p.ExitCode != 0 || !File.Exists(exe)) throw new InvalidOperationException($"publishing {projectName} failed:\n{log}");
         return exe;
     }
 
-    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx");
+    /// <summary>sbx's data folder for the run (tests.md, Rules): short, since profiles nest under it.</summary>
+    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbxsys");
     public static string HostSecret => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "sbxsys-host-secret.txt");
 
     /// <summary>Skips the test when the suite is off or the host unsupported, naming why.</summary>
