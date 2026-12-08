@@ -1,8 +1,9 @@
 #!/bin/bash
 # sbx: git-bash's claude. Passes the sandbox's Claude settings file (the status line tag) to the next claude on PATH.
-here=$(cd "${BASH_SOURCE%/*}" && pwd -P)
+# Folders compare as text: inside a sandbox, cd into a read-only granted folder is denied, so no pwd -P.
+here=${BASH_SOURCE%/*}
 while IFS= read -r c; do
-  [ "$(cd "${c%/*}" && pwd -P)" = "$here" ] && continue
+  [ "${c%/*}" = "$here" ] && continue
   exec "$c" ${SBX_CLAUDE_SETTINGS:+--settings "$SBX_CLAUDE_SETTINGS"} "$@"
 done < <(type -ap claude)
 echo "claude: command not found" >&2
