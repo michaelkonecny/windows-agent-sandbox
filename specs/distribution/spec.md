@@ -1,0 +1,126 @@
+# Distribution — Spec
+
+Status: draft
+Last updated: 2026-12-08
+
+## Goal
+
+Colleagues install sbx with one download and no admin rights, get `sbx` on `PATH`, and are told about new versions and update with one command.
+
+## Non-goals
+
+- Code signing — releases ship unsigned; SmartScreen warns once per download (see Edge cases).
+- MSI — see Follow-ups.
+- Automatic, unasked updates — sbx only announces; `sbx update` applies.
+- Machine-wide install, other users on the machine — each user installs their own.
+- Building the Git bundle in CI — releases are built on the maintainer's machine (MSYS2, runtime build).
+
+## Approach
+
+Velopack — Role: open-source installer and update framework for .NET apps ([docs](https://docs.velopack.io)); `vpk` (its CLI) packs a release, the `Velopack` NuGet package does the in-app update check and hooks.
+
+- Holds: per-user `Setup.exe` (no elevation), self-updates from GitHub Releases, delta packages (only the files that changed since the previous release — the ~460 MB Git bundle rarely changes).
+- Notes: install root `%LOCALAPPDATA%\<packId>\`: the app in `current\` (replaced whole on every update), `Update.exe`, downloaded packages. Hooks — sbx run with `--veloapp-install|updated|obsolete|uninstall` — must exit within 30 s (install, uninstall) or 15 s (update), no UI.
+- Versions: `vpk` and `Velopack` pinned to the same version at implementation time (1.2.161 on nuget.org, checked 2026-12-08).
+
+Identifiers:
+- `packId` = `WindowsAgentSandbox` — names the install root. Not `sbx`: `%LOCALAPPDATA%\sbx\` is sbx's data folder, and Velopack's uninstall deletes the install root.
+- `packTitle` = `sbx` — the name in Settings → Apps.
+- Version = `<Version>` in `Directory.Build.props`, SemVer.
+- Channel: GitHub Releases of `michaelkonecny/windows-agent-sandbox` (public; no token needed to read). Stable releases only; pre-releases are ignored by the update check.
+
+## User-facing behaviour
+
+### Install
+
+1. Download `sbx-Setup.exe` from the repo's latest GitHub Release.
+2. Run it. No admin prompt. SmartScreen may warn — More info → Run anyway.
+3. Setup installs to `%LOCALAPPDATA%\WindowsAgentSandbox\`, then runs sbx's install hook:
+   - Adds `<install root>\current` to the user `PATH` (not the machine `PATH`), once.
+   - Runs the install step (as `sbx install`: Git bundle post-install, platform and shell checks). ~12 s measured on the dev machine (2026-12-08). Failure or timeout leaves sbx installed; the install step runs again on first use (see Install step on first use).
+4. Setup opens the TUI in a new console window (Velopack starts the app after install).
+5. `sbx` works in terminals opened after the install.
+
+### Install step on first use
+
+`sbx start` and the TUI run the install step themselves when it's pending — after a failed install hook, and after every update (`current\` is replaced, so the bundle's post-install step is pending again). `sbx start` prints `finishing sbx setup...` first. Platform refusals stay as they are (`sbx install` and `sbx start` refuse unsupported machines). `sbx install` stays as a command — runs the same step explicitly.
+
+### Update check
+
+- Runs from `sbx start`, `sbx list`, `sbx status` and the TUI, on the host only — never in a container.
+- At most once per 24 h per user; result kept in the data folder (`update-check.json`: last check time, latest version seen).
+- Never delays a command: runs in the background; a timeout, no network or a GitHub error is silent (logged only).
+- Announces from the cached result: a newer version than the running one → one line on stderr, `sbx <new> is available (you have <current>) - run 'sbx update'`. `sbx start` prints it before the session starts. TUI shows it in the footer.
+- Off when `SBX_NO_UPDATE_CHECK=1` (system tests set it), and when sbx wasn't installed by Setup (dev builds, the zip).
+
+### `sbx update`
+
+Function: checks GitHub now and installs the newest stable release.
+
+- Newest already running → `sbx <version> is up to date`, exit 0.
+- Any session running → refuses: `error: <n> sessions running - end them first (sbx stop, or exit the shells)`, exit 1. Velopack replaces `current\` whole and would kill running sessions.
+- Otherwise prints `updating sbx <current> -> <new>`, downloads with progress (delta when available, else full), hands over to Velopack's updater (`WaitExitThenApplyUpdates`, silent, no restart), prints `sbx <new> is installed - run sbx again to use it`, exits 0. The swap completes within seconds of the exit.
+- Not installed by Setup → `error: this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it`, exit 1.
+- Updates are applied only by `sbx update` — Velopack's apply-on-next-start is off.
+- TUI: no Update action; the footer notice names `sbx update`.
+
+### Uninstall
+
+Windows Settings → Apps → sbx → Uninstall. sbx's uninstall hook:
+- Runs `sbx uninstall` (every sandbox removed, data folder deleted; see the main spec, Sandbox lifecycle).
+- Removes `<install root>\current` from the user `PATH`.
+
+Velopack then deletes the install root.
+
+`sbx uninstall` run by hand does what it does today, then names the next step: `to remove sbx itself: Settings > Apps > sbx > Uninstall` (installed by Setup), or the install folder to delete (otherwise).
+
+### Release (maintainer)
+
+`python tools/package.py` keeps building `artifacts/sbx-<version>/` and `artifacts/sbx-<version>.zip` — input for the system tests, not distributed. Then:
+
+```
+python tools/release.py            # build the Velopack release into artifacts/releases/
+python tools/release.py --publish  # ... and upload it as GitHub Release v<version>
+```
+
+`tools/release.py` — Function: turns the staged `artifacts/sbx-<version>/` into a Velopack release and optionally publishes it.
+
+- Phases: download (previous release from GitHub, as the delta base, via `vpk download github`), pack (`vpk pack --noPortable`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>"`).
+- Token: `GH_TOKEN`, else `gh auth token`.
+- Refuses to publish when: the working tree is dirty; a release `v<version>` already exists; `<version>` isn't greater than the latest release.
+- Needs: `vpk` from the repo's local dotnet tool manifest (`dotnet tool restore`); the staged folder from `tools/package.py`.
+- Prints progress per phase (pack and upload of ~220 MB take minutes).
+
+## Edge cases
+
+- Unsigned `sbx-Setup.exe` → SmartScreen "Windows protected your PC"; More info → Run anyway. README says so.
+- Terminal open during install → `sbx` not found there; open a new terminal. Setup's final TUI window has the updated `PATH`.
+- Setup run again on an installed machine → Velopack reinstalls/repairs; `PATH` entry not duplicated.
+- Install root path → `current\` keeps its path across updates, so the install marker, the read-only grant of the install folder to containers and the `PATH` entry stay valid.
+- A session started between `sbx update`'s session check and the swap → Velopack kills it (or asks). Accepted — narrow window.
+- sbx run again within the seconds of the swap → may be killed by the updater or run the old version. Accepted.
+- Velopack's hook handling (`VelopackApp.Build().Run()`) must not run in container init — container init stays dispatched first, before any other code.
+- Uninstall hook exceeds 30 s (many or large profiles) → killed; the install root is still deleted; leftover data stays in `%LOCALAPPDATA%\sbx\`. Accepted; `sbx uninstall` from a re-install cleans it.
+- Unsupported Windows build → Setup still installs; the install hook's install step refuses (logged); `sbx start` refuses naming the requirement, as today.
+- `SBX_DATA` set → the update-check file lives there too.
+- Existing zip installs (maintainer only) → `sbx uninstall`, delete the folder, run Setup.
+
+## Assumptions to confirm
+
+- Setup opening the TUI after install is wanted (it's Velopack's default; `--silent` suppresses it).
+- `sbx start` running the pending install step itself replaces the start check "`sbx install` has run".
+- `packId` `WindowsAgentSandbox`.
+- Velopack's licence fits (MIT per its repo — not yet verified).
+
+## Follow-ups
+
+- Per-user MSI (`vpk pack --msi --instLocation PerUser`) — when IT wants to deploy via Intune/Group Policy; updates then work as with Setup.
+- Code signing (company cert or Azure Artifact Signing) — removes the SmartScreen warning.
+- TUI Update action.
+- Release notes in the GitHub Release body.
+- Run the Git bundle's post-install at build time, if its steps turn out machine-independent — then no install step on the user's machine at all.
+
+## Out of scope
+
+- winget / Chocolatey / Microsoft Store listings.
+- Per-machine install under Program Files.
