@@ -25,6 +25,7 @@ Harness:
 - Shells: tests marked "per shell" run for `git-bash` (always present — the Git bundle), `cmd`, `powershell`, `pwsh`; skip `pwsh` when not installed, saying so.
 - Fixtures: projects `sbxsys-a`, `sbxsys-b` under a temp folder, each with `secret.txt` holding a unique token, plus a sibling folder `sbxsys-sibling` with a file; host secret `~\sbxsys-host-secret.txt`, mounted nowhere.
 - Test app — `Sbx.TuiProbe`, a small Terminal.Gui app the suite publishes (self-contained) into each project folder: shows `TUIPROBE <cols>x<rows>` and the keys typed so far; redraws on resize; `q` quits.
+- Real Claude — the host's Claude Code: the first `claude.exe` on the test process's `PATH`, its folder mounted `ro`. None → skip the tests that need it, saying so; with `SBX_REQUIRE_CLAUDE=1`, fail instead. Run without an account, token or network: a dummy `ANTHROPIC_API_KEY`, `network: none`, and a host folder mounted rw at `@profile/.claude` holding a seeded `.claude.json` — `hasCompletedOnboarding`, the project folder's `hasTrustDialogAccepted` (key: the folder with forward slashes), the key's last 20 characters in `customApiKeyResponses.approved`. Without the seed Claude stops at its first-run screens (checked with 2.1.339). Print the version used (`claude.exe --version` on the host).
 - Stand-in Claude — `Sbx.FakeClaude`, a console app the suite publishes (self-contained) as `claude.exe` into a fixture folder: prints each argument as `ARG[<arg>]`; given `--settings <file>`, runs that file's `statusLine.command` through `CLAUDE_CODE_GIT_BASH_PATH -c`, `{}` on stdin, the way Claude Code does, and prints `STATUSLINE[<its output>]`.
 - Console session — `cmd.exe` hosted in a ConPTY the test creates; keystrokes written as VT bytes (`\r` Enter, `\x7f` Backspace, `ESC [ A` Up, `\t` Tab, `\x03` Ctrl+C); screen text = output with VT stripped, raw stream kept. Host prompt `HOST$G`; sandbox prompt set to `SBX>` right after entry.
 
@@ -32,6 +33,7 @@ Rules:
 - Skip the suite unless `SBX_SYSTEM_TESTS=1`; the skip message, a start banner and the suite's README list what it does: creates fixtures in temp and the host secret in `~`, runs sbx with its own data folder, uninstalls at the end.
 - Run every `sbx` with `SBX_DATA` = `%LOCALAPPDATA%\sbxsys` (short: profiles nest under it); wipe that folder at start. Leave `%LOCALAPPDATA%\sbx` alone — the user's sandboxes, profiles and install marker survive a run.
 - Skip the suite on an unsupported host, naming the requirement.
+- Skip real-Claude tests when the host has no `claude.exe`, naming it and `SBX_REQUIRE_CLAUDE=1` — someone building sbx needn't have Claude Code.
 - Run unprivileged; assert at start that the test process isn't elevated.
 - Uninstall in a session-end finalizer, even after failures; delete fixtures and the host secret.
 - Time-limit every session to 60 s; on timeout, `sbx stop` and fail.
@@ -73,6 +75,7 @@ Rules:
 - S25. [system] Folder mount at `@profile/.ssh`, `ro` → its files readable at `%USERPROFILE%\.ssh`; writing there DENIED.
 - S76. [system] Prompt (per shell) — after `sbx start` in a console, the first prompt starts with `(sbx:<project folder name>) `; `echo` of `SBX_SANDBOX` prints the folder name.
 - S77. [system] Claude Code status line (per shell) — after `sbx start` in a console, the stand-in Claude's folder appended to `PATH`, `claude x` typed at the prompt → `ARG[x]` and `STATUSLINE[(sbx:<project folder name>) ]`. With a host folder holding `settings.json` (`statusLine.command` = `echo USERLINE`) mounted rw at `@profile/.claude` → `STATUSLINE[(sbx:<project folder name>) USERLINE]`, and the host `settings.json` byte-identical after the session.
+- S78. [system] Real Claude Code status line (per shell) — the seeded Claude folder's `settings.json` has `statusLine.command` = `echo USERLINE`; after `sbx start` in a console, `claude` typed at the prompt → Claude's screen shows `(sbx:<project folder name>) USERLINE`; `/exit` → back at the shell prompt; the host `settings.json` byte-identical after the session.
 - S26. [system] File mount at `@profile/tool.json` → readable; replaced host-side by an atomic save → next start reads the new content; written by an atomic save inside the sandbox → host file unchanged, and the next start shows the host's content again.
 
 ### Filesystem isolation (per shell)
