@@ -135,7 +135,7 @@ public sealed class DistributionTests : IDisposable
     {
         f.Releases.IsInstalled = false;
         var e = Assert.Throws<SbxException>(() => Engine.Update((_, _) => { }, _ => { }));
-        Assert.Equal("this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it", e.Message);
+        Assert.Equal("this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it", e.Message);
     }
 
     [Theory]

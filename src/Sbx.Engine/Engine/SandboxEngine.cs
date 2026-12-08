@@ -221,7 +221,7 @@ public sealed class SandboxEngine : IEngine
 
     public UpdateResult Update(Action<string, string> starting, Action<int> progress)
     {
-        if (!InstalledBySetup) throw new SbxException("this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it");
+        if (!InstalledBySetup) throw new SbxException("this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it");
         string current = host.Releases.CurrentVersion ?? "?";
         string? latest = host.Releases.Latest(TimeSpan.FromSeconds(30));
         if (latest is null) return new UpdateResult(current, null);

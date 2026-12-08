@@ -25,7 +25,7 @@ Identifiers:
 
 ### Install
 
-1. Download `sbx-Setup.exe` from the repo's latest GitHub Release.
+1. Download `sbx-win-Setup.exe` from the repo's latest GitHub Release.
 2. Run it. No admin prompt. SmartScreen may warn — More info → Run anyway.
 3. Setup installs to `%LOCALAPPDATA%\sbx\`, then runs sbx's install hook:
    - Adds `<install root>\current` to the user `PATH` (not the machine `PATH`), once.
@@ -53,7 +53,7 @@ Function: checks GitHub now and installs the newest stable release.
 - Newest already running → `sbx <version> is up to date`, exit 0.
 - Any session running → refuses: `error: <n> sessions running - end them first (sbx stop, or exit the shells)`, exit 1. Velopack replaces `current\` whole and would kill running sessions.
 - Otherwise prints `updating sbx <current> -> <new>`, downloads with progress (delta when available, else full), hands over to Velopack's updater (`WaitExitThenApplyUpdates`, silent, no restart), prints `sbx <new> is installed - run sbx again to use it`, exits 0. The swap completes within seconds of the exit.
-- Not installed by Setup → `error: this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it`, exit 1.
+- Not installed by Setup → `error: this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it`, exit 1.
 - Updates are applied only by `sbx update` — Velopack's apply-on-next-start is off.
 - TUI: no Update action; the footer notice names `sbx update`.
 
@@ -108,7 +108,7 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 
 ## Edge cases
 
-- Unsigned `sbx-Setup.exe` → SmartScreen "Windows protected your PC"; More info → Run anyway. README says so.
+- Unsigned `sbx-win-Setup.exe` → SmartScreen "Windows protected your PC"; More info → Run anyway. README says so.
 - Terminal open during install → `sbx` not found there; open a new terminal. Setup's final TUI window has the updated `PATH`.
 - Setup run again on an installed machine → Velopack reinstalls/repairs; `PATH` entry not duplicated.
 - Install root path → `current\` keeps its path across updates, so the install marker, the read-only grant of the install folder to containers and the `PATH` entry stay valid.

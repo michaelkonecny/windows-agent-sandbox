@@ -31,7 +31,7 @@ Rules:
 - E87. Newest already running → result "up to date"; no download, no updater call.
 - E88. A session running (any sandbox) → refused with `<n> sessions running - end them first (sbx stop, or exit the shells)`; no download.
 - E89. Newer release, no sessions → download, then `WaitExitThenApplyUpdates` silent, no restart.
-- E90. Not installed by Setup → refused with `this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it`.
+- E90. Not installed by Setup → refused with `this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it`.
 
 ### Hooks
 
