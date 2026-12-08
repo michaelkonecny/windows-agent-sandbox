@@ -88,7 +88,7 @@ public sealed class InstallerTests : IDisposable
         Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
 
         // S83: update applied
-        var updated = Sbx("update");
+        var updated = Slow(TimeSpan.FromMinutes(10), "update");   // downloads and rebuilds a ~240 MB package
         Assert.True(updated.Code == 0, updated.Output);
         Assert.Contains("updating sbx 0.0.1 -> 0.0.2", updated.Stdout);
         Eventually(() => File.Exists(Exe) && Sbx("--version").Stdout.Trim() == "0.0.2", TimeSpan.FromSeconds(30), "sbx --version never said 0.0.2");
@@ -118,6 +118,29 @@ public sealed class InstallerTests : IDisposable
     }
 
     static SbxResult Sbx(params string[] args) => new SbxCli(Exe).Run(Path.GetTempPath(), args);
+
+    /// <summary>A command allowed longer than a session's 60 s; on timeout fails with what it printed so far.</summary>
+    static SbxResult Slow(TimeSpan limit, params string[] args)
+    {
+        var psi = new ProcessStartInfo(Exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        var started = Stopwatch.StartNew();
+        using var p = Process.Start(psi)!;
+        var stdout = new System.Text.StringBuilder();
+        var stderr = new System.Text.StringBuilder();
+        p.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (stdout) stdout.AppendLine(e.Data); };
+        p.ErrorDataReceived += (_, e) => { if (e.Data is not null) lock (stderr) stderr.AppendLine(e.Data); };
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        if (!p.WaitForExit(limit))
+        {
+            try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            Assert.Fail($"sbx {string.Join(' ', args)} ran longer than {limit}\n--- stdout:\n{stdout}\n--- stderr:\n{stderr}");
+        }
+        p.WaitForExit();
+        Console.Error.WriteLine($"=== sbx {string.Join(' ', args)}: {started.Elapsed.TotalSeconds:F0} s");
+        return new SbxResult(args, p.ExitCode, stdout.ToString(), stderr.ToString());
+    }
 
     static int PathEntries()
     {
@@ -181,10 +204,27 @@ public sealed class InstallerTests : IDisposable
     public void Dispose()
     {
         foreach (var p in held) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } p.Dispose(); }
+        KeepLogs();
         try { Uninstall(); } catch (Exception e) { Console.Error.WriteLine($"=== uninstall in cleanup failed: {e.Message}"); }
         RemoveLeftovers();
         try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         Environment.SetEnvironmentVariable("SBX_UPDATE_SOURCE", null);
+    }
+
+    /// <summary>Velopack's and sbx's logs to <c>artifacts/system-test-logs/installer-&lt;time&gt;</c>, before the uninstall deletes them.</summary>
+    static void KeepLogs()
+    {
+        if (Repo.Root() is not { } repo) return;
+        string dest = Path.Combine(repo, "artifacts", "system-test-logs", $"installer-{DateTime.Now:yyyyMMdd-HHmmss}");
+        foreach (string dir in new[] { InstallRoot, Path.Combine(Data, "logs") })
+        {
+            if (!Directory.Exists(dir)) continue;
+            foreach (string log in Directory.GetFiles(dir, "*.log"))
+            {
+                Directory.CreateDirectory(dest);
+                try { File.Copy(log, Path.Combine(dest, Path.GetFileName(log)), overwrite: true); } catch (IOException) { }
+            }
+        }
     }
 
     /// <summary>Whatever a failed uninstall left: the PATH entry, the Apps key, the install root, the data folders this run made.</summary>
