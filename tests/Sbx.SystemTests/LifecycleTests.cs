@@ -19,15 +19,24 @@ public sealed class LifecycleTests(SystemSuite suite) : SystemTest(suite)
     }
 
     [Fact]
-    public void S02_StartBeforeInstallNamesInstall()
+    public void S02_StartBeforeInstallFinishesSetupFirst()
     {
         Suite.Require();
         string project = NewProject();
         SystemSuite.Configure(project, "cmd");
         string aside = Marker + ".aside";
         File.Move(Marker, aside);
-        try { Sbx.Session(new Shell("cmd"), project, []).ExpectError("sbx install"); }
-        finally { File.Move(aside, Marker); }
+        try
+        {
+            var r = Sbx.Session(new Shell("cmd"), project, ["echo PROBE s02 OK"]).ExpectCode(0).Expect(("s02", "OK"));
+            Assert.StartsWith("finishing sbx setup...", r.Stderr);
+            Assert.True(File.Exists(Marker));
+        }
+        finally
+        {
+            if (!File.Exists(Marker)) File.Move(aside, Marker);
+            else File.Delete(aside);
+        }
     }
 
     [Fact]
@@ -248,7 +257,7 @@ public sealed class LifecycleTests(SystemSuite suite) : SystemTest(suite)
         var r = Sbx.Run(Suite.Root, "uninstall").ExpectCode(0);
 
         Assert.False(Directory.Exists(SystemSuite.DataFolder));
-        Assert.Contains(Suite.Install, r.Stdout);
+        Assert.Contains($"to finish, delete the install folder: {Suite.Install}", r.Stdout);   // a zip install, not Setup's
         Assert.True(Directory.Exists(Suite.Install));
         Sbx.Run(Suite.Root, "install").ExpectCode(0);   // later tests need it installed
     }

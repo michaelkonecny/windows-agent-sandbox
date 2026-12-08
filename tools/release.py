@@ -101,7 +101,7 @@ def main(argv: list[str]) -> int:
         print(f"  version {version}", flush=True)
 
         phase("build")
-        build = [sys.executable, str(REPO / "tools" / "package.py"), "--version", version]
+        build = [sys.executable, str(REPO / "tools" / "package.py"), "--version", version, "--no-zip"]
         if args.bundle: build += ["--bundle", args.bundle]
         run(build)
         stage = REPO / "artifacts" / f"sbx-{version}"
