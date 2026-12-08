@@ -2,11 +2,11 @@
 │ Settings                                                                     │
 │                                                                              │
 │  ⟦ Remove all sandboxes ⟧                                                    │
-│  ⟦ Uninstall ⟧                                                               │
 │                                                                              │
-│ Esc to go b┌────────────────────────────────────────────────────┐            │
+│ To uninstall sbx:                                                            │
+│ Settings > ┌────────────────────────────────────────────────────┐            │
 │            │ Remove all sandboxes?                              │            │
-│            │                                                    │            │
+│ Esc to go b│                                                    │            │
 │            │ Ends every session, then deletes all 4 sandbox     │            │
 │            │ profiles (orphans included). Project files and     │            │
 │            │ configs are not touched.                           │            │

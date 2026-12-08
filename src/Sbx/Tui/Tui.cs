@@ -52,12 +52,23 @@ internal sealed class Tui(IEngine engine, ISessionHost host, ITuiScheduler sched
             else if (Busy) key.Handled = true;   // a start or long call is under way: drop it
         };
         root.IsModalChanged += (_, e) => { if (e.Value) Refocus(); };   // Begin/Run move focus; put it back
-        screen ??= Engine.IsInstalled ? new MainScreen(this) : new WelcomeScreen(this);
+        bool first = screen is null;
+        screen ??= new MainScreen(this);
         Mount(screen);
         if (overlay is not null) MountOverlay(overlay);
         Scheduler.After(RefreshEvery, Tick);   // timers die with the app; each attach starts the tick again
+        if (first && !Engine.IsInstalled) FinishSetup();
         return root;
     }
+
+    /// <summary>The install step, pending after a failed install hook or an update (distribution spec, Install step on first use).</summary>
+    void FinishSetup() => Work(CliFormat.FinishingSetup, Engine.Install,
+        warnings =>
+        {
+            Show(new MainScreen(this));
+            if (warnings.Count > 0) ShowOverlay(new MessageDialog(this, "Setup finished, with warnings", string.Join("\n", warnings)));
+        },
+        e => ShowOverlay(new MessageDialog(this, "Can't finish setup", e is SbxException ? e.Message : $"unexpected failure ({e.GetType().Name})")));
 
     /// <summary>Focus where the open dialog or the current screen wants it.</summary>
     public void Refocus()

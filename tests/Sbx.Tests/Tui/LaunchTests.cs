@@ -3,31 +3,35 @@ using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T1–T4: launch, welcome, install, Ctrl+C.</summary>
-public sealed class WelcomeTests : TuiTest
+/// <summary>T41–T43, T4: launch with the install step pending, Ctrl+C.</summary>
+public sealed class LaunchTests : TuiTest
 {
     [Fact]
-    public void T01_InstallFromWelcomeGoesToTheMainScreen()
+    public void T41_APendingInstallStepRunsAtLaunchThenTheMainScreen()
     {
         Engine.Installed = false;
         var tui = Start();
-        Assert.Contains("Install", tui.Screen);
-        Assert.Contains("Ctrl+C to exit", tui.Screen);
-
-        tui.Press(Key.Enter);
 
         Assert.Contains("install", Engine.Calls);
         Assert.Contains("Sandboxes", tui.Screen);
         Assert.Contains("[no sandboxes]", tui.Screen);
+        Assert.DoesNotContain("[ Install ]", tui.Screen);
     }
 
     [Fact]
-    public void T02_InstallWarningsShowInADialogEnterDismisses()
+    public void T41_NothingPendingRunsNoInstallStep()
+    {
+        var tui = Start();
+        Assert.DoesNotContain("install", Engine.Calls);
+        Assert.Contains("Sandboxes", tui.Screen);
+    }
+
+    [Fact]
+    public void T42_InstallStepWarningsShowInADialogEnterDismisses()
     {
         Engine.Installed = false;
         Engine.InstallWarnings = ["shell pwsh (PowerShell 7+) not found - install PowerShell 7 from the MSI"];
         var tui = Start();
-        tui.Press(Key.Enter);
         Assert.Contains("shell pwsh (PowerShell 7+) not found", tui.Screen);
 
         tui.Press(Key.Enter);
@@ -37,36 +41,25 @@ public sealed class WelcomeTests : TuiTest
     }
 
     [Fact]
-    public void T03_InstallRefusedStaysOnWelcome()
+    public void T43_InstallStepRefusedShowsTheRefusalThenTheMainScreen()
     {
         Engine.Installed = false;
         Engine.ThrowOn["install"] = new NotSupportedHost("unsupported host: needs Windows 11 24H2");
         var tui = Start();
-        tui.Press(Key.Enter);
         Assert.Contains("unsupported host: needs Windows 11 24H2", tui.Screen);
 
-        tui.Press(Key.Esc);
+        tui.Press(Key.Enter);
 
-        Assert.Contains("Ctrl+C to exit", tui.Screen);
-        Assert.DoesNotContain("Sandboxes", tui.Screen);
+        Assert.DoesNotContain("unsupported host", tui.Screen);
+        Assert.Contains("Sandboxes", tui.Screen);
     }
 
     [Fact]
-    public void T04_CtrlCQuitsFromAnyScreen()
+    public void T04_CtrlCQuits()
     {
-        Engine.Installed = false;
-        var welcome = Start();
-        welcome.Press(Key.C.WithCtrl);
-        Assert.True(welcome.Tui.Exited);
-
-        var engine = new FakeEngine();
-        var main = new TuiHarness(engine, Temp);
-        try
-        {
-            main.Press(Key.C.WithCtrl);
-            Assert.True(main.Tui.Exited);
-        }
-        finally { main.Dispose(); }
+        var tui = Start();
+        tui.Press(Key.C.WithCtrl);
+        Assert.True(tui.Tui.Exited);
     }
 
     [Fact]

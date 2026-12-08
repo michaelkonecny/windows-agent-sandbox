@@ -48,7 +48,7 @@ public sealed class SandboxEngine : IEngine
 
     public StartPlan PrepareStart(SandboxRef sandbox)
     {
-        if (!IsInstalled) throw new StartRefused("sbx is not installed — run `sbx install` first");
+        if (!IsInstalled) Install();   // pending after a failed install hook and after every update (distribution spec, Install step on first use)
         string folder = sandbox.NormalizedFolder;
         if (!Directory.Exists(folder)) throw new StartRefused($"no such folder: {folder}");
         string configPath = sandbox.EffectiveConfigPath;

@@ -5,7 +5,7 @@ using Terminal.Gui.Input;
 namespace Sbx.Tests;
 
 /// <summary>
-/// L1–L5: one 80×24 text snapshot per screen and dialog state, compared with <c>Layouts\&lt;name&gt;.txt</c>. A missing
+/// L2–L6 (L1, Welcome, retired): one 80×24 text snapshot per screen and dialog state, compared with <c>Layouts\&lt;name&gt;.txt</c>. A missing
 /// baseline is written (and the test passes); set <c>SBX_UPDATE_LAYOUTS=1</c> to rewrite them all. Projects live under a
 /// fixed root so the paths on screen — and so the layout — are the same on every machine.
 /// </summary>
@@ -80,13 +80,6 @@ public sealed class LayoutTests : IDisposable
             Row(Path.Combine(Root, "old", "thing"), new SandboxState.FolderMissing(), 30),
             new SandboxListing.OrphanProfile("3f9a1c2e", 5 * 1024 * 1024),
         ];
-    }
-
-    [Fact]
-    public void L1_Welcome()
-    {
-        engine.Installed = false;
-        Snapshot("L1-welcome", Start().Screen);
     }
 
     [Fact]
@@ -172,8 +165,6 @@ public sealed class LayoutTests : IDisposable
         Snapshot("L5-sbx-settings", tui.Screen);
         tui.Press(Key.Enter);
         Snapshot("L5-confirm-remove-all", tui.Screen);
-        tui.Press(Key.Esc, Key.CursorDown, Key.Enter);
-        Snapshot("L5-confirm-uninstall", tui.Screen);
         tui.Press(Key.Esc, Key.Esc);
 
         void ConfirmFor(string row, string title, string snapshot)

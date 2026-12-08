@@ -8,6 +8,7 @@ internal static class CliFormat
 {
     public const string AnotherSession = "sandbox already running. starting another session..";
     public const string LoginsNotice = "logins made inside the sandbox go with it";
+    public const string FinishingSetup = "finishing sbx setup...";
 
     public static string State(SandboxState state) => state switch
     {

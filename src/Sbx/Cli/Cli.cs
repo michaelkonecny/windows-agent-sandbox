@@ -90,6 +90,11 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
 
     int Start(SandboxRef sandbox)
     {
+        if (!engine.IsInstalled)
+        {
+            error.WriteLine(CliFormat.FinishingSetup);   // PrepareStart runs the pending install step (~12 s)
+            error.Flush();
+        }
         var plan = engine.PrepareStart(sandbox);
         foreach (string w in plan.Warnings) error.WriteLine($"warning: {w}");
         if (plan.AnotherSessionRunning)
