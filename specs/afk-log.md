@@ -13,6 +13,10 @@ Branch: `installer` (worktree `.claude/worktrees/installer`, from `mxc`).
 - `release.py` passes `--no-zip` to `package.py` (zipping 9 558 files takes minutes; the release packs the staged folder). The zip still comes from `package.py` alone for the system tests.
 - `vpk pack` adds Desktop and Start-menu shortcuts by default; packing with `--shortcuts StartMenuRoot` — a Start-menu entry opens the TUI, no desktop icon for a CLI. Not in the spec; say if you want neither.
 - Installer system tests are one sequential test (`S79_S85_InstallUpdateUninstall`) — each step needs the previous state. They skip when `%LOCALAPPDATA%\sbx-data` exists: if a hook ever missed `SBX_DATA`, the uninstall hook would delete your real data folder.
+- `vpk` names the installer `<packId>-win-Setup.exe`, so ours is `sbx-win-Setup.exe`; spec, tests, docs and the `sbx update` refusal now say that.
+- Docs updated (`/docs-update`): README Install (Setup, SmartScreen, updates, uninstall), `docs/cli.md` (`sbx update`, update notice, `--version`, data folder `sbx-data`; install/uninstall cards gone), `docs/tui.md`, `docs/configuration.md`.
+- Unit + integration: 337 + 110 passed; release script: 11 passed.
+- Installer system tests, first run (16 min, mostly the two release builds): S79–S82 passed — silent install, PATH entry once, Apps entry, install hook ran the install step with `SBX_DATA` inherited, background check found 0.0.2, update refused with a session running. `sbx update` (S83) exceeded the harness's 60 s session limit with no output captured; cleanup left nothing behind (no `sbx-systest`, `sbxinst`, `sbx-data`). Rerunning with a 10 min limit, full output and Velopack's log kept.
 - Worktree build: linked `artifacts\bundle` → the main checkout's `artifacts\bundle` (a junction; `artifacts/` is ignored), so `release.py` finds the Git bundle without a path argument.
 
 # AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
