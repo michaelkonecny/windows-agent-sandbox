@@ -1,4 +1,4 @@
-"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle → artifacts/sbx-<version>.zip.
+"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims → artifacts/sbx-<version>.zip.
 
 Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts]
 
@@ -56,6 +56,10 @@ def main() -> int:
         if f.is_file() and f.suffix != ".pdb":
             shutil.copy2(f, stage / f.name)
     shutil.copytree(bundle, stage / "git")
+    shutil.copytree(REPO / "src" / "shims", stage / "shims")
+    if b"\r" in (stage / "shims" / "claude").read_bytes():   # bash rejects a CRLF script
+        print("error: src/shims/claude has CRLF line endings", file=sys.stderr)
+        return 1
 
     phase("zip")
     archive = out / f"sbx-{v}.zip"

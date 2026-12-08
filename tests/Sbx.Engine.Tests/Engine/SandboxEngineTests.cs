@@ -142,22 +142,42 @@ public sealed class SandboxEngineTests : IDisposable
     }
 
     [Fact]
-    public void RunSessionGivesTheSandboxNameAndTagsClaudesStatusLineBeforeTheSpawn()
+    public void RunSessionGivesTheSandboxNameAndWritesTheClaudeSettingsBeforeTheSpawn()
     {
         f.ReadyToStart("""{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd" }""");
         var plan = Engine.PrepareStart(f.Ref);
-        string settings = Path.Combine(plan.Sandbox.Profile.ClaudeConfig, "settings.json");
-        bool taggedAtSpawn = false;
+        string written = Path.Combine(plan.Sandbox.Profile.LocalAppData, "sbx", "claude-settings.json");
+        bool writtenAtSpawn = false;
         f.Launcher.OnSpawn = () =>
         {
-            taggedAtSpawn = File.Exists(settings) && File.ReadAllText(settings).Contains("(sbx:%s)");
+            writtenAtSpawn = File.Exists(written) && File.ReadAllText(written).Contains("(sbx:%s)");
             Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
         };
 
         Engine.RunSession(plan, CancellationToken.None);
 
-        Assert.Equal(Path.GetFileName(f.Ref.NormalizedFolder), f.Launcher.Spec!.Environment["SBX_SANDBOX"]);
-        Assert.True(taggedAtSpawn);
+        var spec = f.Launcher.Spec!;
+        Assert.Equal(Path.GetFileName(f.Ref.NormalizedFolder), spec.Environment["SBX_SANDBOX"]);
+        Assert.True(writtenAtSpawn);
+        Assert.Equal(written, spec.Environment["SBX_CLAUDE_SETTINGS"]);
+        Assert.Contains("doskey claude=", spec.CommandLine);
+        Assert.False(File.Exists(Path.Combine(plan.Sandbox.Profile.ClaudeConfig, "settings.json")));
+    }
+
+    [Fact]
+    public void RunSessionWithoutAClaudeSettingsFileLeavesOutTheVariableAndTheMacroAndStillRuns()
+    {
+        f.ReadyToStart("""{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd" }""");
+        var plan = Engine.PrepareStart(f.Ref);
+        Directory.CreateDirectory(Path.Combine(plan.Sandbox.Profile.LocalAppData, "sbx", "claude-settings.json"));   // the write fails
+        f.Launcher.OnSpawn = () => Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
+
+        Assert.Equal(0, Engine.RunSession(plan, CancellationToken.None));
+
+        var spec = f.Launcher.Spec!;
+        Assert.False(spec.Environment.ContainsKey("SBX_CLAUDE_SETTINGS"));
+        Assert.DoesNotContain("doskey", spec.CommandLine);
+        Assert.Contains("Claude status line not tagged", File.ReadAllText(Directory.GetFiles(f.Data.Logs, "session-*.log").Single()));
     }
 
     [Fact]

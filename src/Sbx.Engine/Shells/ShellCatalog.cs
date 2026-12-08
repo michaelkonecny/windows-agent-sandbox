@@ -33,19 +33,35 @@ internal static class ShellCatalog
 
     public static AttachMode Attach(ShellKind kind) => kind == ShellKind.GitBash ? AttachMode.VtRelay : AttachMode.Inherit;
 
-    /// <summary>The command line the container init starts; <paramref name="executable"/> as found by <see cref="ShellLocator"/>.</summary>
-    public static string CommandLine(ShellKind kind, string executable, InstallLayout install) => kind switch
+    /// <summary>
+    /// The command line the container init starts; <paramref name="executable"/> as found by <see cref="ShellLocator"/>.
+    /// <paramref name="claudeSettings"/>: the Claude settings file was written — cmd then gets the <c>claude</c> macro.
+    /// </summary>
+    public static string CommandLine(ShellKind kind, string executable, InstallLayout install, bool claudeSettings) => kind switch
     {
         ShellKind.GitBash => $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login",
-        ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedPromptWrapper}",
+        ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedStartup}",
+        ShellKind.Cmd when claudeSettings => $"{Quote(executable)} /K {CmdClaudeMacro}",
         _ => Quote(executable),
     };
 
-    /// <summary>Spec, Shell prompt: runs after the profiles load and wraps whatever <c>prompt</c> they left. Reads the name at prompt time.</summary>
-    const string PromptWrapper =
-        "$global:__sbxPrompt = $function:prompt; function global:prompt { \"(sbx:$env:SBX_SANDBOX) \" + (& $global:__sbxPrompt) }";
+    /// <summary>Spec, Claude Code status line: a macro, so Ctrl+C in Claude Code brings no "Terminate batch job" prompt.</summary>
+    const string CmdClaudeMacro = "doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $*";
 
-    static readonly string EncodedPromptWrapper = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(PromptWrapper));
+    /// <summary>
+    /// Runs after the profiles load. Spec, Shell prompt: wraps whatever <c>prompt</c> they left, reading the name at prompt time.
+    /// Spec, Claude Code status line: <c>claude</c> runs the first <c>claude</c> application with the settings file, when there is one.
+    /// </summary>
+    const string Startup =
+        "$global:__sbxPrompt = $function:prompt; function global:prompt { \"(sbx:$env:SBX_SANDBOX) \" + (& $global:__sbxPrompt) }; " +
+        "function global:claude { $c = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1; " +
+        "if ($env:SBX_CLAUDE_SETTINGS) { & $c --settings $env:SBX_CLAUDE_SETTINGS @args } else { & $c @args } }";
+
+    static readonly string EncodedStartup = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(Startup));
+
+    /// <summary>Folders put ahead of everything on the session's PATH.</summary>
+    public static IReadOnlyList<string> LeadingFolders(ShellKind kind, InstallLayout install) =>
+        kind == ShellKind.GitBash ? [install.Shims] : [];
 
     /// <summary>Spec, Shell prompt: tags PS1 before each prompt unless already tagged; the tag expands <c>SBX_SANDBOX</c>, so the name is never parsed as prompt escapes.</summary>
     const string BashPromptCommand = "case \"$PS1\" in \"(sbx:\"*) ;; *) PS1='(sbx:${SBX_SANDBOX}) '\"$PS1\" ;; esac";

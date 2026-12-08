@@ -16,6 +16,7 @@ public sealed class BundleTests : IDisposable
         Assert.Equal(@"C:\tools\sbx\git\usr\bin\bash.exe", install.BashExe);
         Assert.Equal(@"C:\tools\sbx\git\usr\bin\ptybridge.exe", install.PtyBridgeExe);
         Assert.Equal(@"C:\tools\sbx\git\post-install.bat", install.PostInstall);
+        Assert.Equal(@"C:\tools\sbx\shims", install.Shims);
         Assert.Equal(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), InstallLayout.Current().Folder);
     }
 

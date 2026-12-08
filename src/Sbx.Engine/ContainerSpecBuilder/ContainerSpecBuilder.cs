@@ -15,12 +15,13 @@ public static class ContainerSpecBuilder
 
     static string ProgramData => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
 
-    /// <summary>Builds the spec without environment; Engine adds it once <see cref="ContainerSpec.IsReadable"/> has filtered PATH.</summary>
-    public static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable, ushort? proxyPort) =>
-        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists);
+    /// <summary>Builds the spec without environment; Engine adds it once <see cref="ContainerSpec.IsReadable"/> has filtered PATH. <paramref name="claudeSettings"/>: see <see cref="ShellCatalog.CommandLine"/>.</summary>
+    public static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable, ushort? proxyPort,
+        bool claudeSettings = false) =>
+        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists, claudeSettings);
 
     internal static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable,
-        ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory)
+        ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory, bool claudeSettings = false)
     {
         var readWrite = new List<string>();
         var readOnly = new List<string>();
@@ -46,7 +47,7 @@ public static class ContainerSpecBuilder
             _ => throw new ArgumentOutOfRangeException(nameof(c)),
         };
 
-        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install);
+        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install, claudeSettings);
         string commandLine = $"\"{install.SbxExe}\" {ContainerInitVerb} -- {shellCommandLine}";
 
         return new ContainerSpec(readOnly, readWrite, denied, [Path.GetPathRoot(Environment.SystemDirectory)!],
