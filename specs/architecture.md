@@ -218,8 +218,42 @@ Role: run bash on a Cygwin pseudo-terminal inside the container (git-bash).
 
 - Holds: `forkpty` for the given program; stdin ↔ master relay; in-band resize (`ESC ] 777 ; rows ; cols BEL` → `TIOCSWINSZ`); child-exit watch (SIGCHLD + 200 ms poll), 300 ms drain; returns the child's exit code.
 - Runs in: the container, as long as bash — Cygwin programs on a Windows console hang in the container (S4).
-- Notes: C, built in MSYS2 against the patched runtime; shipped in the Git bundle (`usr\bin`). From `poc/mxc-feasibility/ptybridge`.
+- Notes: C, built in MSYS2 (same runtime ABI as the bundle's); shipped in the Git bundle (`usr\bin`). From `poc/mxc-feasibility/ptybridge`.
 - Depends on: Git bundle's runtime.
+
+## Git bundle
+
+Goal: a Git for Windows that runs inside the container, for every shell — git-bash's bash and tools, and `git` on `PATH` in cmd and PowerShell.
+
+- Holds: PortableGit v2.98.0-rc0.windows.1 (checksum-verified) + our own build of its runtime, `usr\bin\msys-2.0.dll` + `ptybridge.exe`; a provenance file (`sbx-bundle.json`: release tag, PortableGit checksum, runtime commit, patches).
+- Built by: `tools/build_runtime.py` (the runtime, in MSYS2, ~15 min) → `tools/build_ptybridge.py` → `tools/build_bundle.py` (unpacks PortableGit, overlays the runtime after checking it against its build record, adds ptybridge, writes provenance).
+- Notes: launched as `usr\bin\bash.exe --login` — Git's `bin\bash.exe` stub starts a bash that can't fork in the container (S4). `post-install.bat` runs once at `sbx install`, on the host.
+
+### Why we build it ourselves
+
+- Git for Windows releases before v2.98.0-rc0 can't start in an AppContainer at all (mxc#1061). The fix, git-for-windows/msys2-runtime #148, first shipped in v2.98.0-rc0 — a pre-release (2026-12-03). Until then we built the runtime from #148 ourselves.
+- v2.98.0-rc0 runs in the container, but native (non-Cygwin) console programs started from git-bash get pipes instead of a console: anything needing a console — full-screen programs, interactive CLIs — hangs or misbehaves. Our runtime build carries one patch that fixes this.
+
+### How we found out (2026-12-07/08)
+
+1. S74/S75 (a full-screen test app, `Sbx.TuiProbe`) passed in cmd and PowerShell, hung in git-bash: the app drew nothing.
+2. Inside a git-bash session, a native program reported `[Console]::IsOutputRedirected` = True — no console. `CreatePseudoConsole()` worked in the container; `MSYS=enable_pcon` and `winpty` didn't help.
+3. Cygwin gives a native program started from a pty a pseudo console (ConPTY) in `fhandler_pty_slave::setup_pseudoconsole()` (`winsup/cygwin/fhandler/pty.cc`). Its first step opens `HKCU\Console` and returns false, silently, if it can't.
+4. In the sandbox, `reg query HKCU\Console` → Access is denied.
+5. Confirmed: granting `ALL APPLICATION PACKAGES` read on `HKCU\Console` (temporary, reverted) made S74/S75 pass in git-bash with the stock runtime.
+
+### The patch
+
+- File: `tools/runtime-patches/0001-Cygwin-pty-don-t-give-up-on-pseudo-console-when-HKCU.patch`, applied to git-for-windows/msys2-runtime at `2fa60dfe` (v2.98.0-rc0's runtime commit, the merge of #148).
+- Change: one condition in `setup_pseudoconsole()`. Cygwin reads `HKCU\Console` only to check `ForceV2` — 0 means "Use legacy console", a mode pseudo console doesn't work with. Before: key unreadable → no pseudo console. After: key unreadable → treated like `ForceV2` unset, i.e. the modern console → pseudo console set up.
+- Effect: native console programs under git-bash in a sandbox get a real console; full-screen programs draw, follow resizes and exit (S74/S75 pass in git-bash, `HKCU\Console` unreadable). Machines with the legacy console enabled keep their readable `ForceV2 = 0` and today's behaviour. The legacy console itself is deprecated (Microsoft, December 2023) and no longer installed by default.
+
+### Until upstream ships it
+
+- The same change is offered upstream: [git-for-windows/msys2-runtime#152](https://github.com/git-for-windows/msys2-runtime/pull/152) (open).
+- Once #152 is merged and in a Git for Windows release, use that release as is: move the bundle to it, delete `tools/runtime-patches/` and `tools/build_runtime.py`, drop the runtime overlay from `tools/build_bundle.py` and the runtime fields from the provenance (`BundleProvenance`, E35).
+- Prefer a stable release over v2.98.0-rc0 once one has #148. Keep `ptybridge.exe` unless the Cygwin-on-console hang (S4) is fixed too; report that hang upstream.
+- Build the bundle in CI; check redistribution licence obligations (Git for Windows; the patched runtime while we ship it) before distributing outside the team.
 
 ## Contracts
 
