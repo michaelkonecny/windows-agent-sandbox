@@ -296,15 +296,23 @@ Settings file: at each session start, before the container spawns, sbx writes `A
 4. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
 5. Wait for the shell; stop the proxy; return the shell's exit code.
 
+### Data folder
+
+sbx's own state: install marker (`installed.json`), entry files and profiles (`p\`), session records (`sessions\`), logs (`logs\`).
+- `%LOCALAPPDATA%\sbx`, or the folder `SBX_DATA` names when set — for the system tests, so a run leaves the user's sandboxes alone.
+- `SBX_DATA` not a full path → every command fails with `error: SBX_DATA must be a full path: <value>`, exit code 1.
+- Keep an override short: profiles nest under it (see Sandbox profile).
+- Never visible in a sandbox: the session environment starts from the logon environment (see Session environment), and the folder is in no grant.
+
 ### Sandbox profile
 
-- Under `%LOCALAPPDATA%\sbx\p\<id>\`. `<id>`: a short hash of the normalized project folder and config path, so one sandbox always maps to one profile — two first starts racing each other share it. Short because the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
+- `p\<id>\` in the data folder. `<id>`: a short hash of the normalized project folder and config path, so one sandbox always maps to one profile — two first starts racing each other share it. Short because the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
 - Created at a sandbox's first start, with the standard profile folders.
 - Deleting one never follows links.
 
 ### History
 
-One entry file per sandbox, `%LOCALAPPDATA%\sbx\p\<id>.json`, beside its profile folder — outside every grant (inside the profile, the sandbox could rewrite its own config path). Holds: project folder, config path, last start. The history is the set of entry files. Running state comes from live sessions, not from the files.
+One entry file per sandbox, `p\<id>.json` in the data folder, beside its profile folder — outside every grant (inside the profile, the sandbox could rewrite its own config path). Holds: project folder, config path, last start. The history is the set of entry files. Running state comes from live sessions, not from the files.
 
 An entry naming another sandbox than the one being started (hash collision) → start refuses.
 
