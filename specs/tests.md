@@ -43,7 +43,7 @@ Rules:
 ### Lifecycle
 
 - S1. [system] `sbx install` from an unprivileged shell → exit 0; a second run → exit 0, nothing duplicated.
-- S2. [system] `sbx start` before `sbx install` → one-line `error:` naming `sbx install`, exit 1.
+- S2. [system] `sbx start` before `sbx install` → stderr starts with `finishing sbx setup...`; the install step runs (marker written); the session works, exit 0.
 - S3. [system] `sbx init` → `.sandbox\config.json` with the project `rw`, shell `git-bash`, network `none`; `sbx init` again → refused, file byte-identical.
 - S4. [system] `sbx start` on a folder without a config → one-line `error:` naming `sbx init` and `--config`, exit 1; `sbx list` empty; no profile folder.
 - S5. [system] `sbx start` on a path that doesn't exist → one-line `error:`, exit 1.
@@ -56,7 +56,7 @@ Rules:
 - S12. [system] `sbx list` states: one sandbox with two live sessions `running (2 sessions)`, one `stopped`, one with its folder deleted `folder missing`; a profile folder whose entry file was deleted listed as an orphan.
 - S13. [system] Entry file deleted, then the same sandbox started → entry back, same profile (a marker file written inside in the first session is still there).
 - S14. [system] `sbx rm --all` → every sandbox and the orphan from S12 gone.
-- S15. [system] `sbx uninstall` → the data folder gone; output names the install folder, which still exists.
+- S15. [system] `sbx uninstall` (hidden; the test zip) → the data folder gone; output `to finish, delete the install folder: <folder>`, which still exists.
 
 ### Start checks
 
@@ -147,7 +147,7 @@ Through the proxy — `claude-api-only`:
 
 ### TUI
 
-- S64. [system] The installed TUI in an 80×24 ConPTY, driven by keystrokes: Install → New sandbox (folder, Initialize, Start) → `SBX>` → `exit` → the sandbox shows `stopped` → `s` shows its config → Del removes it → `,` → Uninstall → the install-folder message → Enter exits. No stack trace text on screen.
+- S64. [system] The installed TUI in an 80×24 ConPTY, driven by keystrokes, after `sbx uninstall`: the pending install step runs at launch → main screen → New sandbox (folder, Initialize, Start) → `SBX>` → `exit` → the sandbox shows `stopped` → `s` shows its config → Del removes it → `,` shows `Settings > Apps > sbx`, no Uninstall → Ctrl+C exits. No stack trace text on screen.
 
 ## `Sbx.Engine.Tests`
 
