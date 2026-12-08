@@ -9,6 +9,7 @@ namespace Sbx.SystemTests;
 /// Apps entry and install root), updates from a local folder. Opt-in: <c>SBX_INSTALLER_TESTS=1</c>. One test, in order:
 /// each step needs the state the previous one left.
 /// </summary>
+[Collection("system")]
 public sealed class InstallerTests : IDisposable
 {
     const string PackId = "sbx-systest";
@@ -26,14 +27,13 @@ public sealed class InstallerTests : IDisposable
 
     readonly string root = Directory.CreateTempSubdirectory("sbxinst-").FullName;
     readonly List<Process> held = [];
-    bool realDataCreatedHere;
+    bool started, realDataCreatedHere;
 
-    public InstallerTests()
-    {
-        Environment.SetEnvironmentVariable("SBX_DATA", Data);   // Setup, Update.exe and the hooks inherit it
-    }
+    /// <summary>Given to every process the test starts — never set on the test process, which other system tests share.</summary>
+    static readonly Dictionary<string, string?> DataEnv = new() { ["SBX_DATA"] = Data };
 
     string Releases => Path.Combine(root, "releases");
+    Dictionary<string, string?> Env => new(DataEnv) { ["SBX_UPDATE_SOURCE"] = Releases };
 
     [Fact]
     public void S79_S85_InstallUpdateUninstall()
@@ -42,10 +42,10 @@ public sealed class InstallerTests : IDisposable
         if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
             throw new InvalidOperationException("installer tests must run unprivileged");
         if (Directory.Exists(RealData)) Assert.Skip($"skipped — {RealData} exists; a hook that missed SBX_DATA could touch it");
+        started = true;
         if (Directory.Exists(InstallRoot)) Uninstall();   // leftover from an aborted run
         Console.Error.WriteLine($"=== {Notice}");
         if (Directory.Exists(Data)) Directory.Delete(Data, recursive: true);
-        Environment.SetEnvironmentVariable("SBX_UPDATE_SOURCE", Releases);
 
         BuildRelease("0.0.1");
         string setup = Directory.GetFiles(Releases, "*Setup.exe").Single();
@@ -53,7 +53,7 @@ public sealed class InstallerTests : IDisposable
         File.Copy(setup, setup001);
 
         // S79: silent install
-        RunChecked(setup001, "--silent");
+        RunChecked(DataEnv, setup001, "--silent");
         Assert.True(File.Exists(Exe), $"{Exe} missing after Setup");
         Assert.Equal(1, PathEntries());
         Assert.NotNull(Registry.CurrentUser.OpenSubKey(AppsKey));
@@ -63,7 +63,7 @@ public sealed class InstallerTests : IDisposable
         Assert.False(realDataCreatedHere, $"a hook wrote {RealData}: SBX_DATA didn't reach it");
 
         // S80: Setup again
-        RunChecked(setup001, "--silent");
+        RunChecked(DataEnv, setup001, "--silent");
         Assert.Equal(1, PathEntries());
         Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
 
@@ -94,7 +94,7 @@ public sealed class InstallerTests : IDisposable
         Eventually(() => File.Exists(Exe) && Sbx("--version").Stdout.Trim() == "0.0.2", TimeSpan.FromSeconds(30), "sbx --version never said 0.0.2");
 
         // S84: pending install step after the update
-        var after = new SbxCli(Exe).Run(project, "echo PROBE s84 OK\r\nexit 0\r\n", null, ["start"]);
+        var after = new SbxCli(Exe).Run(project, "echo PROBE s84 OK\r\nexit 0\r\n", Env, ["start"]);
         after.ExpectCode(0).Expect(("s84", "OK"));
         Assert.StartsWith("finishing sbx setup...", after.Stderr);
 
@@ -102,7 +102,7 @@ public sealed class InstallerTests : IDisposable
         string host = Directory.CreateDirectory(Path.Combine(root, "host-ssh")).FullName;
         File.WriteAllText(Path.Combine(host, "id_test"), "key");
         string linked = Project("inst-b", $$"""{ "mounts": [ { "source": ".", "mode": "rw" }, { "source": "{{host.Replace("\\", "/")}}", "target": "@profile/.ssh", "mode": "ro" } ], "shell": "cmd", "network": "none" }""");
-        new SbxCli(Exe).Run(linked, "exit 0\r\n", null, ["start"]).ExpectCode(0);
+        new SbxCli(Exe).Run(linked, "exit 0\r\n", Env, ["start"]).ExpectCode(0);
         Uninstall();
         Assert.False(Directory.Exists(InstallRoot), "install root still there");
         Assert.Equal(0, PathEntries());
@@ -114,17 +114,18 @@ public sealed class InstallerTests : IDisposable
     void BuildRelease(string version)
     {
         string repo = Repo.Root() ?? throw new InvalidOperationException("repository not found");
-        RunChecked("python", Path.Combine(repo, "tools", "release.py"), "--pack-id", PackId, "--version", version, "--out", Releases);
+        RunChecked(null, "python", Path.Combine(repo, "tools", "release.py"), "--pack-id", PackId, "--version", version, "--out", Releases);
     }
 
-    static SbxResult Sbx(params string[] args) => new SbxCli(Exe).Run(Path.GetTempPath(), args);
+    SbxResult Sbx(params string[] args) => new SbxCli(Exe).Run(Path.GetTempPath(), null, Env, args);
 
     /// <summary>A command allowed longer than a session's 60 s; on timeout fails with what it printed so far.</summary>
-    static SbxResult Slow(TimeSpan limit, params string[] args)
+    SbxResult Slow(TimeSpan limit, params string[] args)
     {
         var psi = new ProcessStartInfo(Exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         foreach (string a in args) psi.ArgumentList.Add(a);
-        var started = Stopwatch.StartNew();
+        foreach (var (k, v) in Env) psi.Environment[k] = v;
+        var clock = Stopwatch.StartNew();
         using var p = Process.Start(psi)!;
         var stdout = new System.Text.StringBuilder();
         var stderr = new System.Text.StringBuilder();
@@ -138,7 +139,7 @@ public sealed class InstallerTests : IDisposable
             Assert.Fail($"sbx {string.Join(' ', args)} ran longer than {limit}\n--- stdout:\n{stdout}\n--- stderr:\n{stderr}");
         }
         p.WaitForExit();
-        Console.Error.WriteLine($"=== sbx {string.Join(' ', args)}: {started.Elapsed.TotalSeconds:F0} s");
+        Console.Error.WriteLine($"=== sbx {string.Join(' ', args)}: {clock.Elapsed.TotalSeconds:F0} s");
         return new SbxResult(args, p.ExitCode, stdout.ToString(), stderr.ToString());
     }
 
@@ -165,6 +166,7 @@ public sealed class InstallerTests : IDisposable
             WorkingDirectory = project, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
+        foreach (var (k, v) in Env) psi.Environment[k] = v;
         var p = Process.Start(psi)!;
         p.OutputDataReceived += (_, _) => { };
         p.ErrorDataReceived += (_, _) => { };
@@ -184,10 +186,11 @@ public sealed class InstallerTests : IDisposable
         }
     }
 
-    static void RunChecked(string exe, params string[] args)
+    static void RunChecked(IDictionary<string, string?>? env, string exe, params string[] args)
     {
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string a in args) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in env ?? new Dictionary<string, string?>()) psi.Environment[k] = v;
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         string stderr = p.StandardError.ReadToEnd();
@@ -198,17 +201,21 @@ public sealed class InstallerTests : IDisposable
     static void Uninstall()
     {
         string update = Path.Combine(InstallRoot, "Update.exe");
-        if (File.Exists(update)) RunChecked(update, "uninstall", "--silent");
+        if (File.Exists(update)) RunChecked(DataEnv, update, "uninstall", "--silent");   // the uninstall hook must see SBX_DATA
     }
 
     public void Dispose()
     {
+        if (!started)   // skipped: touch nothing — other system tests may be using the machine
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            return;
+        }
         foreach (var p in held) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } p.Dispose(); }
         KeepLogs();
         try { Uninstall(); } catch (Exception e) { Console.Error.WriteLine($"=== uninstall in cleanup failed: {e.Message}"); }
         RemoveLeftovers();
         try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        Environment.SetEnvironmentVariable("SBX_UPDATE_SOURCE", null);
     }
 
     /// <summary>Velopack's and sbx's logs to <c>artifacts/system-test-logs/installer-&lt;time&gt;</c>, before the uninstall deletes them.</summary>
