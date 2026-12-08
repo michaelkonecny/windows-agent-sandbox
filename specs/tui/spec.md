@@ -22,11 +22,10 @@ Shown at the top of every screen (`SBX` in the mockups below).
 
 ### Mirror the CLI
 
-Every CLI command has a TUI action, and the TUI uses the CLI's words for states, notices and errors (main spec, CLI):
+Every CLI command except the hidden ones (main spec, CLI) has a TUI action, and the TUI uses the CLI's words for states, notices and errors (main spec, CLI):
 
 | CLI command | TUI action |
 | --- | --- |
-| `sbx install` | Welcome → Install |
 | `sbx init` | New sandbox → Initialize a new config |
 | `sbx start` | Enter on a sandbox; New sandbox → Start |
 | `sbx stop` | `x` on a sandbox |
@@ -34,7 +33,7 @@ Every CLI command has a TUI action, and the TUI uses the CLI's words for states,
 | `sbx list` | Main screen, orphaned profiles included |
 | `sbx rm` | Del on a sandbox or an orphaned profile |
 | `sbx rm --all` | sbx settings → Remove all sandboxes |
-| `sbx uninstall` | sbx settings → Uninstall |
+| `sbx update` | none — footer notice names `sbx update` ([distribution](../distribution/spec.md), Update check) |
 
 ### General
 
@@ -42,7 +41,7 @@ Every CLI command has a TUI action, and the TUI uses the CLI's words for states,
 - Look: Terminal.Gui v2's default theme; mouse enabled.
 - Exit: Ctrl+C quits from any screen. With unsaved config changes, show the unsaved-changes confirm first (see Confirm dialog).
 - Refresh: every 2 s, reload the list, each sandbox's state and the open config file — picks up changes made by the CLI, by hand or by sessions ending. Leave focus, input fields and unsaved edits alone.
-- Long engine calls (install, remove, uninstall): show a progress line; keep the screen responsive.
+- Long engine calls (pending install step, remove): show a progress line; keep the screen responsive.
 - Scrolling: the main screen's rows and Sandbox settings scroll to keep the selection in view. While more lies above or below the visible part, show `▲ more` / `▼ more` at the right edge of its first / last visible row.
 
 ### Start
@@ -56,19 +55,9 @@ Every CLI command has a TUI action, and the TUI uses the CLI's words for states,
 
 ## Screens
 
-### Welcome (not installed)
+### Pending install step
 
-```
-┌──────────────────────────────┐
-│  SBX                         │
-│                              │
-│   [ Install ]                │
-│                              │
-│  Ctrl+C to exit              │
-└──────────────────────────────┘
-```
-
-After install: show missing-shell warnings (if any) in a dialog, Enter or Esc dismisses; then the main screen.
+No screen of its own: on launch with the install step pending, show `finishing sbx setup...` as a progress line, then the main screen ([distribution](../distribution/spec.md), Install step on first use). Missing-shell warnings (if any): a dialog, Enter or Esc dismisses. A platform refusal: a dialog, then the main screen.
 
 ### Main screen
 
@@ -297,13 +286,13 @@ Config file missing or invalid — Config section replaced by the error until th
 │  Settings                    │
 │                              │
 │   [ Remove all sandboxes ]   │
-│   [ Uninstall ]              │
+│                              │
+│  To uninstall sbx:           │
+│  Settings > Apps > sbx       │
 │                              │
 │  Esc to go back              │
 └──────────────────────────────┘
 ```
-
-After uninstall: show `sbx uninstalled. Delete the install folder: <path>`; Enter exits.
 
 ### Confirm dialog
 
@@ -332,7 +321,6 @@ Role: one modal yes/no dialog shared by every confirmation.
 | Del on a running sandbox | Remove `<name>`? | Ends its `<n>` running sessions, then deletes its sandbox profile (`<size>`). | Cancel, Remove |
 | Del on an orphaned profile | Remove orphaned profile `<id>`? | Deletes the profile folder (`<size>`). No sandbox refers to it. | Cancel, Remove |
 | Remove all sandboxes | Remove all sandboxes? | Ends every session, then deletes all `<n>` sandbox profiles (orphans included). Project files and configs are not touched. | Cancel, Remove all |
-| Uninstall | Uninstall sbx? | Removes every sandbox and sbx's data folder. Project files and configs are not touched. | Cancel, Uninstall |
 | Esc or Ctrl+C in Sandbox settings with unsaved changes | Unsaved changes | Save changes to `<config path>`? | Cancel, Discard, Save |
 
 - After a remove: stay on the main screen, select the next row.
@@ -343,7 +331,7 @@ Role: one modal yes/no dialog shared by every confirmation.
 
 - Flows: xUnit tests against a fake engine, driving the TUI headless with Terminal.Gui's test driver — every key binding, screen transition, dialog and engine call above.
 - Layout: one text snapshot of the screen per screen and dialog state, at 80×24. Baselines are generated during implementation and reviewed afterwards.
-- Real machine: one system test drives the installed TUI in a ConPTY through install, new sandbox, start, stop, remove and uninstall.
+- Real machine: one system test drives the installed TUI in a ConPTY through the pending install step, new sandbox, start, stop and remove.
 
 ## Follow-ups
 

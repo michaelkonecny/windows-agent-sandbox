@@ -19,7 +19,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 ### TUI
 
 - Role: fullscreen terminal UI for interactive sandbox management.
-- Holds: every CLI action (sandbox list with state, start, stop, remove, install, uninstall) plus config editing.
+- Holds: every CLI action except the hidden ones (sandbox list with state, start, stop, remove) plus config editing.
 - Depends on: engine (as a library).
 - Must not depend on: MXC or Windows APIs directly — everything goes through the engine.
 
@@ -27,12 +27,12 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 
 A sandbox is a project folder plus its config file. Each `sbx start` opens a session — a container running the configured shell. Every sandbox has a sandbox profile: a folder sbx creates, laid out like a Windows user profile and used as the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` and `TEMP`. It holds tool settings, logins made inside the sandbox, `git config --global` and package caches, persists across sessions, and isn't shared with other sandboxes or the host.
 
-1. Install (one-time, unprivileged) — `sbx install` runs the Git bundle's post-install step (see Shell) and checks the platform (see Platform requirements) and the shells.
+1. Install (one-time, unprivileged) — `sbx-Setup.exe`; its install hook runs the install step: the Git bundle's post-install step (see Shell), platform check (see Platform requirements), shell check. `sbx start` and the TUI run the step when it's pending ([distribution](distribution/spec.md), Install step on first use).
 2. Init — `sbx init` scaffolds `.sandbox/config.json`: the project folder mounted `rw`, shell `git-bash`, network `none`. The user edits it.
 3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
-6. Uninstall — `sbx uninstall` removes every sandbox (as `sbx rm --all`) and sbx's data folder, then prints the install folder for the user to delete.
+6. Uninstall — Settings → Apps → sbx; the uninstall hook removes every sandbox (as `sbx rm --all`) and sbx's data folder ([distribution](distribution/spec.md), Uninstall).
 
 sbx ships as a per-user `Setup.exe` that updates itself from GitHub Releases: see [distribution](distribution/spec.md).
 
@@ -158,7 +158,6 @@ Never granted: the host's `~\.claude` (hooks and settings there run outside the 
 ### CLI (engine)
 
 ```
-sbx install                          # one-time setup (unprivileged)
 sbx init [path]                      # scaffolds .sandbox/config.json in [path] (default: current dir)
 sbx start [path] [--config file]     # opens a session; creates the sandbox on its first start
 sbx stop [path] [--config file]      # ends every session of the sandbox
@@ -166,8 +165,10 @@ sbx status [path] [--config file]    # sandbox details; when running, per sessio
 sbx list                             # history: every sandbox with its state
 sbx rm [path] [--config file]        # removes the sandbox: stops it, deletes its profile and history entry
 sbx rm --all                         # removes every sandbox, including orphaned profiles
-sbx uninstall                        # sbx rm --all + sbx's data folder
+sbx update                           # installs the newest release (see distribution)
 ```
+
+Hidden — not in `--help` or the docs, for dev builds and the test zip ([distribution](distribution/spec.md), Hidden commands): `sbx install` (the install step), `sbx uninstall` (`sbx rm --all` + sbx's data folder).
 
 Addressing: a sandbox is its project folder (`[path]`, default the current dir) plus its config file (`--config`, default `<path>\.sandbox\config.json`). The CLI never addresses sandboxes by name.
 
