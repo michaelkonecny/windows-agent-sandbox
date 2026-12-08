@@ -1,6 +1,6 @@
 """Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims → artifacts/sbx-<version>.zip.
 
-Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts] [--version X.Y.Z]
+Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts] [--version X.Y.Z] [--no-zip]
 
 Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py.
 """
@@ -31,6 +31,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bundle", default=str(REPO / "artifacts" / "bundle" / "git"))
     ap.add_argument("--out", default=str(REPO / "artifacts"))
+    ap.add_argument("--no-zip", action="store_true", help="stop after assembling artifacts/sbx-<version>/ (tools/release.py packs that)")
     ap.add_argument("--version", help="release version (tools/release.py passes it); default MAJOR.MINOR.0-dev")
     args = ap.parse_args()
 
@@ -62,6 +63,10 @@ def main() -> int:
     if b"\r" in (stage / "shims" / "claude").read_bytes():   # bash rejects a CRLF script
         print("error: src/shims/claude has CRLF line endings", file=sys.stderr)
         return 1
+
+    if args.no_zip:
+        print(f"package staged: {stage}", flush=True)
+        return 0
 
     phase("zip")
     archive = out / f"sbx-{v}.zip"

@@ -1,12 +1,12 @@
 namespace Sbx.SystemTests;
 
-/// <summary>S64: the installed TUI in an 80×24 ConPTY, driven by keystrokes from install to uninstall.</summary>
+/// <summary>S64: the installed TUI in an 80×24 ConPTY, driven by keystrokes: pending install step, new sandbox, start, remove.</summary>
 public sealed class TuiTests(SystemSuite suite) : SystemTest(suite)
 {
-    const string Right = "\x1b[C", Down = "\x1b[B", Delete = "\x1b[3~";
+    const string Right = "\x1b[C", CtrlC = "\u0003", Delete = "\x1b[3~";
 
     [Fact]
-    public void S64_InstallNewSandboxStartRemoveUninstall()
+    public void S64_SetupNewSandboxStartRemove()
     {
         Suite.Require();
         Sbx.Run(Suite.Root, "uninstall").ExpectCode(0);
@@ -15,11 +15,9 @@ public sealed class TuiTests(SystemSuite suite) : SystemTest(suite)
         var tui = new ConPtySession(project, 80, 24, $"\"{Sbx.Exe}\"");
         try
         {
-            tui.ExpectText("Ctrl+C to exit");
-            tui.Type(ConPtySession.Enter);   // Install
-            tui.ExpectText("Sandboxes", TimeSpan.FromSeconds(60));
+            tui.ExpectText("Sandboxes", TimeSpan.FromSeconds(60));   // the pending install step runs at launch
             Thread.Sleep(1000);
-            if (tui.Text.Contains("Installed, with warnings"))   // e.g. pwsh missing; drawn over the main screen
+            if (tui.Text.Contains("Setup finished, with warnings"))   // e.g. pwsh missing; drawn over the main screen
             {
                 tui.Type(ConPtySession.Enter);
                 Thread.Sleep(500);
@@ -56,16 +54,12 @@ public sealed class TuiTests(SystemSuite suite) : SystemTest(suite)
             tui.ExpectText("[no sandboxes]", TimeSpan.FromSeconds(30));
 
             tui.Type(",");
-            tui.ExpectText("Remove all sandboxes");
-            tui.Type(Down + ConPtySession.Enter);
-            tui.ExpectText("Uninstall sbx?");
-            tui.Type(Right + ConPtySession.Enter);
-            tui.ExpectText("sbx uninstalled. Delete the install folder", TimeSpan.FromSeconds(60));
-            tui.Type(ConPtySession.Enter);
+            tui.ExpectText("Settings > Apps > sbx");
+            Assert.DoesNotContain("Uninstall", tui.Text);
+            tui.Type(CtrlC);
 
             Assert.True(tui.WaitForExit(TimeSpan.FromSeconds(10)), "the TUI didn't exit");
             Assert.DoesNotContain("   at ", tui.Text);
-            Assert.False(Directory.Exists(SystemSuite.DataFolder));
         }
         finally
         {

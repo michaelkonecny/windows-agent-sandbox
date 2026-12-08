@@ -1,0 +1,219 @@
+using System.Diagnostics;
+using System.Security.Principal;
+using Microsoft.Win32;
+
+namespace Sbx.SystemTests;
+
+/// <summary>
+/// S79–S85 (specs/distribution/tests.md): real Setup, update and uninstall of a test release (<c>sbx-systest</c>, its own
+/// Apps entry and install root), updates from a local folder. Opt-in: <c>SBX_INSTALLER_TESTS=1</c>. One test, in order:
+/// each step needs the state the previous one left.
+/// </summary>
+public sealed class InstallerTests : IDisposable
+{
+    const string PackId = "sbx-systest";
+    static readonly string LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    static readonly string InstallRoot = Path.Combine(LocalAppData, PackId);
+    static readonly string Current = Path.Combine(InstallRoot, "current");
+    static readonly string Exe = Path.Combine(Current, "sbx.exe");
+    static readonly string Data = Path.Combine(LocalAppData, "sbxinst");
+    static readonly string RealData = Path.Combine(LocalAppData, "sbx-data");
+    const string AppsKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + PackId;
+
+    public static string Notice =>
+        $"sbx installer tests (SBX_INSTALLER_TESTS=1): build test releases, install them as '{PackId}' (an Apps entry and a user PATH " +
+        $"entry, removed at the end), data folder {Data}";
+
+    readonly string root = Directory.CreateTempSubdirectory("sbxinst-").FullName;
+    readonly List<Process> held = [];
+    bool realDataCreatedHere;
+
+    public InstallerTests()
+    {
+        Environment.SetEnvironmentVariable("SBX_DATA", Data);   // Setup, Update.exe and the hooks inherit it
+    }
+
+    string Releases => Path.Combine(root, "releases");
+
+    [Fact]
+    public void S79_S85_InstallUpdateUninstall()
+    {
+        if (Environment.GetEnvironmentVariable("SBX_INSTALLER_TESTS") != "1") Assert.Skip($"skipped — {Notice}");
+        if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+            throw new InvalidOperationException("installer tests must run unprivileged");
+        if (Directory.Exists(RealData)) Assert.Skip($"skipped — {RealData} exists; a hook that missed SBX_DATA could touch it");
+        if (Directory.Exists(InstallRoot)) Uninstall();   // leftover from an aborted run
+        Console.Error.WriteLine($"=== {Notice}");
+        if (Directory.Exists(Data)) Directory.Delete(Data, recursive: true);
+        Environment.SetEnvironmentVariable("SBX_UPDATE_SOURCE", Releases);
+
+        BuildRelease("0.0.1");
+        string setup = Directory.GetFiles(Releases, "*Setup.exe").Single();
+        string setup001 = Path.Combine(root, Path.GetFileName(setup));
+        File.Copy(setup, setup001);
+
+        // S79: silent install
+        RunChecked(setup001, "--silent");
+        Assert.True(File.Exists(Exe), $"{Exe} missing after Setup");
+        Assert.Equal(1, PathEntries());
+        Assert.NotNull(Registry.CurrentUser.OpenSubKey(AppsKey));
+        Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
+        Assert.True(File.Exists(Path.Combine(Data, "installed.json")), "the install hook didn't run the install step (or missed SBX_DATA)");
+        realDataCreatedHere = Directory.Exists(RealData);
+        Assert.False(realDataCreatedHere, $"a hook wrote {RealData}: SBX_DATA didn't reach it");
+
+        // S80: Setup again
+        RunChecked(setup001, "--silent");
+        Assert.Equal(1, PathEntries());
+        Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
+
+        // S81: update notice from the background check
+        BuildRelease("0.0.2");
+        File.Delete(Path.Combine(Data, "update-check.json"));
+        Sbx("list").ExpectCode(0);
+        Eventually(() => File.Exists(Path.Combine(Data, "update-check.json")) && File.ReadAllText(Path.Combine(Data, "update-check.json")).Contains("0.0.2"),
+            TimeSpan.FromSeconds(10), "the background check didn't record 0.0.2");
+        Assert.Contains("sbx 0.0.2 is available (you have 0.0.1) - run 'sbx update'", Sbx("list").Stderr);
+
+        // S82: a running session refuses the update
+        string project = Project("inst-a");
+        var session = Hold(project);
+        Eventually(() => Sbx("list").Stdout.Contains("running"), TimeSpan.FromSeconds(30), "the held session never showed as running");
+        var refused = Sbx("update");
+        Assert.Equal(1, refused.Code);
+        Assert.Contains("running - end them first", refused.Stderr);
+        session.StandardInput.WriteLine("exit 0");
+        session.StandardInput.Close();
+        Assert.True(session.WaitForExit(30_000), "the held session didn't end");
+        Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
+
+        // S83: update applied
+        var updated = Sbx("update");
+        Assert.True(updated.Code == 0, updated.Output);
+        Assert.Contains("updating sbx 0.0.1 -> 0.0.2", updated.Stdout);
+        Eventually(() => File.Exists(Exe) && Sbx("--version").Stdout.Trim() == "0.0.2", TimeSpan.FromSeconds(30), "sbx --version never said 0.0.2");
+
+        // S84: pending install step after the update
+        var after = new SbxCli(Exe).Run(project, "echo PROBE s84 OK\r\nexit 0\r\n", null, ["start"]);
+        after.ExpectCode(0).Expect(("s84", "OK"));
+        Assert.StartsWith("finishing sbx setup...", after.Stderr);
+
+        // S85: uninstall leaves host files behind profile junctions
+        string host = Directory.CreateDirectory(Path.Combine(root, "host-ssh")).FullName;
+        File.WriteAllText(Path.Combine(host, "id_test"), "key");
+        string linked = Project("inst-b", $$"""{ "mounts": [ { "source": ".", "mode": "rw" }, { "source": "{{host.Replace("\\", "/")}}", "target": "@profile/.ssh", "mode": "ro" } ], "shell": "cmd", "network": "none" }""");
+        new SbxCli(Exe).Run(linked, "exit 0\r\n", null, ["start"]).ExpectCode(0);
+        Uninstall();
+        Assert.False(Directory.Exists(InstallRoot), "install root still there");
+        Assert.Equal(0, PathEntries());
+        Assert.Null(Registry.CurrentUser.OpenSubKey(AppsKey));
+        Assert.False(Directory.Exists(Data), $"{Data} still there");
+        Assert.Equal("key", File.ReadAllText(Path.Combine(host, "id_test")));
+    }
+
+    void BuildRelease(string version)
+    {
+        string repo = Repo.Root() ?? throw new InvalidOperationException("repository not found");
+        RunChecked("python", Path.Combine(repo, "tools", "release.py"), "--pack-id", PackId, "--version", version, "--out", Releases);
+    }
+
+    static SbxResult Sbx(params string[] args) => new SbxCli(Exe).Run(Path.GetTempPath(), args);
+
+    static int PathEntries()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey("Environment");
+        string value = key?.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
+        return value.Split(';').Count(e => string.Equals(e.TrimEnd('\\'), Current, StringComparison.OrdinalIgnoreCase));
+    }
+
+    string Project(string name, string config = """{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd", "network": "none" }""")
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+        Directory.CreateDirectory(Path.Combine(dir, ".sandbox"));
+        File.WriteAllText(Path.Combine(dir, ".sandbox", "config.json"), config);
+        return dir;
+    }
+
+    /// <summary>A piped session kept open until the test writes <c>exit 0</c>.</summary>
+    Process Hold(string project)
+    {
+        var psi = new ProcessStartInfo(Exe, "start")
+        {
+            WorkingDirectory = project, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        var p = Process.Start(psi)!;
+        p.OutputDataReceived += (_, _) => { };
+        p.ErrorDataReceived += (_, _) => { };
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        held.Add(p);
+        return p;
+    }
+
+    static void Eventually(Func<bool> condition, TimeSpan limit, string failure)
+    {
+        var until = DateTime.UtcNow + limit;
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) Assert.Fail(failure);
+            Thread.Sleep(500);
+        }
+    }
+
+    static void RunChecked(string exe, params string[] args)
+    {
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        string stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0, $"{exe} {string.Join(' ', args)} exited {p.ExitCode}\n{stdout.Result}\n{stderr}");
+    }
+
+    static void Uninstall()
+    {
+        string update = Path.Combine(InstallRoot, "Update.exe");
+        if (File.Exists(update)) RunChecked(update, "uninstall", "--silent");
+    }
+
+    public void Dispose()
+    {
+        foreach (var p in held) { try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } p.Dispose(); }
+        try { Uninstall(); } catch (Exception e) { Console.Error.WriteLine($"=== uninstall in cleanup failed: {e.Message}"); }
+        RemoveLeftovers();
+        try { Directory.Delete(root, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        Environment.SetEnvironmentVariable("SBX_UPDATE_SOURCE", null);
+    }
+
+    /// <summary>Whatever a failed uninstall left: the PATH entry, the Apps key, the install root, the data folders this run made.</summary>
+    void RemoveLeftovers()
+    {
+        using (var env = Registry.CurrentUser.OpenSubKey("Environment", writable: true))
+        {
+            string value = env?.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames) as string ?? "";
+            var kept = value.Split(';').Where(e => !string.Equals(e.TrimEnd('\\'), Current, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (kept.Count != value.Split(';').Length) env!.SetValue("Path", string.Join(';', kept), RegistryValueKind.ExpandString);
+        }
+        Registry.CurrentUser.DeleteSubKeyTree(AppsKey, throwOnMissingSubKey: false);
+        foreach (string dir in realDataCreatedHere ? new[] { InstallRoot, Data, RealData } : [InstallRoot, Data])
+            if (Directory.Exists(dir)) TempTreeDelete(dir);
+    }
+
+    /// <summary>Deletes a tree without following junctions (profiles link to host folders).</summary>
+    static void TempTreeDelete(string dir)
+    {
+        foreach (var child in new DirectoryInfo(dir).EnumerateFileSystemInfos())
+        {
+            try
+            {
+                if (child is DirectoryInfo d && !d.Attributes.HasFlag(FileAttributes.ReparsePoint)) TempTreeDelete(d.FullName);
+                else if (child is DirectoryInfo) Directory.Delete(child.FullName);
+                else { child.Attributes = FileAttributes.Normal; child.Delete(); }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        try { Directory.Delete(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
