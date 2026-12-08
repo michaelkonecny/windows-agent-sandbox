@@ -5,15 +5,7 @@ Last updated: 2026-12-08
 
 ## Goal
 
-Colleagues install sbx with one download and no admin rights, get `sbx` on `PATH`, and are told about new versions and update with one command.
-
-## Non-goals
-
-- Code signing — releases ship unsigned; SmartScreen warns once per download (see Edge cases).
-- MSI — see Follow-ups.
-- Automatic, unasked updates — sbx only announces; `sbx update` applies.
-- Machine-wide install, other users on the machine — each user installs their own.
-- Building the Git bundle in CI — releases are built on the maintainer's machine (MSYS2, runtime build).
+Users install sbx with one download and no admin rights, get `sbx` on `PATH`, and are told about new versions and update with one command.
 
 ## Approach
 
@@ -26,7 +18,7 @@ Velopack — Role: open-source installer and update framework for .NET apps ([do
 Identifiers:
 - `packId` = `sbx` — install root `%LOCALAPPDATA%\sbx\`. sbx's data folder is the sibling `%LOCALAPPDATA%\sbx-data\` (main spec, Data folder), never inside the install root: Velopack's uninstall deletes the root whole, and profiles hold junctions to host folders (`@profile` mounts) that a recursive delete might follow.
 - `packTitle` = `sbx` — the name in Settings → Apps.
-- Version = `<Version>` in `Directory.Build.props`, SemVer.
+- Version: SemVer `MAJOR.MINOR.PATCH` (see Versions).
 - Channel: GitHub Releases of `michaelkonecny/windows-agent-sandbox` (public; no token needed to read). Stable releases only; pre-releases are ignored by the update check.
 
 ## User-facing behaviour
@@ -43,7 +35,7 @@ Identifiers:
 
 ### Install step on first use
 
-`sbx start` and the TUI run the install step themselves when it's pending — after a failed install hook, and after every update (`current\` is replaced, so the bundle's post-install step is pending again). `sbx start` prints `finishing sbx setup...` first. Platform refusals stay as they are (`sbx install` and `sbx start` refuse unsupported machines). `sbx install` stays as a command — runs the same step explicitly.
+`sbx start` and the TUI run the install step themselves when it's pending — after a failed install hook, and after every update (`current\` is replaced, so the bundle's post-install step is pending again). `sbx start` prints `finishing sbx setup...` first; the TUI shows it as a progress line. An unsupported machine → `sbx start` refuses as today; the TUI shows the refusal in a dialog, then the main screen (list and remove still work).
 
 ### Update check
 
@@ -67,29 +59,49 @@ Function: checks GitHub now and installs the newest stable release.
 ### Uninstall
 
 Windows Settings → Apps → sbx → Uninstall. sbx's uninstall hook:
-- Runs `sbx uninstall` (every sandbox removed, data folder deleted; see the main spec, Sandbox lifecycle).
+- Removes every sandbox (as `sbx rm --all`) and the data folder.
 - Removes `<install root>\current` from the user `PATH`.
 
 Velopack then deletes the install root.
 
-`sbx uninstall` run by hand does what it does today, then names the next step: `to remove sbx itself: Settings > Apps > sbx > Uninstall` (installed by Setup), or the install folder to delete (otherwise).
+TUI: no Uninstall action; sbx settings shows `To uninstall sbx: Settings > Apps > sbx`.
+
+### Hidden commands
+
+`sbx install`, `sbx uninstall` — Role: dev and recovery tools, superseded for users by Setup and its hooks.
+
+- Not in `--help`, the TUI or the user docs; still work as the main spec describes.
+- Used by: dev builds and the test zip (no Setup, so no hooks); cleaning leftovers after a killed uninstall hook.
+- `sbx uninstall` names the next step after its cleanup: `to remove sbx itself: Settings > Apps > sbx > Uninstall` (installed by Setup), or the install folder to delete (otherwise).
+- Removal: see Follow-ups.
+
+### Versions
+
+Goal: release often without editing a version by hand.
+
+- `MAJOR.MINOR`: set by hand in `Directory.Build.props`; bumped when it means something.
+- `PATCH`: computed at release — the newest GitHub release with the same `MAJOR.MINOR`, plus 1; `0` when there is none. E.g. `v0.1.7` exists → `0.1.8`.
+- Dev builds (`dotnet build`, `tools/package.py` alone): `MAJOR.MINOR.0-dev`.
+- No version commits; the release tag `v<version>` marks the commit.
+- `sbx --version` prints the running version.
 
 ### Release (maintainer)
 
-`python tools/package.py` keeps building `artifacts/sbx-<version>/` and `artifacts/sbx-<version>.zip` — input for the system tests, not distributed. Then:
+`python tools/package.py` keeps building `artifacts/sbx-<version>/` and `artifacts/sbx-<version>.zip` — input for the system tests, not distributed.
 
 ```
-python tools/release.py            # build the Velopack release into artifacts/releases/
-python tools/release.py --publish  # ... and upload it as GitHub Release v<version>
+python tools/release.py            # next version: build, pack into artifacts/releases/
+python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 ```
 
-`tools/release.py` — Function: turns the staged `artifacts/sbx-<version>/` into a Velopack release and optionally publishes it.
+`tools/release.py` — Function: builds the next version and turns it into a Velopack release, optionally published.
 
-- Phases: download (previous release from GitHub, as the delta base, via `vpk download github`), pack (`vpk pack --noPortable`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>"`).
+- Phases: version (see Versions), build (`tools/package.py` with that version), download (latest release from GitHub as the delta base, `vpk download github`), pack (`vpk pack --noPortable`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>" --targetCommitish <HEAD>`).
 - Token: `GH_TOKEN`, else `gh auth token`.
-- Refuses to publish when: the working tree is dirty; a release `v<version>` already exists; `<version>` isn't greater than the latest release.
-- Needs: `vpk` from the repo's local dotnet tool manifest (`dotnet tool restore`); the staged folder from `tools/package.py`.
-- Prints progress per phase (pack and upload of ~220 MB take minutes).
+- Refuse to publish when the working tree is dirty — the tag must name exactly what was built.
+- Refuse to publish when `HEAD` isn't on `origin` — GitHub can't tag an unpushed commit.
+- Needs: `vpk` from the repo's local dotnet tool manifest (`dotnet tool restore`); the Git bundle (`tools/build_bundle.py`).
+- Prints progress per phase (build, pack and upload of ~220 MB take minutes).
 
 ## Edge cases
 
@@ -109,18 +121,23 @@ python tools/release.py --publish  # ... and upload it as GitHub Release v<versi
 ## Assumptions to confirm
 
 - Setup opening the TUI after install is wanted (it's Velopack's default; `--silent` suppresses it).
-- `sbx start` running the pending install step itself replaces the start check "`sbx install` has run".
-- Velopack's licence fits (MIT per its repo — not yet verified).
 
 ## Follow-ups
 
-- Per-user MSI (`vpk pack --msi --instLocation PerUser`) — when IT wants to deploy via Intune/Group Policy; updates then work as with Setup.
+- Per-user MSI (`vpk pack --msi --instLocation PerUser`) — if IT wants to deploy via Intune/Group Policy; updates then work as with Setup.
 - Code signing (company cert or Azure Artifact Signing) — removes the SmartScreen warning.
 - TUI Update action.
+- Remove `sbx install` and `sbx uninstall` (see Hidden commands) once a release has proven reliable.
 - Release notes in the GitHub Release body.
 - Run the Git bundle's post-install at build time, if its steps turn out machine-independent — then no install step on the user's machine at all.
 
-## Out of scope
+## Non-goals
 
+- Code signing — releases ship unsigned; SmartScreen warns once per download (see Edge cases).
+- MSI — see Follow-ups.
+- Automatic, unasked updates — sbx only announces; `sbx update` applies.
+- Machine-wide install, other users on the machine — each user installs their own.
+- Building the Git bundle in CI — releases are built on the maintainer's machine (MSYS2, runtime build).
 - winget / Chocolatey / Microsoft Store listings.
 - Per-machine install under Program Files.
+
