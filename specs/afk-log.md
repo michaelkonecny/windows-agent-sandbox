@@ -1,3 +1,11 @@
+# AFK log — 2026-12-08, 45 min window (distribution: tests, plan, implement)
+
+Branch: `installer` (worktree `.claude/worktrees/installer`, from `mxc`).
+
+- `specs/distribution/tests.md` written: IDs continue the existing ranges (S79+, E80+, C10+, T41+, L6); new `R` (release script) and `M` (manual). Changes to existing tests (S2, S15, S64, E58, T1–T3, T39, L1) listed at its end, applied while implementing.
+- Plan: `specs/distribution/iterations/01-velopack/plan.md`. Background update check runs as a detached hidden `sbx _update-check` child — an in-process task dies with quick commands like `sbx list`.
+- C15 (hook dispatch) not unit-tested: Velopack's `Run()` exits the process; the installer system tests cover it.
+
 # AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
 
 Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows pieces, MXC + console, engine + CLI); hand-run lifecycle from the zip passed for cmd, powershell, git-bash.

@@ -11,8 +11,8 @@ public sealed class BundleTests : IDisposable
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public void DataFolderIsLocalAppDataSbxWithoutAnOverride(string? value) =>
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx"),
+    public void DataFolderIsLocalAppDataSbxDataWithoutAnOverride(string? value) =>
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx-data"),
             DataFolder.Default(_ => value).Root);
 
     [Fact]
