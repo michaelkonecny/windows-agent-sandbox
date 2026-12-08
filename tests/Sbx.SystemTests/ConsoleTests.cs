@@ -120,7 +120,7 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         string project = NewProject("claude");
         string folder = Path.GetFileName(project);
         var c = ClaudeSession(shell, project, []);
-        c.ExpectText($"STATUSLINE[(sbx:{folder}) ]");
+        c.ExpectText($"STATUSLINE[[sbx:{folder}]]");
         Exit(c);
     }
 
@@ -136,7 +136,7 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         File.WriteAllText(hostSettings, content);
 
         var c = ClaudeSession(shell, project, [new JsonObject { ["source"] = hostClaude, ["target"] = "@profile/.claude", ["mode"] = "rw" }]);
-        c.ExpectText($"STATUSLINE[(sbx:{folder}) USERLINE]");
+        c.ExpectText($"STATUSLINE[USERLINE [sbx:{folder}]]");
         Exit(c);
 
         Assert.Equal(content, File.ReadAllText(hostSettings));
@@ -170,7 +170,8 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         var c = Console(project);
         Enter(c, shell);
         c.Line("claude");
-        c.ExpectText($"(sbx:{folder}) USERLINE", TimeSpan.FromSeconds(30));
+        // ConPTY may draw a space as a cursor move, which stripping VT drops — so the space is optional here.
+        c.Expect($@"USERLINE\s*\[sbx:{System.Text.RegularExpressions.Regex.Escape(folder)}]", TimeSpan.FromSeconds(30));
         c.Line("/exit");
         c.ExpectText("SBX>", TimeSpan.FromSeconds(30));
         Exit(c);
