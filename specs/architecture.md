@@ -84,7 +84,7 @@ Continuation from Module overview.
 
 Role: know sbx's install folder and the Git bundle in it.
 
-- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
+- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), the `shims` folder (`claude` for git-bash — spec, Claude Code status line), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
 - Depends on: nothing.
 
 ### Engine
@@ -107,7 +107,7 @@ Role: load, validate and resolve a sandbox's config file; scaffold a new one.
 
 Role: the sandbox store — one entry file and one profile folder per sandbox (spec, History; spec, Sandbox profile).
 
-- Holds: sandbox id (short hash of normalized project folder + config path); entry files `p\<id>.json` (project folder, config path, last start) — create, touch, list, collision check; profile folders `p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; size; deletion — profile first, links removed without following them, entry last, so a locked file keeps the entry; orphan scan (profile folders without an entry file); sandbox names (spec, Sandbox name) over a set of sandboxes; the Claude Code status line tag in the profile's Claude `settings.json` (spec, Claude Code status line).
+- Holds: sandbox id (short hash of normalized project folder + config path); entry files `p\<id>.json` (project folder, config path, last start) — create, touch, list, collision check; profile folders `p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; size; deletion — profile first, links removed without following them, entry last, so a locked file keeps the entry; orphan scan (profile folders without an entry file); sandbox names (spec, Sandbox name) over a set of sandboxes; the Claude settings file in the profile — the status line tag composed with the user's own `statusLine`, read from Claude's `settings.json`, never written (spec, Claude Code status line).
 - Notes: no lock — one sandbox always gets the same id, so racing first starts create the same folder and entry. Entry writes go to a temp file, then rename. A link's identity check is the file ID of link and source (hardlink) or the reparse target (junction).
 - Depends on: Interop.
 
@@ -140,7 +140,7 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 
 Role: know each shell kind.
 
-- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
+- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable, plus the `claude` doskey macro when the Claude settings file was written; the powershell script also defines the `claude` function), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
 - Depends on: Bundle.
 
 ### ListingDenies
@@ -163,7 +163,7 @@ Role: turn a resolved config into a container spec.
 
 Role: build the container's environment block (spec, Session environment).
 
-- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH`, system `PSModulePath`, proxy variables, Claude Code variables, `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables; the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
+- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH` (git-bash: the install's `shims` first), system `PSModulePath`, proxy variables, Claude Code variables (`SBX_CLAUDE_SETTINGS` only when Engine says the settings file was written), `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables; the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
 - Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
 - Depends on: Interop, ContainerSpecBuilder (readability), Shells.
 
