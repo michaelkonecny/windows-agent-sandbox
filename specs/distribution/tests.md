@@ -22,7 +22,7 @@ Rules:
 - E81. Last check under 24 h ago (fake clock) → no check; over 24 h → a check runs.
 - E82. Cached latest newer than the running version → notice `sbx <new> is available (you have <current>) - run 'sbx update'`; equal or older → none.
 - E83. Source throws or hangs past the timeout → no notice, no exception, the command's result unchanged; the failure is logged; the check time is still written (no retry storm).
-- E84. `SBX_NO_UPDATE_CHECK=1` → no check, no notice. Not installed by Setup → no check, no notice.
+- E84. `SBX_NO_UPDATE_CHECK=1` → no check, no notice. Not installed by Setup → no check, no notice. The source can't tell whether it's installed (throws) → treated as not installed; no command fails.
 - E85. `SBX_UPDATE_SOURCE` set → the local-folder source is used, not GitHub; unset → GitHub, `michaelkonecny/windows-agent-sandbox`, pre-releases excluded.
 - E86. `SBX_DATA` set → `update-check.json` under it.
 
@@ -30,7 +30,7 @@ Rules:
 
 - E87. Newest already running → result "up to date"; no download, no updater call.
 - E88. A session running (any sandbox) → refused with `<n> sessions running - end them first (sbx stop, or exit the shells)`; no download.
-- E89. Newer release, no sessions → download, then `WaitExitThenApplyUpdates` silent, no restart.
+- E89. Newer release, no sessions → download, then `WaitExitThenApplyUpdates` silent, no restart. Source unreachable (check or download throws) → refused with `can't reach the release source: <reason>`.
 - E90. Not installed by Setup → refused with `this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it`.
 
 ### Hooks

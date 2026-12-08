@@ -200,4 +200,22 @@ public sealed class DistributionTests : IDisposable
         Assert.False(Directory.Exists(f.Data.Root));
         Assert.Equal("key", File.ReadAllText(Path.Combine(host, "id_test")));
     }
+
+    [Fact]
+    public void E84_AReleaseSourceThatCantTellIfInstalledTurnsChecksOffInsteadOfFailing()
+    {
+        Cached(f.Now.AddDays(-2), "0.1.9");
+        f.Releases.ThrowOnInstalled = new IOException("sq.version unreadable");
+        Assert.False(Engine.InstalledBySetup);
+        Assert.False(Engine.UpdateCheckDue);
+        Assert.Null(Engine.UpdateNotice);
+    }
+
+    [Fact]
+    public void E89_AnUnreachableSourceIsAOneLineRefusalNamingIt()
+    {
+        f.Releases.Throw = new TimeoutException("The operation has timed out.");
+        var e = Assert.Throws<SbxException>(() => Engine.Update((_, _) => { }, _ => { }));
+        Assert.Equal("can't reach the release source: The operation has timed out.", e.Message);
+    }
 }
