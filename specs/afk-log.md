@@ -5,6 +5,15 @@ Branch: `installer` (worktree `.claude/worktrees/installer`, from `mxc`).
 - `specs/distribution/tests.md` written: IDs continue the existing ranges (S79+, E80+, C10+, T41+, L6); new `R` (release script) and `M` (manual). Changes to existing tests (S2, S15, S64, E58, T1–T3, T39, L1) listed at its end, applied while implementing.
 - Plan: `specs/distribution/iterations/01-velopack/plan.md`. Background update check runs as a detached hidden `sbx _update-check` child — an in-process task dies with quick commands like `sbx list`.
 - C15 (hook dispatch) not unit-tested: Velopack's `Run()` exits the process; the installer system tests cover it.
+- Velopack 1.2.161 (nuget.org, newest stable 2026-12-08) for both the package and `vpk`. `dotnet new tool-manifest` put the manifest at the repo root (`dotnet-tools.json`), not `.config/`.
+- `UpdateManager` needs a locator that `VelopackApp.Run()` sets; the release source builds its manager lazily and falls back to a default locator, so the engine works where `Run()` hasn't been called (tests).
+- `sbx update` reports `updating sbx a -> b` before downloading, so `IEngine.Update` takes a `starting(current, new)` callback as well as progress. Progress prints a line per 10 %.
+- TUI: the update notice sits on the free row above the key hints (L6 baseline committed for review). The pending-install dialog says "Setup finished, with warnings" / "Can't finish setup".
+- Layout baselines regenerated for review: `L5-sbx-settings`, `L5-confirm-remove-all` (Uninstall gone); L1 and the uninstall confirm retired.
+- `release.py` passes `--no-zip` to `package.py` (zipping 9 558 files takes minutes; the release packs the staged folder). The zip still comes from `package.py` alone for the system tests.
+- `vpk pack` adds Desktop and Start-menu shortcuts by default; packing with `--shortcuts StartMenuRoot` — a Start-menu entry opens the TUI, no desktop icon for a CLI. Not in the spec; say if you want neither.
+- Installer system tests are one sequential test (`S79_S85_InstallUpdateUninstall`) — each step needs the previous state. They skip when `%LOCALAPPDATA%\sbx-data` exists: if a hook ever missed `SBX_DATA`, the uninstall hook would delete your real data folder.
+- Worktree build: linked `artifacts\bundle` → the main checkout's `artifacts\bundle` (a junction; `artifacts/` is ignored), so `release.py` finds the Git bundle without a path argument.
 
 # AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
 

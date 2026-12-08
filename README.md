@@ -17,15 +17,17 @@ Windows 11 (not Windows Server) with MXC's process isolation, at or above these 
 | 26H2 | 26300.9550 | KB5124010 (September 2026) |
 | 26H1 | 28000.2804 | KB5120996 (August 2026) |
 
-`sbx install` and `sbx start` refuse unsupported machines, naming what's missing.
+Setup refuses Windows older than build 26100 or a non-x64 machine. On any other unsupported machine Setup installs, but `sbx start` refuses, naming what's missing.
 
 ## Install
 
-1. Unzip `sbx-<version>.zip` anywhere, e.g. `%LOCALAPPDATA%\Programs\sbx`.
-2. Add that folder to your user `PATH`, so `sbx` works from any terminal — `sbx install` doesn't do it for you.
-3. Run `sbx install`.
+1. Download `sbx-win-Setup.exe` from the [latest release](https://github.com/michaelkonecny/windows-agent-sandbox/releases/latest).
+2. Run it. No admin prompt. Windows may warn that it protected your PC — the installer isn't code-signed; choose More info → Run anyway.
+3. Setup installs sbx to `%LOCALAPPDATA%\sbx`, adds it to your user `PATH` and opens the [TUI](docs/tui.md). `sbx` works in terminals you open afterwards.
 
-To remove sbx later: `sbx uninstall`, then delete the folder.
+Updates: `sbx start`, `sbx list`, `sbx status` and the TUI tell you when a newer release is out (checked at most once a day); run `sbx update` to install it.
+
+To remove sbx: Settings → Apps → sbx → Uninstall. That also removes every sandbox and sbx's data; project folders and configs are not touched.
 
 ## Quickstart
 

@@ -79,7 +79,7 @@ Goal: pick the shell each session runs. Default `git-bash`.
 
 Every shell gets sbx's own `git` first on `PATH` — a host Git for Windows can't run inside a sandbox.
 
-`sbx install` warns about shells it can't find; `sbx start` refuses a shell that isn't found or isn't readable in the sandbox.
+sbx's one-time setup warns about shells it can't find (in the TUI); `sbx start` refuses a shell that isn't found or isn't readable in the sandbox.
 
 ## `network`
 
