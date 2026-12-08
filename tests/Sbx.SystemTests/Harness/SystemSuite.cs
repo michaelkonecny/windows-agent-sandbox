@@ -67,6 +67,38 @@ public sealed class SystemSuite : IDisposable
     /// <summary>The stand-in Claude's <c>claude.exe</c> (tests.md, Harness), published self-contained on first use, alone in its folder.</summary>
     public string FakeClaude => (fakeClaude ??= new(() => Publish("Sbx.FakeClaude", "claude"))).Value;
 
+    Lazy<string?>? realClaude;
+
+    /// <summary>
+    /// The host's <c>claude.exe</c> (tests.md, Harness: Real Claude), after <see cref="Require"/>. None → skips, naming it;
+    /// with <c>SBX_REQUIRE_CLAUDE=1</c> fails instead.
+    /// </summary>
+    public string RequireClaude()
+    {
+        Require();
+        if ((realClaude ??= new(FindClaude)).Value is { } exe) return exe;
+        const string why = "no claude.exe on PATH — install Claude Code to run the real-Claude tests";
+        if (Environment.GetEnvironmentVariable("SBX_REQUIRE_CLAUDE") == "1") throw new Xunit.Sdk.XunitException($"{why} (SBX_REQUIRE_CLAUDE=1)");
+        Assert.Skip($"{why}; set SBX_REQUIRE_CLAUDE=1 to fail instead");
+        throw new System.Diagnostics.UnreachableException();
+    }
+
+    static string? FindClaude()
+    {
+        foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string exe = Path.Combine(Environment.ExpandEnvironmentVariables(dir), "claude.exe");
+            if (!File.Exists(exe)) continue;
+            var psi = new System.Diagnostics.ProcessStartInfo(exe, "--version") { UseShellExecute = false, RedirectStandardOutput = true };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            string version = p.StandardOutput.ReadToEnd().Trim();
+            p.WaitForExit();
+            Console.Error.WriteLine($"=== real Claude: {exe} ({version})");
+            return exe;
+        }
+        return null;
+    }
+
     string Publish(string projectName, string assembly)
     {
         string project = Path.Combine(Repo.Root() ?? throw new InvalidOperationException("repository not found"), "tests", projectName, projectName + ".csproj");

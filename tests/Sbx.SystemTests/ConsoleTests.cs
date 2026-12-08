@@ -142,6 +142,42 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         Assert.Equal(content, File.ReadAllText(hostSettings));
     }
 
+    [Theory, MemberData(nameof(Shells))]
+    public void S78_RealClaudesStatusLineShowsTheSandboxName(string name)
+    {
+        var shell = Suite.RequireShell(name);
+        string claude = Suite.RequireClaude();
+        string project = NewProject("realclaude");
+        string folder = Path.GetFileName(project);
+        const string key = "sk-ant-api03-sbxsys-dummy-0000000000000000000000000000000000000000000000-AA";
+
+        // Tests.md, Harness: Real Claude — seeded past the first-run screens, so no account, token or network is needed.
+        string hostClaude = Directory.CreateDirectory(project + "-host-claude").FullName;
+        File.WriteAllText(Path.Combine(hostClaude, ".claude.json"), new JsonObject
+        {
+            ["hasCompletedOnboarding"] = true,
+            ["projects"] = new JsonObject { [project.Replace('\\', '/')] = new JsonObject { ["hasTrustDialogAccepted"] = true } },
+            ["customApiKeyResponses"] = new JsonObject { ["approved"] = new JsonArray(key[^20..]), ["rejected"] = new JsonArray() },
+        }.ToJsonString());
+        string hostSettings = Path.Combine(hostClaude, "settings.json");
+        const string settings = """{ "statusLine": { "type": "command", "command": "echo USERLINE" } }""";
+        File.WriteAllText(hostSettings, settings);
+        SystemSuite.Configure(project, name, moreMounts: new JsonArray(
+                new JsonObject { ["source"] = Path.GetDirectoryName(claude), ["mode"] = "ro" },
+                new JsonObject { ["source"] = hostClaude, ["target"] = "@profile/.claude", ["mode"] = "rw" }),
+            environment: new JsonObject { ["ANTHROPIC_API_KEY"] = key, ["DISABLE_AUTOUPDATER"] = "1" });
+
+        var c = Console(project);
+        Enter(c, shell);
+        c.Line("claude");
+        c.ExpectText($"(sbx:{folder}) USERLINE", TimeSpan.FromSeconds(60));
+        c.Line("/exit");
+        c.ExpectText("SBX>", SbxCli.SessionLimit);
+        Exit(c);
+
+        Assert.Equal(settings, File.ReadAllText(hostSettings));
+    }
+
     /// <summary>A console in a session of <paramref name="project"/>, the stand-in Claude's folder appended to PATH, <c>claude x</c> run.</summary>
     ConPtySession ClaudeSession(Shell shell, string project, JsonNode[] mounts)
     {
