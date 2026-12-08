@@ -170,7 +170,7 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         var c = Console(project);
         Enter(c, shell);
         c.Line("claude");
-        c.ExpectText($"(sbx:{folder}) USERLINE", TimeSpan.FromSeconds(60));
+        c.ExpectText($"(sbx:{folder}) USERLINE", TimeSpan.FromSeconds(30));
         c.Line("/exit");
         c.ExpectText("SBX>", SbxCli.SessionLimit);
         Exit(c);
