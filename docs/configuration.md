@@ -118,7 +118,8 @@ Every session also gets, without any config:
 - Its sandbox profile, read-write — a folder sbx creates per sandbox, used as the sandbox's home folder (`USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP`). Tool settings, logins made inside the sandbox, `git config --global` and package caches land here. It persists across sessions, isn't shared with other sandboxes, and `sbx rm` deletes it.
 - Read-only `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` and sbx's install folder.
 - Your user and system env vars as a fresh Windows logon would get them — not variables set only in the terminal you ran `sbx start` from.
-- For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile) and `CLAUDE_CODE_GIT_BASH_PATH`.
+- For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile), `CLAUDE_CODE_GIT_BASH_PATH`, and `SBX_CLAUDE_SETTINGS` — the file `claude` gets with `--settings` (see [credentials](credentials.md)).
+- A `claude` command that adds `--settings "$SBX_CLAUDE_SETTINGS"` to Claude Code's arguments, for the sandbox's status line: a script first on `PATH` in git-bash, a function in powershell and pwsh, a `doskey` macro in cmd.
 - `SBX_SANDBOX` — the sandbox name (as the [TUI](tui.md) shows it), for scripts and custom prompts (starship, oh-my-posh).
 - A prompt starting with `(sbx:<sandbox name>) ` in every shell.
 

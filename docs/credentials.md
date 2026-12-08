@@ -27,7 +27,7 @@ Three ways, best first:
 
 sbx points Claude Code's config folder into the sandbox profile, so its settings, history and sessions stay per sandbox.
 
-Claude Code's status line starts with `(sbx:<sandbox name>) `. sbx adds the tag to the status line in the profile's Claude Code settings at each start; a status line you set there keeps running, after the tag. A project that sets its own status line (in its `.claude/settings.json` or `.claude/settings.local.json`) hides the tag.
+Claude Code's status line starts with `(sbx:<sandbox name>) `. Each shell's `claude` passes a settings file sbx writes at each start (`claude --settings`), so sbx never changes your Claude Code settings. The status line you set in Claude Code's user settings keeps running, after the tag. A project's own status line (in its `.claude/settings.json` or `.claude/settings.local.json`) doesn't show in a sandbox. Starting Claude Code by full path, from a cmd batch file or from another program skips sbx's `claude`, so the tag is missing.
 
 Don't mount your host `~/.claude` — hooks and settings there run commands outside the sandbox.
 
