@@ -96,7 +96,7 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 
 `tools/release.py` — Function: builds the next version and turns it into a Velopack release, optionally published.
 
-- Phases: version (see Versions), build (`tools/package.py` with that version), download (latest release from GitHub as the delta base, `vpk download github`), pack (`vpk pack --noPortable`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>" --targetCommitish <HEAD>`).
+- Phases: version (see Versions), build (`tools/package.py` with that version), download (latest release from GitHub as the delta base, `vpk download github`), pack (`vpk pack --noPortable --runtime win10.0.26100-x64`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>" --targetCommitish <HEAD>`).
 - Token: `GH_TOKEN`, else `gh auth token`.
 - Refuse to publish when the working tree is dirty — the tag must name exactly what was built.
 - Refuse to publish when `HEAD` isn't on `origin` — GitHub can't tag an unpushed commit.
@@ -113,7 +113,8 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 - sbx run again within the seconds of the swap → may be killed by the updater or run the old version. Accepted.
 - Velopack's hook handling (`VelopackApp.Build().Run()`) must not run in container init — container init stays dispatched first, before any other code.
 - Uninstall hook exceeds 30 s (many or large profiles) → killed; the install root is still deleted; leftover data stays in `%LOCALAPPDATA%\sbx-data\`. Accepted; `sbx uninstall` from a re-install cleans it.
-- Unsupported Windows build → Setup still installs; the install hook's install step refuses (logged); `sbx start` refuses naming the requirement, as today.
+- Windows older than build 26100, or a non-x64 CPU → Setup refuses with Velopack's "not supported" message; nothing is installed. Velopack's check knows the build number only ([runtime docs](https://docs.velopack.io/packaging/runtime)).
+- Any other unsupported machine (main spec, Platform requirements: Windows Server, a build not in the table, an update level below its minimum, MXC without ProcessContainer) → Setup installs; the install hook's install step refuses (logged); `sbx start` refuses naming the requirement; the TUI shows the refusal (see Install step on first use).
 - `SBX_DATA` set → the update-check file lives there too.
 - Existing zip installs (maintainer only) → run the old `sbx uninstall` first — it deletes the old data folder `%LOCALAPPDATA%\sbx\`, which is the new install root — delete the zip's folder, run Setup. No automatic migration.
 - Data folder path 5 characters longer than before (`sbx-data` vs `sbx`) → profiles nest deeper; MSBuild's MAX_PATH limit (main spec, Sandbox profile; S3) must still hold — re-run S3.
