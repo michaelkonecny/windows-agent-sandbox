@@ -349,7 +349,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
   - git — a credential helper in the sandbox asks `sbx start`, which runs `git credential fill` on the host (Git Credential Manager: GitHub, Azure DevOps).
   - ssh-agent — `SSH_AUTH_SOCK` names a pipe relayed to the host's OpenSSH agent; the private key never enters the sandbox. Needs the host `ssh-agent` service running, and git pointed at Windows OpenSSH.
 - Move the bundle to the first stable Git for Windows release with msys2-runtime #148 (keep `ptybridge.exe` unless the console hang is fixed too); report the Cygwin-on-console hang upstream.
-- Offer the runtime patch upstream (git-for-windows/msys2-runtime: issue and pull request); drop it from the bundle once a release ships it.
+- Drop the runtime patch once upstream ships it — offered as [git-for-windows/msys2-runtime#152](https://github.com/git-for-windows/msys2-runtime/pull/152). After it's merged and in a Git for Windows release: move the bundle to that release, delete `tools/runtime-patches/` and `tools/build_runtime.py`, ship stock `msys-2.0.dll` (no overlay in `tools/build_bundle.py`), and drop the runtime fields from the provenance.
 - Build the Git bundle in CI; check redistribution licence obligations (Git for Windows, patched runtime) before distributing outside the team.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
 - MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.

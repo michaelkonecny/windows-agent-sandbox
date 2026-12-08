@@ -22,6 +22,7 @@ REPO = Path(__file__).resolve().parent.parent
 SOURCE_URL = "https://github.com/git-for-windows/msys2-runtime"
 # The runtime commit of Git for Windows v2.98.0-rc0.windows.1 (its `uname -r` reads 3.6.12-2fa60dfe): the merge of PR #148.
 BASE_COMMIT = "2fa60dfed72f45387dbc5be45752a4a6f80642d1"
+# Workaround until upstream ships it: git-for-windows/msys2-runtime#152. Then drop this script (spec, Follow-ups).
 PATCHES = REPO / "tools" / "runtime-patches"
 
 
