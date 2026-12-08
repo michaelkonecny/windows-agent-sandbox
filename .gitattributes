@@ -1,1 +1,2 @@
 *.patch -text
+src/shims/claude text eol=lf

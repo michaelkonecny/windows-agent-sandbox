@@ -31,9 +31,9 @@ public class EnvironmentBuilderTests
         new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []);
 
     static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
-        IReadOnlyDictionary<string, string>? logon = null) =>
+        IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null) =>
         EnvironmentBuilder.Build(env ?? EnvironmentBuilder.Resolve(c, _ => null, _ => null), Profile,
-            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, "app (ci.json)", logon ?? Logon);
+            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, "app (ci.json)", claudeSettings, logon ?? Logon);
 
     [Theory]
     [InlineData(ShellKind.Cmd, "PROMPT")]
@@ -92,7 +92,7 @@ public class EnvironmentBuilderTests
     {
         var env = Build(Config(ShellKind.GitBash), shellExe: Install.BashExe);
         Assert.Equal(
-            @"C:\tools\sbx\git\cmd;C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\ucrt64\bin;C:\tools\sbx\git\usr\bin",
+            @"C:\tools\sbx\shims;C:\tools\sbx\git\cmd;C:\Windows\system32;C:\Windows;C:\Program Files\Git\cmd;C:\tools\sbx\git\ucrt64\bin;C:\tools\sbx\git\usr\bin",
             env["PATH"]);
     }
 
@@ -111,7 +111,8 @@ public class EnvironmentBuilderTests
     public void TheBundlesGitComesFirstInEveryShell(ShellKind shell, string exe)
     {
         var entries = Build(Config(shell), shellExe: exe)["PATH"].Split(';');
-        Assert.Equal(@"C:\tools\sbx\git\cmd", entries[0]);
+        if (shell == ShellKind.GitBash) Assert.Equal(@"C:\tools\sbx\shims", entries[0]);   // the claude shim, ahead of all
+        Assert.Equal(@"C:\tools\sbx\git\cmd", entries[shell == ShellKind.GitBash ? 1 : 0]);
         Assert.Single(entries, e => e.Equals(@"C:\tools\sbx\git\cmd", StringComparison.OrdinalIgnoreCase));
         Assert.True(Array.IndexOf(entries, @"C:\Program Files\Git\cmd") > 0);   // the host's Git comes after
     }
@@ -144,6 +145,15 @@ public class EnvironmentBuilderTests
         Assert.Equal(Profile.ClaudeConfig, env["CLAUDE_CONFIG_DIR"]);
         Assert.Equal(Install.BashExe, env["CLAUDE_CODE_GIT_BASH_PATH"]);
         Assert.Equal(cheInvoking, env.TryGetValue("CHERE_INVOKING", out var v) && v == "1");
+    }
+
+    [Fact]
+    public void ClaudeSettingsVariableOnlyWhenTheFileWasWritten()
+    {
+        const string file = @"C:\Users\u\AppData\Local\sbx\p\abc123\AppData\Local\sbx\claude-settings.json";
+        Assert.Equal(file, Build(Config(), claudeSettings: file)["SBX_CLAUDE_SETTINGS"]);
+        Assert.False(Build(Config()).ContainsKey("SBX_CLAUDE_SETTINGS"));
+        Assert.False(Build(Config(), logon: new Dictionary<string, string>(Logon) { ["SBX_CLAUDE_SETTINGS"] = "stale" }).ContainsKey("SBX_CLAUDE_SETTINGS"));
     }
 
     [Fact]

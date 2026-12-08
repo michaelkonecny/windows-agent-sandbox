@@ -1,9 +1,11 @@
 namespace Sbx.Engine;
 
-/// <summary>Paths inside sbx's install folder: sbx.exe and the Git bundle.</summary>
+/// <summary>Paths inside sbx's install folder: sbx.exe, the Git bundle, the shims.</summary>
 public sealed record InstallLayout(string Folder)
 {
     public string SbxExe => Path.Combine(Folder, "sbx.exe");
+    /// <summary>Scripts put first on git-bash's PATH: <c>claude</c> (spec, Claude Code status line).</summary>
+    public string Shims => Path.Combine(Folder, "shims");
     public string GitRoot => Path.Combine(Folder, "git");
     public string BashExe => Path.Combine(GitRoot, "usr", "bin", "bash.exe");
     public string PtyBridgeExe => Path.Combine(GitRoot, "usr", "bin", "ptybridge.exe");

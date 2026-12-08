@@ -43,13 +43,17 @@ public static class EnvironmentBuilder
         return new ResolvedEnvironment(values);
     }
 
-    /// <summary><paramref name="sandboxName"/>: spec, Sandbox name — for <c>SBX_SANDBOX</c> and the prompt.</summary>
+    /// <summary>
+    /// <paramref name="sandboxName"/>: spec, Sandbox name — for <c>SBX_SANDBOX</c> and the prompt. <paramref name="claudeSettings"/>:
+    /// the Claude settings file's path, null when it wasn't written — for <c>SBX_CLAUDE_SETTINGS</c>.
+    /// </summary>
     public static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
-        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName) =>
-        Build(env, p, spec, shell, shellExecutable, install, proxyPort, sandboxName, LogonEnvironment.ForCurrentUser());
+        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings) =>
+        Build(env, p, spec, shell, shellExecutable, install, proxyPort, sandboxName, claudeSettings, LogonEnvironment.ForCurrentUser());
 
     internal static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
-        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, IReadOnlyDictionary<string, string> logon)
+        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings,
+        IReadOnlyDictionary<string, string> logon)
     {
         var e = new Dictionary<string, string>(logon, StringComparer.OrdinalIgnoreCase);
 
@@ -62,11 +66,11 @@ public static class EnvironmentBuilder
         e["DOTNET_CLI_HOME"] = p.Root;
         e["NUGET_PACKAGES"] = Path.Combine(p.Root, ".nuget", "packages");
 
-        string bundleGit = Path.Combine(install.GitRoot, "cmd");   // first in every shell: a host Git can't run in a container
-        var path = (logon.GetValueOrDefault("PATH") ?? "")
+        string bundleGit = Path.Combine(install.GitRoot, "cmd");   // first in every shell, after the shims: a host Git can't run in a container
+        var leading = ShellCatalog.LeadingFolders(shell, install).Append(bundleGit).ToList();
+        var path = leading.Concat((logon.GetValueOrDefault("PATH") ?? "")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(entry => Path.IsPathFullyQualified(entry) && spec.IsReadable(entry) && !Paths.Equal(entry, bundleGit))
-            .Prepend(bundleGit)
+            .Where(entry => Path.IsPathFullyQualified(entry) && spec.IsReadable(entry) && !leading.Any(l => Paths.Equal(entry, l))))
             .ToList();
         foreach (string folder in ShellCatalog.Folders(shell, shellExecutable, install))
             if (!path.Any(entry => Paths.Equal(entry, folder))) path.Add(folder);
@@ -92,6 +96,8 @@ public static class EnvironmentBuilder
 
         e["CLAUDE_CONFIG_DIR"] = p.ClaudeConfig;
         e["CLAUDE_CODE_GIT_BASH_PATH"] = install.BashExe;
+        if (claudeSettings is not null) e["SBX_CLAUDE_SETTINGS"] = claudeSettings;
+        else e.Remove("SBX_CLAUDE_SETTINGS");
         e["SBX_SANDBOX"] = sandboxName;
         foreach (var (name, value) in ShellCatalog.Variables(shell, sandboxName, logon.GetValueOrDefault("PROMPT"))) e[name] = value;
 
