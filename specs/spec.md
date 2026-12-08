@@ -273,13 +273,13 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 
 #### Claude Code status line
 
-Claude Code's status line shows the same tag, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
+Claude Code's status line ends with `[sbx:<sandbox name>]`, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
 
-Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. Tag command: `printf '(sbx:%s) ' "$SBX_SANDBOX"`. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
-- No file, or no `statusLine` → `{ "type": "command", "command": <tag command> }`.
-- `statusLine.command` starts with the tag command (an earlier sbx wrote it there) → that `statusLine` as is.
-- Any other string `statusLine.command` → that `statusLine` with `command` = `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
-- Doesn't parse, or `statusLine` has no string `command` → the tag command alone, with a warning in the session log.
+Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. The name is read from `SBX_SANDBOX` when the command runs, never pasted into it. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
+- No file, or no `statusLine` → `{ "type": "command", "command": "printf '[sbx:%s]' \"$SBX_SANDBOX\"" }`.
+- A string `statusLine.command` → that `statusLine`, its other keys (`padding`, …) kept, with `command` = `printf '%s [sbx:%s]' "$(⏎<that command>⏎)" "$SBX_SANDBOX"` (⏎: a line break). The tag ends the user's last line: `$( )` drops trailing line breaks, which would otherwise put the tag on a row of its own; the line breaks around the command keep a trailing `#` comment in it from swallowing the `)`.
+- `statusLine.command` starts with `printf '(sbx:%s) ' "$SBX_SANDBOX"` (an sbx before this format wrote it there) → drop that and a following `;` first; nothing left → as no `statusLine`.
+- Doesn't parse, or `statusLine` has no string `command` → as no `statusLine`, with a warning in the session log.
 - Write a temp file, then rename over. Skip the write, with a warning in the session log, when the file or a folder on its way from the profile root is a link — it may be a host file (see Mounts) — or the write fails. Never refuse a session over it.
 - `SBX_CLAUDE_SETTINGS` = the file's path; set only when the file was written.
 
