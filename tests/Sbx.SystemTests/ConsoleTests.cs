@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
+
 namespace Sbx.SystemTests;
 
-/// <summary>S53–S62, S76: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
+/// <summary>S53–S62, S76, S77: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
 public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
 {
     public static TheoryData<string> Shells => Shell.Names;
@@ -109,6 +111,49 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         c.Line(shell.Print("SBX_SANDBOX"));
         c.Expect($@"^SBX_SANDBOX={System.Text.RegularExpressions.Regex.Escape(folder)}\s*$");
         Exit(c);
+    }
+
+    [Theory, MemberData(nameof(Shells))]
+    public void S77_ClaudesStatusLineShowsTheSandboxName(string name)
+    {
+        var shell = Suite.RequireShell(name);
+        string project = NewProject("claude");
+        string folder = Path.GetFileName(project);
+        var c = ClaudeSession(shell, project, []);
+        c.ExpectText($"STATUSLINE[(sbx:{folder}) ]");
+        Exit(c);
+    }
+
+    [Theory, MemberData(nameof(Shells))]
+    public void S77_ClaudesStatusLineKeepsTheUsersLineFromAHostClaudeFolder(string name)
+    {
+        var shell = Suite.RequireShell(name);
+        string project = NewProject("claude");
+        string folder = Path.GetFileName(project);
+        string hostClaude = Directory.CreateDirectory(project + "-host-claude").FullName;
+        string hostSettings = Path.Combine(hostClaude, "settings.json");
+        const string content = """{ "statusLine": { "type": "command", "command": "echo USERLINE" } }""";
+        File.WriteAllText(hostSettings, content);
+
+        var c = ClaudeSession(shell, project, [new JsonObject { ["source"] = hostClaude, ["target"] = "@profile/.claude", ["mode"] = "rw" }]);
+        c.ExpectText($"STATUSLINE[(sbx:{folder}) USERLINE]");
+        Exit(c);
+
+        Assert.Equal(content, File.ReadAllText(hostSettings));
+    }
+
+    /// <summary>A console in a session of <paramref name="project"/>, the stand-in Claude's folder appended to PATH, <c>claude x</c> run.</summary>
+    ConPtySession ClaudeSession(Shell shell, string project, JsonNode[] mounts)
+    {
+        string fake = Path.GetDirectoryName(Suite.FakeClaude)!;
+        SystemSuite.Configure(project, shell.Name, moreMounts: new JsonArray([new JsonObject { ["source"] = fake, ["mode"] = "ro" }, .. mounts]));
+        var c = Console(project);
+        Enter(c, shell);
+        c.Line(shell.AppendPath(fake));
+        c.ExpectText("SBX>");
+        c.Line("claude x");
+        c.ExpectText("ARG[x]");
+        return c;
     }
 
     [Theory, MemberData(nameof(Shells))]
