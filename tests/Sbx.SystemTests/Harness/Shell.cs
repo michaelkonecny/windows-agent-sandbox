@@ -108,6 +108,14 @@ public sealed record Shell(string Name)
         _ => $"& '{exe}'",
     };
 
+    /// <summary>Appends the folder <paramref name="folder"/> (a Windows path) to <c>PATH</c>.</summary>
+    public string AppendPath(string folder) => Name switch
+    {
+        "cmd" => $"set \"PATH=%PATH%;{folder}\"",
+        "git-bash" => $"PATH=\"$PATH:$(cygpath -u '{folder}')\"",
+        _ => $"$env:PATH += ';{folder}'",
+    };
+
     /// <summary>The shell's reference to variable <paramref name="var"/>.</summary>
     public string Ref(string var) => Name switch { "cmd" => $"%{var}%", "git-bash" => $"${var}", _ => $"$env:{var}" };
 

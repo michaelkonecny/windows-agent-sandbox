@@ -7,6 +7,7 @@
     <Project Path="tests/Sbx.Engine.Tests/Sbx.Engine.Tests.csproj" />
     <Project Path="tests/Sbx.SystemTests/Sbx.SystemTests.csproj" />
     <Project Path="tests/Sbx.Tests/Sbx.Tests.csproj" />
+    <Project Path="tests/Sbx.FakeClaude/Sbx.FakeClaude.csproj" />
     <Project Path="tests/Sbx.TuiProbe/Sbx.TuiProbe.csproj" />
   </Folder>
 </Solution>
