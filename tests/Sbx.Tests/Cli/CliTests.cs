@@ -200,4 +200,41 @@ public sealed class CliTests : IDisposable
         Assert.Contains("start", Out);
         Assert.DoesNotContain("_container-init", Out);
     }
+
+    [Fact]
+    public void HelpHidesInstallAndUninstall()
+    {
+        Run("--help");
+        var commands = Out.Split('\n').Select(l => l.Trim().Split(' ')[0]).ToHashSet();
+        Assert.Contains("start", commands);
+        Assert.DoesNotContain("install", commands);
+        Assert.DoesNotContain("uninstall", commands);
+        Assert.DoesNotContain("_update-check", commands);
+    }
+
+    [Fact]
+    public void VersionPrintsTheAssemblyVersionWithoutACommitHash()
+    {
+        Assert.Equal(0, Run("--version"));
+        Assert.Matches(@"^\d+\.\d+\.\d+(-dev)?$", Out.Trim());
+        Assert.Equal(CliVersion.Current, Out.Trim());
+    }
+
+    [Fact]
+    public void UninstallOfASetupInstallNamesSettingsAppsAsTheNextStep()
+    {
+        engine.UninstallResult = new UninstallReport(new([]), true, @"C:\data", @"C:\Users\u\AppData\Local\sbx\current") { InstalledBySetup = true };
+        Assert.Equal(0, Run("uninstall"));
+        Assert.Contains("to remove sbx itself: Settings > Apps > sbx > Uninstall", Out);
+        Assert.DoesNotContain("delete the install folder", Out);
+    }
+
+    [Fact]
+    public void UninstallOfAZipInstallNamesTheFolderToDelete()
+    {
+        engine.UninstallResult = new UninstallReport(new([]), true, @"C:\data", @"C:\tools\sbx");
+        Assert.Equal(0, Run("uninstall"));
+        Assert.Contains(@"to finish, delete the install folder: C:\tools\sbx", Out);
+        Assert.DoesNotContain("Settings > Apps", Out);
+    }
 }

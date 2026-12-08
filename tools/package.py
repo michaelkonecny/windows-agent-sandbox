@@ -1,6 +1,6 @@
 """Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims → artifacts/sbx-<version>.zip.
 
-Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts]
+Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts] [--version X.Y.Z]
 
 Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py.
 """
@@ -20,16 +20,18 @@ def phase(name: str) -> None:
     print(f"== {name}", flush=True)
 
 
-def version() -> str:
+def dev_version() -> str:
+    """MAJOR.MINOR.0-dev from Directory.Build.props — what a build without --version reports."""
     text = (REPO / "Directory.Build.props").read_text(encoding="utf-8")
-    m = re.search(r"<Version>([^<]+)</Version>", text)
-    return m.group(1) if m else "0.0.0"
+    m = re.search(r"<SbxMinorVersion>([^<]+)</SbxMinorVersion>", text)
+    return f"{m.group(1) if m else '0.0'}.0-dev"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bundle", default=str(REPO / "artifacts" / "bundle" / "git"))
     ap.add_argument("--out", default=str(REPO / "artifacts"))
+    ap.add_argument("--version", help="release version (tools/release.py passes it); default MAJOR.MINOR.0-dev")
     args = ap.parse_args()
 
     bundle = Path(args.bundle)
@@ -37,13 +39,13 @@ def main() -> int:
         print(f"error: no Git bundle at {bundle} — run tools/build_bundle.py first", file=sys.stderr)
         return 1
     out = Path(args.out).resolve()
-    v = version()
+    v = args.version or dev_version()
 
     phase("publish")
     publish = out / "publish"
     if publish.exists():
         shutil.rmtree(publish)
-    r = subprocess.run(["dotnet", "publish", str(REPO / "src" / "Sbx" / "Sbx.csproj"), "-c", "Release", "-o", str(publish)])
+    r = subprocess.run(["dotnet", "publish", str(REPO / "src" / "Sbx" / "Sbx.csproj"), "-c", "Release", "-o", str(publish), f"-p:Version={v}"])
     if r.returncode != 0:
         return r.returncode
 
