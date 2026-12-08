@@ -5,7 +5,10 @@ namespace Sbx.Engine.Tests;
 /// <summary>An in-memory release source: installed or not, a current and a latest version; records downloads and the hand-over.</summary>
 internal sealed class FakeReleaseSource : IReleaseSource
 {
-    public bool IsInstalled { get; set; } = true;
+    bool installed = true;
+    public bool IsInstalled { get => ThrowOnInstalled is { } e ? throw e : installed; set => installed = value; }
+    /// <summary>Thrown by <see cref="IsInstalled"/>: Velopack failing to read its install.</summary>
+    public Exception? ThrowOnInstalled { get; set; }
     public string? CurrentVersion { get; set; } = "0.1.3";
     /// <summary>The newest release; <see cref="Latest"/> returns it only when newer than <see cref="CurrentVersion"/>.</summary>
     public string? Newest { get; set; }

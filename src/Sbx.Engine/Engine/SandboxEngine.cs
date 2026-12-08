@@ -200,7 +200,15 @@ public sealed class SandboxEngine : IEngine
 
     static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
 
-    public bool InstalledBySetup => host.Releases.IsInstalled;
+    /// <summary>Velopack failing to read its own install turns the update features off; it never fails a command.</summary>
+    public bool InstalledBySetup
+    {
+        get
+        {
+            try { return host.Releases.IsInstalled; }
+            catch (Exception e) { log.LogWarning(e, "can't tell whether Setup installed sbx; update checks off"); return false; }
+        }
+    }
 
     bool UpdateChecksOn => InstalledBySetup && host.Variable("SBX_NO_UPDATE_CHECK") != "1";
 
@@ -223,17 +231,28 @@ public sealed class SandboxEngine : IEngine
     {
         if (!InstalledBySetup) throw new SbxException("this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it");
         string current = host.Releases.CurrentVersion ?? "?";
-        string? latest = host.Releases.Latest(TimeSpan.FromSeconds(30));
+        string? latest = FromSource(() => host.Releases.Latest(TimeSpan.FromSeconds(30)));
         if (latest is null) return new UpdateResult(current, null);
         int running = sessions.LiveAll().Count;
         if (running > 0)
             throw new SbxException($"{running} {(running == 1 ? "session" : "sessions")} running - end them first (sbx stop, or exit the shells)");
         starting(current, latest);
-        string downloaded = host.Releases.Download(progress);
+        string downloaded = FromSource(() => host.Releases.Download(progress));
         updates.Found(downloaded);
         log.LogInformation("updating {Current} -> {Latest}", current, downloaded);
         host.Releases.ApplyAfterExit();
         return new UpdateResult(current, downloaded);
+    }
+
+    /// <summary>A network or feed failure as a one-line refusal, not an unexpected failure.</summary>
+    T FromSource<T>(Func<T> call)
+    {
+        try { return call(); }
+        catch (Exception e) when (e is not SbxException)
+        {
+            log.LogWarning(e, "release source failed");
+            throw new SbxException($"can't reach the release source: {e.Message}");
+        }
     }
 
     public void AfterInstall()
