@@ -31,7 +31,7 @@ Harness:
 
 Rules:
 - Skip the suite unless `SBX_SYSTEM_TESTS=1`; the skip message, a start banner and the suite's README list what it does: creates fixtures in temp and the host secret in `~`, runs sbx with its own data folder, uninstalls at the end.
-- Run every `sbx` with `SBX_DATA` = `%LOCALAPPDATA%\sbxsys` (short: profiles nest under it); wipe that folder at start. Leave `%LOCALAPPDATA%\sbx` alone — the user's sandboxes, profiles and install marker survive a run.
+- Run every `sbx` with `SBX_DATA` = `%LOCALAPPDATA%\sbxsys` (short: profiles nest under it); wipe that folder at start. Leave `%LOCALAPPDATA%\sbx-data` alone — the user's sandboxes, profiles and install marker survive a run.
 - Skip the suite on an unsupported host, naming the requirement.
 - Skip real-Claude tests when the host has no `claude.exe`, naming it and `SBX_REQUIRE_CLAUDE=1` — someone building sbx needn't have Claude Code.
 - Run unprivileged; assert at start that the test process isn't elevated.
@@ -215,7 +215,7 @@ Through the proxy — `claude-api-only`:
 
 ### Bundle
 
-- E79. Data folder: `%LOCALAPPDATA%\sbx` when `SBX_DATA` is unset or empty; a full `SBX_DATA` → that folder; a relative one → `SbxException` naming the value. CLI: a relative `SBX_DATA` → `error: SBX_DATA must be a full path: <value>`, exit code 1.
+- E79. Data folder: `%LOCALAPPDATA%\sbx-data` when `SBX_DATA` is unset or empty; a full `SBX_DATA` → that folder; a relative one → `SbxException` naming the value. CLI: a relative `SBX_DATA` → `error: SBX_DATA must be a full path: <value>`, exit code 1.
 - E35. Install folder = the folder of `sbx.exe`; Git bundle paths and `shims` under it; provenance file read (release tag, PortableGit checksum, runtime commit, patch).
 - E36. [integration] Install runs `post-install.bat` once and writes the install marker; a second install doesn't rerun it.
 

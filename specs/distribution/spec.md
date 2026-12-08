@@ -24,7 +24,7 @@ Velopack — Role: open-source installer and update framework for .NET apps ([do
 - Versions: `vpk` and `Velopack` pinned to the same version at implementation time (1.2.161 on nuget.org, checked 2026-12-08).
 
 Identifiers:
-- `packId` = `WindowsAgentSandbox` — names the install root. Not `sbx`: `%LOCALAPPDATA%\sbx\` is sbx's data folder, and Velopack's uninstall deletes the install root.
+- `packId` = `sbx` — install root `%LOCALAPPDATA%\sbx\`. sbx's data folder is the sibling `%LOCALAPPDATA%\sbx-data\` (main spec, Data folder), never inside the install root: Velopack's uninstall deletes the root whole, and profiles hold junctions to host folders (`@profile` mounts) that a recursive delete might follow.
 - `packTitle` = `sbx` — the name in Settings → Apps.
 - Version = `<Version>` in `Directory.Build.props`, SemVer.
 - Channel: GitHub Releases of `michaelkonecny/windows-agent-sandbox` (public; no token needed to read). Stable releases only; pre-releases are ignored by the update check.
@@ -35,7 +35,7 @@ Identifiers:
 
 1. Download `sbx-Setup.exe` from the repo's latest GitHub Release.
 2. Run it. No admin prompt. SmartScreen may warn — More info → Run anyway.
-3. Setup installs to `%LOCALAPPDATA%\WindowsAgentSandbox\`, then runs sbx's install hook:
+3. Setup installs to `%LOCALAPPDATA%\sbx\`, then runs sbx's install hook:
    - Adds `<install root>\current` to the user `PATH` (not the machine `PATH`), once.
    - Runs the install step (as `sbx install`: Git bundle post-install, platform and shell checks). ~12 s measured on the dev machine (2026-12-08). Failure or timeout leaves sbx installed; the install step runs again on first use (see Install step on first use).
 4. Setup opens the TUI in a new console window (Velopack starts the app after install).
@@ -100,16 +100,16 @@ python tools/release.py --publish  # ... and upload it as GitHub Release v<versi
 - A session started between `sbx update`'s session check and the swap → Velopack kills it (or asks). Accepted — narrow window.
 - sbx run again within the seconds of the swap → may be killed by the updater or run the old version. Accepted.
 - Velopack's hook handling (`VelopackApp.Build().Run()`) must not run in container init — container init stays dispatched first, before any other code.
-- Uninstall hook exceeds 30 s (many or large profiles) → killed; the install root is still deleted; leftover data stays in `%LOCALAPPDATA%\sbx\`. Accepted; `sbx uninstall` from a re-install cleans it.
+- Uninstall hook exceeds 30 s (many or large profiles) → killed; the install root is still deleted; leftover data stays in `%LOCALAPPDATA%\sbx-data\`. Accepted; `sbx uninstall` from a re-install cleans it.
 - Unsupported Windows build → Setup still installs; the install hook's install step refuses (logged); `sbx start` refuses naming the requirement, as today.
 - `SBX_DATA` set → the update-check file lives there too.
-- Existing zip installs (maintainer only) → `sbx uninstall`, delete the folder, run Setup.
+- Existing zip installs (maintainer only) → run the old `sbx uninstall` first — it deletes the old data folder `%LOCALAPPDATA%\sbx\`, which is the new install root — delete the zip's folder, run Setup. No automatic migration.
+- Data folder path 5 characters longer than before (`sbx-data` vs `sbx`) → profiles nest deeper; MSBuild's MAX_PATH limit (main spec, Sandbox profile; S3) must still hold — re-run S3.
 
 ## Assumptions to confirm
 
 - Setup opening the TUI after install is wanted (it's Velopack's default; `--silent` suppresses it).
 - `sbx start` running the pending install step itself replaces the start check "`sbx install` has run".
-- `packId` `WindowsAgentSandbox`.
 - Velopack's licence fits (MIT per its repo — not yet verified).
 
 ## Follow-ups
