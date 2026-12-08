@@ -56,5 +56,11 @@ The project uses spec-driven development; see `specs/`.
 Needs the .NET 10 SDK; the package step also needs Python 3 (stdlib only) and MSYS2 for `ptybridge.exe`.
 
 - `dotnet build` and `dotnet test` — unit tests (`Sbx.Engine.Tests`, `Sbx.Tests`).
-- `python tools/package.py` — builds `artifacts/sbx-<version>.zip` (sbx, the Git bundle, ptybridge).
+- Build the zip `artifacts/sbx-<version>.zip` — run in order; each step needs the previous one's output:
+  1. `python tools/build_runtime.py` — patched `msys-2.0.dll` → `artifacts/runtime/`. Takes 10–20 min; needs the MSYS2 packages listed in its docstring.
+  2. `python tools/build_ptybridge.py` — `ptybridge.exe` → `artifacts/ptybridge/`.
+  3. `python tools/build_bundle.py` — the Git bundle (PortableGit + both of the above) → `artifacts/bundle/git/`.
+  4. `python tools/package.py` — publishes `sbx.exe` and zips it with the bundle. Version from `Directory.Build.props`.
+
+  Steps 1–3 only need rerunning when their inputs change (pinned runtime commit, `tools/runtime-patches/`, PortableGit tag, `src/ptybridge/ptybridge.c`).
 - System tests: see `tests/Sbx.SystemTests/README.md` (opt-in; uses its own sbx data folder, so your sandboxes survive).
