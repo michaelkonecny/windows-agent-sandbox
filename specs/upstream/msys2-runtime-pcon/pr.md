@@ -1,6 +1,6 @@
 # Pull request draft — git-for-windows/msys2-runtime
 
-Base: `main` (at `2fa60dfe`, the merge of #148). Head: branch `pcon-unreadable-console-key` — commit "Cygwin: pty: don't give up on pseudo console when HKCU\Console is unreadable" (`tools/runtime-patches/0001-*.patch` in sbx).
+Base: `main` (at `2fa60dfe`, the merge of #148). Head: `michaelkonecny:pcon-unreadable-console-key` — commit "Cygwin: pty: don't give up on pseudo console when HKCU\Console is unreadable" (`tools/runtime-patches/0001-*.patch` in sbx).
 
 Title: Cygwin: pty: don't give up on pseudo console when HKCU\Console is unreadable
 
@@ -20,7 +20,9 @@ Tested:
 - Same container, with the patch: line editing, Ctrl+C, colour, resize, `less`, and git (init, commit, branch, diff) still work in bash.
 - Outside a container: unchanged (the key is readable there).
 
-Before pushing:
+The analysis and the patch were AI-assisted (Claude Opus 5.5, per the `Assisted-by:` trailer); I reviewed the change and ran the tests above.
 
-- [ ] Add your sign-off: `git commit --amend -s` (the commit has none yet).
-- [ ] Fork git-for-windows/msys2-runtime, push the branch, open the PR against `main`, and link the issue.
+Remaining before opening:
+
+- [ ] File the issue, then add `Addresses: <issue URL>` above `Assisted-by:` (`git commit --amend`, `git push --force-with-lease`).
+- [ ] Open the PR from `michaelkonecny:pcon-unreadable-console-key` against `git-for-windows/msys2-runtime:main`.
