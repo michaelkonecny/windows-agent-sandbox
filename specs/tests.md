@@ -259,7 +259,7 @@ Through the proxy — `claude-api-only`:
 
 ### Engine
 
-- E58. `PrepareStart` refusals, each one line, nothing launched: not installed; no config (names `sbx init` and `--config`, nothing created); invalid config; mount source missing; shell not found or unreadable in the sandbox; `environment` source missing; platform unsupported.
+- E58. `PrepareStart` refusals, each one line, nothing launched: no config (names `sbx init` and `--config`, nothing created); invalid config; mount source missing; shell not found or unreadable in the sandbox; `environment` source missing; platform unsupported.
 - E59. First start creates entry and profile before the checks; a refusal after that keeps them.
 - E60. `PrepareStart` with a live session → `AnotherSessionRunning`.
 - E61. `RunSession`: proxy started only for `claude-api-only` and disposed after; session registered and its record removed after; last start touched.

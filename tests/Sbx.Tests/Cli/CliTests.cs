@@ -87,6 +87,22 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void StartWithThePendingInstallStepSaysSoFirst()
+    {
+        engine.Installed = false;
+        Assert.Equal(0, Run("start"));
+        Assert.StartsWith("finishing sbx setup...", Err);
+        Assert.Equal(["prepare", "run"], engine.Calls);
+    }
+
+    [Fact]
+    public void StartWhenInstalledSaysNothingAboutSetup()
+    {
+        Run("start");
+        Assert.DoesNotContain("finishing sbx setup", Err);
+    }
+
+    [Fact]
     public void StartPrintsConfigWarnings()
     {
         engine.Plan = FakeEngine.NewPlan(new SandboxRef(root, null), false, "mount '.': target 'x' ignored");

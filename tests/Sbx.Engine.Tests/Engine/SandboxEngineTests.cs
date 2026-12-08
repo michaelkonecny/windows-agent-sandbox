@@ -15,13 +15,24 @@ public sealed class SandboxEngineTests : IDisposable
     static void OneLine(Exception e) => Assert.DoesNotContain('\n', e.Message);
 
     [Fact]
-    public void PrepareStartRefusesWhenNotInstalled()
+    public void PrepareStartRunsAPendingInstallStepThenContinues()
+    {
+        f.WriteConfig("""{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd" }""");
+        Assert.False(Engine.IsInstalled);
+        var plan = Engine.PrepareStart(f.Ref);
+        Assert.True(Engine.IsInstalled);
+        Assert.Equal(f.Project, plan.Config.ProjectFolder);
+    }
+
+    [Fact]
+    public void APendingInstallStepOnAnUnsupportedHostIsRefusedAsThePlatformCheck()
     {
         f.WriteConfig("{}");
-        var e = Assert.Throws<StartRefused>(() => Engine.PrepareStart(f.Ref));
-        Assert.Contains("sbx install", e.Message);
+        f.PlatformSupported = false;
+        var e = Assert.Throws<NotSupportedHost>(() => Engine.PrepareStart(f.Ref));
         OneLine(e);
-        Assert.Empty(f.Launcher.Process.InputBytes);
+        Assert.False(Engine.IsInstalled);
+        Assert.Null(f.Launcher.SpawnedWith);
     }
 
     [Fact]

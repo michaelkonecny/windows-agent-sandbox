@@ -5,7 +5,7 @@ using Terminal.Gui.Views;
 
 namespace Sbx;
 
-/// <summary>sbx settings: Remove all sandboxes, Uninstall — each behind a confirm.</summary>
+/// <summary>sbx settings: Remove all sandboxes behind a confirm; where to uninstall sbx (Settings → Apps — distribution spec, Uninstall).</summary>
 internal sealed class SbxSettingsScreen(Tui tui) : TuiScreen(tui)
 {
     Button? first;
@@ -14,8 +14,9 @@ internal sealed class SbxSettingsScreen(Tui tui) : TuiScreen(tui)
     {
         content.Add(Ui.Label("Settings", 1, 0));
         content.Add(first = Ui.Button("Remove all sandboxes", 2, 2, ConfirmRemoveAll));
-        content.Add(Ui.Button("Uninstall", 2, 3, ConfirmUninstall));
-        content.Add(Ui.Label("Esc to go back", 1, 5));
+        content.Add(Ui.Label("To uninstall sbx:", 1, 4));
+        content.Add(Ui.Label("Settings > Apps > sbx", 1, 5));
+        content.Add(Ui.Label("Esc to go back", 1, 7));
     }
 
     public override void Focus() => first?.SetFocus();
@@ -43,15 +44,4 @@ internal sealed class SbxSettingsScreen(Tui tui) : TuiScreen(tui)
                 },
                 e => Tui.ShowOverlay(new MessageDialog(Tui, "Can't remove", Failure(e)))))));
     }
-
-    void ConfirmUninstall() => Tui.ShowOverlay(new ConfirmDialog(Tui, "Uninstall sbx?",
-        "Removes every sandbox and sbx's data folder. Project files and configs are not touched.",
-        ("Uninstall", () => Tui.Work("Uninstalling…", Tui.Engine.Uninstall,
-            u =>
-            {
-                Tui.Show(new UninstalledScreen(Tui, u.InstallFolder));
-                if (!u.DataFolderRemoved)
-                    Tui.ShowOverlay(new MessageDialog(Tui, "Not finished", $"could not remove sbx's data folder {u.DataFolder}; run `sbx uninstall` again"));
-            },
-            e => Tui.ShowOverlay(new MessageDialog(Tui, "Can't uninstall", Failure(e)))))));
 }

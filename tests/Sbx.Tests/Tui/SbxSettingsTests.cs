@@ -2,7 +2,7 @@ using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T38–T39: sbx settings.</summary>
+/// <summary>T38, T45: sbx settings.</summary>
 public sealed class SbxSettingsTests : TuiTest
 {
     [Fact]
@@ -23,19 +23,18 @@ public sealed class SbxSettingsTests : TuiTest
     }
 
     [Fact]
-    public void T39_UninstallConfirmsNamesTheInstallFolderAndEnterExits()
+    public void T45_SbxSettingsPointsToSettingsAppsAndHasNoUninstall()
     {
         var tui = Start();
         tui.Press(new Key(','));
-        tui.Press(Key.CursorDown, Key.Enter);   // Uninstall
-        Assert.Contains("Uninstall sbx?", tui.Screen);
+        Assert.Contains("Remove all sandboxes", tui.Screen);
+        Assert.Contains("To uninstall sbx:", tui.Screen);
+        Assert.Contains("Settings > Apps > sbx", tui.Screen);
+        Assert.DoesNotContain("[ Uninstall ]", tui.Screen);
 
-        tui.Press(Key.CursorRight, Key.Enter);
+        tui.Press(Key.CursorDown, Key.Enter);   // nothing below Remove all to press
 
-        Assert.Contains("uninstall", Engine.Calls);
-        Assert.Contains(@"sbx uninstalled. Delete the install folder: C:\tools\sbx", tui.Screen);
+        Assert.DoesNotContain("uninstall", Engine.Calls);
         Assert.False(tui.Tui.Exited);
-        tui.Press(Key.Enter);
-        Assert.True(tui.Tui.Exited);
     }
 }

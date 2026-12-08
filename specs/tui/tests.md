@@ -13,10 +13,8 @@ Rules:
 
 ## Flows
 
-Launch and welcome
-- T1. Not installed → Welcome; Install → `Install` called → main screen.
-- T2. Install with missing-shell warnings → warnings dialog; Enter dismisses → main screen.
-- T3. Install refused (unsupported host) → one-line dialog; stays on Welcome.
+Launch
+- T1–T3. Retired with the Welcome screen — replaced by T41–T43 (`specs/distribution/tests.md`).
 - T4. Ctrl+C on any screen → quits; in Sandbox settings with unsaved changes → unsaved-changes confirm first.
 
 Main screen
@@ -62,7 +60,7 @@ Sandbox settings
 
 sbx settings
 - T38. Remove all sandboxes → confirm with counts (orphans included); Remove all → `RemoveAll` → main screen.
-- T39. Uninstall → confirm; Uninstall → `Uninstall` → `sbx uninstalled. Delete the install folder: <path>`; Enter exits.
+- T39. Retired with the Uninstall action — replaced by T45 (`specs/distribution/tests.md`).
 
 Scrolling
 - T40. More rows than fit on the main screen, or settings taller than the screen → `▼ more` on the last visible row; moving the selection past it scrolls; at the end `▲ more` on the first visible row and no `▼ more`. Everything fits → neither marker.
@@ -71,7 +69,7 @@ Scrolling
 
 One text snapshot of the 80×24 screen per state; baselines generated during implementation, reviewed afterwards.
 
-- L1. Welcome.
+- L1. Retired with the Welcome screen.
 - L2. Main screen with every row state; empty main screen.
 - L3. Each New sandbox step: 1, 1 with `! Folder not found`, 2a, 2b, 2c, 3, 3 with invalid config.
 - L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line.

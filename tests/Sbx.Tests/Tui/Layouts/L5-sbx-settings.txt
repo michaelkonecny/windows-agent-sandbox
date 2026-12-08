@@ -2,11 +2,11 @@
 │ Settings                                                                     │
 │                                                                              │
 │  ⟦ Remove all sandboxes ⟧                                                    │
-│  ⟦ Uninstall ⟧                                                               │
+│                                                                              │
+│ To uninstall sbx:                                                            │
+│ Settings > Apps > sbx                                                        │
 │                                                                              │
 │ Esc to go back                                                               │
-│                                                                              │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
