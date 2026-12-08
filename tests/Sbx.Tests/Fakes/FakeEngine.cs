@@ -117,8 +117,9 @@ internal sealed class FakeEngine : IEngine
     /// <summary>What <see cref="Update"/> returns; the progress it reports first.</summary>
     public UpdateResult UpdateOutcome { get; set; } = new("0.1.3", null);
     public IReadOnlyList<int> UpdateProgress { get; set; } = [];
-    public UpdateResult Update(Action<int> progress) => Call("update", () =>
+    public UpdateResult Update(Action<string, string> starting, Action<int> progress) => Call("update", () =>
     {
+        if (UpdateOutcome.Installed is { } next) starting(UpdateOutcome.Current, next);
         foreach (int p in UpdateProgress) progress(p);
         return UpdateOutcome;
     });

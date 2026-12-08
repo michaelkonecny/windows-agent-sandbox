@@ -11,7 +11,11 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         var root = BuildCommands();
         if (args.Length == 0)
         {
-            if (env.InputIsTerminal && env.OutputIsTerminal) return Guard(() => env.RunTui(engine));
+            if (env.InputIsTerminal && env.OutputIsTerminal)
+            {
+                if (engine.UpdateCheckDue) env.SpawnUpdateCheck();
+                return Guard(() => env.RunTui(engine));
+            }
             args = ["--help"];
         }
         var parsed = root.Parse(args);
@@ -55,6 +59,14 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         var uninstall = new Command("uninstall", "Remove every sandbox and sbx's data folder") { Hidden = true };
         uninstall.SetAction(_ => Guard(Uninstall));
         root.Add(uninstall);
+
+        var update = new Command("update", "Install the newest release");
+        update.SetAction(_ => Guard(Update));
+        root.Add(update);
+
+        var check = new Command(UpdateCheckProcess.Verb, "Run the daily update check (spawned in the background)") { Hidden = true };
+        check.SetAction(_ => { engine.CheckForUpdate(); return 0; });
+        root.Add(check);
         return root;
 
         Command Addressed(string name, string description, Func<SandboxRef, int> handler)
@@ -88,8 +100,16 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         return 0;
     }
 
+    /// <summary>start, list, status: the cached update notice, and a due check spawned in the background (distribution spec, Update check).</summary>
+    void AnnounceUpdates()
+    {
+        if (engine.UpdateNotice is { } notice) error.WriteLine(notice);
+        if (engine.UpdateCheckDue) env.SpawnUpdateCheck();
+    }
+
     int Start(SandboxRef sandbox)
     {
+        AnnounceUpdates();
         if (!engine.IsInstalled)
         {
             error.WriteLine(CliFormat.FinishingSetup);   // PrepareStart runs the pending install step (~12 s)
@@ -116,6 +136,7 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
     int Status(SandboxRef sandbox)
     {
         var s = engine.Status(sandbox);
+        AnnounceUpdates();
         output.WriteLine($"folder:     {s.Ref.NormalizedFolder}");
         output.WriteLine($"config:     {s.Ref.EffectiveConfigPath}");
         if (s.Entry is null)
@@ -134,6 +155,7 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
     int List()
     {
         var rows = engine.List();
+        AnnounceUpdates();
         if (rows.Count == 0)
         {
             output.WriteLine("no sandboxes.");
@@ -152,6 +174,21 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
                     break;
             }
         }
+        return 0;
+    }
+
+    int Update()
+    {
+        int shown = -1;
+        var r = engine.Update(
+            (current, next) => output.WriteLine($"updating sbx {current} -> {next}"),
+            percent =>
+            {
+                if (percent / 10 == shown / 10) return;   // a line per 10 %
+                shown = percent;
+                output.WriteLine($"downloading {percent}%");
+            });
+        output.WriteLine(r.Installed is { } v ? $"sbx {v} is installed - run sbx again to use it" : $"sbx {r.Current} is up to date");
         return 0;
     }
 

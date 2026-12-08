@@ -9,14 +9,15 @@ public sealed class CliTests : IDisposable
     readonly StringWriter output = new();
     readonly StringWriter error = new();
     readonly List<TimeSpan> delays = [];
-    int tuiRuns;
+    int tuiRuns, updateChecksSpawned;
     bool inputTerminal, outputTerminal;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     int Run(params string[] args)
     {
-        var env = new CliEnvironment(root, inputTerminal, outputTerminal, @"C:\data\logs\sbx.log", d => delays.Add(d), _ => { tuiRuns++; return 0; });
+        var env = new CliEnvironment(root, inputTerminal, outputTerminal, @"C:\data\logs\sbx.log", d => delays.Add(d), _ => { tuiRuns++; return 0; },
+            () => updateChecksSpawned++);
         return new Cli(engine, output, error, env).Run(args);
     }
 
@@ -210,6 +211,15 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void BareSbxOnATerminalSpawnsADueUpdateCheck()
+    {
+        (inputTerminal, outputTerminal) = (true, true);
+        engine.UpdateCheckDue = true;
+        Run();
+        Assert.Equal(1, updateChecksSpawned);
+    }
+
+    [Fact]
     public void ContainerInitIsHiddenFromHelp()
     {
         Run("--help");
@@ -218,11 +228,12 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void HelpHidesInstallAndUninstall()
+    public void HelpListsUpdateAndHidesInstallAndUninstall()
     {
         Run("--help");
         var commands = Out.Split('\n').Select(l => l.Trim().Split(' ')[0]).ToHashSet();
         Assert.Contains("start", commands);
+        Assert.Contains("update", commands);
         Assert.DoesNotContain("install", commands);
         Assert.DoesNotContain("uninstall", commands);
         Assert.DoesNotContain("_update-check", commands);
@@ -252,5 +263,89 @@ public sealed class CliTests : IDisposable
         Assert.Equal(0, Run("uninstall"));
         Assert.Contains(@"to finish, delete the install folder: C:\tools\sbx", Out);
         Assert.DoesNotContain("Settings > Apps", Out);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("list")]
+    [InlineData("status")]
+    public void StartListAndStatusPrintTheUpdateNoticeOnStderr(string command)
+    {
+        engine.UpdateNotice = "sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'";
+        engine.StatusResult = new SandboxStatus(new SandboxRef(root, null), null, new SandboxState.Stopped(), 0, []);
+        Run(command);
+        Assert.Contains("sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'", Err);
+        Assert.DoesNotContain("is available", Out);
+    }
+
+    [Fact]
+    public void StartPrintsTheUpdateNoticeBeforeTheSession()
+    {
+        engine.UpdateNotice = "sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'";
+        engine.Session = () => { Assert.Contains("is available", Err); return 0; };
+        Assert.Equal(0, Run("start"));
+    }
+
+    [Theory]
+    [InlineData("init")]
+    [InlineData("stop")]
+    [InlineData("rm")]
+    public void OtherCommandsNeverPrintTheNoticeNorCheck(string command)
+    {
+        engine.UpdateNotice = "sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'";
+        engine.UpdateCheckDue = true;
+        engine.RemoveResult = new([new RemovedProfile("abc", new SandboxRef(root, null), 10, true, [])]);
+        Run(command);
+        Assert.DoesNotContain("is available", Err);
+        Assert.Equal(0, updateChecksSpawned);
+    }
+
+    [Fact]
+    public void ADueCheckIsSpawnedInTheBackgroundNotRunInProcess()
+    {
+        engine.UpdateCheckDue = true;
+        Run("list");
+        Assert.Equal(1, updateChecksSpawned);
+        Assert.DoesNotContain("check-update", engine.Calls);
+
+        engine.UpdateCheckDue = false;
+        Run("list");
+        Assert.Equal(1, updateChecksSpawned);
+    }
+
+    [Fact]
+    public void HiddenUpdateCheckRunsTheCheckAndExitsZero()
+    {
+        Assert.Equal(0, Run("_update-check"));
+        Assert.Equal(["check-update"], engine.Calls);
+        Assert.Equal("", Out + Err);
+    }
+
+    [Fact]
+    public void UpdateUpToDate()
+    {
+        engine.UpdateOutcome = new UpdateResult("0.1.3", null);
+        Assert.Equal(0, Run("update"));
+        Assert.Equal("sbx 0.1.3 is up to date", Out.Trim());
+    }
+
+    [Fact]
+    public void UpdateInstallsReportingProgress()
+    {
+        engine.UpdateOutcome = new UpdateResult("0.1.3", "0.1.4");
+        engine.UpdateProgress = [50, 100];
+        Assert.Equal(0, Run("update"));
+        var lines = Out.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).ToList();
+        Assert.Equal("updating sbx 0.1.3 -> 0.1.4", lines[0]);
+        Assert.Contains("downloading 100%", lines);
+        Assert.Equal("sbx 0.1.4 is installed - run sbx again to use it", lines[^1]);
+    }
+
+    [Fact]
+    public void UpdateRefusalIsAnErrorLine()
+    {
+        engine.ThrowOn["update"] = new SbxException("2 sessions running - end them first (sbx stop, or exit the shells)");
+        Assert.Equal(1, Run("update"));
+        Assert.Equal("error: 2 sessions running - end them first (sbx stop, or exit the shells)", Err.Trim());
     }
 }

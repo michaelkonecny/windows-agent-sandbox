@@ -3,7 +3,7 @@ using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T41–T43, T4: launch with the install step pending, Ctrl+C.</summary>
+/// <summary>T41–T44, T4: launch with the install step pending, the update notice, Ctrl+C.</summary>
 public sealed class LaunchTests : TuiTest
 {
     [Fact]
@@ -78,5 +78,18 @@ public sealed class LaunchTests : TuiTest
         Assert.Contains("Unsaved changes", tui.Screen);
         tui.Press(Key.CursorRight, Key.Enter);   // Discard
         Assert.True(tui.Tui.Exited);
+    }
+
+    [Fact]
+    public void T44_TheUpdateNoticeShowsInTheFooter()
+    {
+        Engine.UpdateNotice = "sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'";
+        Assert.Contains("sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'", Start().Screen);
+    }
+
+    [Fact]
+    public void T44_NoNoticeNoFooterLine()
+    {
+        Assert.DoesNotContain("is available", Start().Screen);
     }
 }

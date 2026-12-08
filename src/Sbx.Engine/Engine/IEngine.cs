@@ -32,8 +32,8 @@ public interface IEngine
     bool UpdateCheckDue { get; }
     /// <summary>Runs the update check now and caches its result; never throws.</summary>
     void CheckForUpdate();
-    /// <summary><c>sbx update</c>: refuses when not installed by Setup or while sessions run; downloads and hands over to Velopack.</summary>
-    UpdateResult Update(Action<int> progress);
+    /// <summary><c>sbx update</c>: refuses when not installed by Setup or while sessions run; tells <paramref name="starting"/> (current, new), downloads with percent progress, hands over to Velopack.</summary>
+    UpdateResult Update(Action<string, string> starting, Action<int> progress);
     /// <summary>Setup's install hook: user <c>PATH</c> entry, then the install step (failure logged, never thrown).</summary>
     void AfterInstall();
     /// <summary>Uninstall hook: every sandbox and the data folder removed, then the user <c>PATH</c> entry.</summary>

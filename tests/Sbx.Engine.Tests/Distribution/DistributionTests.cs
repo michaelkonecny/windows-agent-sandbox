@@ -101,7 +101,7 @@ public sealed class DistributionTests : IDisposable
     public void E87_NewestAlreadyRunningIsUpToDateWithoutADownload()
     {
         f.Releases.Newest = "0.1.3";
-        var r = Engine.Update(_ => { });
+        var r = Engine.Update((_, _) => { }, _ => { });
         Assert.Equal(new UpdateResult("0.1.3", null), r);
         Assert.Empty(f.Releases.Calls);
     }
@@ -112,7 +112,7 @@ public sealed class DistributionTests : IDisposable
         f.Releases.Newest = "0.1.4";
         f.FakeLiveSession("abc1234567");
         f.FakeLiveSession("def1234567");
-        var e = Assert.Throws<SbxException>(() => Engine.Update(_ => { }));
+        var e = Assert.Throws<SbxException>(() => Engine.Update((_, _) => { }, _ => { }));
         Assert.Equal("2 sessions running - end them first (sbx stop, or exit the shells)", e.Message);
         Assert.Empty(f.Releases.Calls);
     }
@@ -122,7 +122,9 @@ public sealed class DistributionTests : IDisposable
     {
         f.Releases.Newest = "0.1.4";
         var progress = new List<int>();
-        var r = Engine.Update(progress.Add);
+        var started = new List<string>();
+        var r = Engine.Update((a, b) => started.Add($"{a}->{b}"), progress.Add);
+        Assert.Equal(["0.1.3->0.1.4"], started);
         Assert.Equal(new UpdateResult("0.1.3", "0.1.4"), r);
         Assert.Equal(["download", "apply"], f.Releases.Calls);
         Assert.Equal([50, 100], progress);
@@ -132,7 +134,7 @@ public sealed class DistributionTests : IDisposable
     public void E90_WithoutSetupTheUpdateIsRefused()
     {
         f.Releases.IsInstalled = false;
-        var e = Assert.Throws<SbxException>(() => Engine.Update(_ => { }));
+        var e = Assert.Throws<SbxException>(() => Engine.Update((_, _) => { }, _ => { }));
         Assert.Equal("this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it", e.Message);
     }
 

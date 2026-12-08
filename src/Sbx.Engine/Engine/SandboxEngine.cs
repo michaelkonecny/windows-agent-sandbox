@@ -219,7 +219,7 @@ public sealed class SandboxEngine : IEngine
         catch (Exception e) { log.LogWarning(e, "update check failed"); }   // silent: the next due check tries again
     }
 
-    public UpdateResult Update(Action<int> progress)
+    public UpdateResult Update(Action<string, string> starting, Action<int> progress)
     {
         if (!InstalledBySetup) throw new SbxException("this sbx wasn't installed by sbx-Setup.exe - update it the way you installed it");
         string current = host.Releases.CurrentVersion ?? "?";
@@ -228,6 +228,7 @@ public sealed class SandboxEngine : IEngine
         int running = sessions.LiveAll().Count;
         if (running > 0)
             throw new SbxException($"{running} {(running == 1 ? "session" : "sessions")} running - end them first (sbx stop, or exit the shells)");
+        starting(current, latest);
         string downloaded = host.Releases.Download(progress);
         updates.Found(downloaded);
         log.LogInformation("updating {Current} -> {Latest}", current, downloaded);
