@@ -255,10 +255,10 @@ One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse an
 
 Start from a fresh logon environment — the host user's system and user variables as Windows builds them for a new logon (`CreateEnvironmentBlock`), not the `sbx start` process's environment, so variables set only in the launching terminal don't cross over. Then set:
 - Profile: `USERPROFILE` and `HOME` (profile root), `APPDATA`, `LOCALAPPDATA`, `TEMP`, `TMP`, `DOTNET_CLI_HOME`, `NUGET_PACKAGES`, in the standard Windows layout — MSBuild's FileTracker crashes on any other (S3).
-- `PATH`: the Git bundle's `git\cmd` first, in every shell — the bundle's git works in a container, a host Git for Windows doesn't (see Shell); then the host entries readable in the sandbox; then the shell's own folders.
+- `PATH`: the Git bundle's `git\cmd` first, in every shell — the bundle's git works in a container, a host Git for Windows doesn't (see Shell); then the host entries readable in the sandbox; then the shell's own folders. git-bash: the install folder's `shims` ahead of all (see Claude Code status line).
 - `PSModulePath`: the system module folders only (the host value names the host profile).
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
-- Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`).
+- Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`), `SBX_CLAUDE_SETTINGS` (see Claude Code status line).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
@@ -273,12 +273,20 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 
 #### Claude Code status line
 
-Claude Code's status line shows the same tag. Claude Code runs `statusLine.command` from its settings through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. At each session start, before the container spawns, sbx edits `settings.json` in the profile's Claude config folder (`CLAUDE_CONFIG_DIR`). The tag command is `printf '(sbx:%s) ' "$SBX_SANDBOX"`:
-- No file, or no `statusLine` → add `statusLine` `{ "type": "command", "command": <tag command> }`.
-- `statusLine.command` starts with the tag command → leave it.
-- Any other `statusLine.command` → `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
-- Leave the file untouched, with a warning in the session log, when it doesn't parse, `statusLine` has no string `command`, or the file or a folder on its way from the profile root is a link (hardlink, junction) — it may be a host file (see Mounts).
-- Keep every other key; write a temp file, then rename over.
+Claude Code's status line shows the same tag, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
+
+Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. Tag command: `printf '(sbx:%s) ' "$SBX_SANDBOX"`. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
+- No file, or no `statusLine` → `{ "type": "command", "command": <tag command> }`.
+- `statusLine.command` starts with the tag command (an earlier sbx wrote it there) → that `statusLine` as is.
+- Any other string `statusLine.command` → that `statusLine` with `command` = `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
+- Doesn't parse, or `statusLine` has no string `command` → the tag command alone, with a warning in the session log.
+- Write a temp file, then rename over. Skip the write, with a warning in the session log, when the file or a folder on its way from the profile root is a link — it may be a host file (see Mounts) — or the write fails. Never refuse a session over it.
+- `SBX_CLAUDE_SETTINGS` = the file's path; set only when the file was written.
+
+`claude` in each shell puts `--settings "$SBX_CLAUDE_SETTINGS"` in front of the user's arguments when the variable is set, and otherwise runs `claude` unchanged:
+- git-bash: the script `shims\claude` in the install folder, first on `PATH`; runs the next `claude` on `PATH`, skipping its own folder, or fails with exit code 127 when there is none. Also covers scripts and Claude Code's own Bash tool.
+- powershell, pwsh: the startup script (see Shell prompt) defines a `claude` function that runs the first `claude` application on `PATH`.
+- cmd: when the file was written, started with `/K doskey claude=claude --settings "%SBX_CLAUDE_SETTINGS%" $*`. A macro, not a `claude.cmd`: a batch file asks `Terminate batch job (Y/N)?` after Ctrl+C. Macros apply to typed commands only.
 
 ### Session start sequence
 
@@ -341,6 +349,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Git bundle follow-ups (stable release, upstream patch, CI, licences): see [architecture](architecture.md), Git bundle.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
 - MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
+- System test with the real Claude Code in a sandbox (opt-in: needs Claude Code on the host, a token, and a profile seeded past onboarding and the trust dialog). The status line test uses a stand-in `claude` that assumes Claude Code honours `--settings` and runs `statusLine.command` through `CLAUDE_CODE_GIT_BASH_PATH`; both checked by hand with 2.1.339 on the host.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
 
 ## Known limitations
@@ -356,7 +365,8 @@ Accepted trade-offs, not bugs.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - Windows PowerShell 5.1's own web cmdlets (`Invoke-WebRequest`, `Invoke-RestMethod`) don't pick up the proxy under `claude-api-only` — .NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY` — so without `-Proxy $env:HTTPS_PROXY` they fail. With it they work; tools run from 5.1 (curl, git) use the proxy as usual. pwsh needs no flag.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
-- Claude Code's status line misses the sandbox tag in a project whose own `.claude/settings.json` or `.claude/settings.local.json` sets `statusLine` — those outrank the user settings sbx edits. It's blank, tag included, until the folder is trusted in Claude Code.
+- Claude Code's status line misses the sandbox tag when `claude` isn't started by name from the session's shell — by full path, from a batch file under cmd, by another program.
+- A project's own status line (`.claude/settings.json`, `.claude/settings.local.json`) doesn't show in a sandbox: the tag and the user's status line replace it. The status line is blank, tag included, until the folder is trusted in Claude Code.
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
