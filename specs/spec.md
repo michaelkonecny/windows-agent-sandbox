@@ -349,7 +349,6 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
 - Git bundle follow-ups (stable release, upstream patch, CI, licences): see [architecture](architecture.md), Git bundle.
 - NativeAOT build (MXC SDK and Terminal.Gui support unverified).
 - MSI installer — installs and removes the binaries; its uninstall also runs `sbx uninstall`.
-- System test with the real Claude Code in a sandbox (opt-in: needs Claude Code on the host, a token, and a profile seeded past onboarding and the trust dialog). The status line test uses a stand-in `claude` that assumes Claude Code honours `--settings` and runs `statusLine.command` through `CLAUDE_CODE_GIT_BASH_PATH`; both checked by hand with 2.1.339 on the host.
 - Unverified items: `gh` login inside a container; Fortran (oneAPI) build; sleep/resume of a physical machine with sessions running.
 
 ## Known limitations
