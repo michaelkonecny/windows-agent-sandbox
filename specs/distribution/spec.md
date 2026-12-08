@@ -1,6 +1,6 @@
 # Distribution — Spec
 
-Status: draft
+Status: approved
 Last updated: 2026-12-08
 
 ## Goal
@@ -118,10 +118,6 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 - `SBX_DATA` set → the update-check file lives there too.
 - Existing zip installs (maintainer only) → run the old `sbx uninstall` first — it deletes the old data folder `%LOCALAPPDATA%\sbx\`, which is the new install root — delete the zip's folder, run Setup. No automatic migration.
 - Data folder path 5 characters longer than before (`sbx-data` vs `sbx`) → profiles nest deeper; MSBuild's MAX_PATH limit (main spec, Sandbox profile; S3) must still hold — re-run S3.
-
-## Assumptions to confirm
-
-- Setup opening the TUI after install is wanted (it's Velopack's default; `--silent` suppresses it).
 
 ## Follow-ups
 
