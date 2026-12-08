@@ -24,7 +24,7 @@ public interface IEngine
     void SaveConfig(ConfigDocument doc);
     IReadOnlyList<ShellInfo> Shells();
 
-    /// <summary>Installed by sbx-Setup.exe (distribution spec); false for dev builds and the test zip.</summary>
+    /// <summary>Installed by sbx-win-Setup.exe (distribution spec); false for dev builds and the test zip.</summary>
     bool InstalledBySetup { get; }
     /// <summary><c>sbx X is available ...</c> from the cached check, or null (also when checks are off).</summary>
     string? UpdateNotice { get; }

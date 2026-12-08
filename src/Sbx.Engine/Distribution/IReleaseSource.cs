@@ -3,7 +3,7 @@ namespace Sbx.Engine;
 /// <summary>Where sbx's releases come from and how one is installed: Velopack over GitHub Releases or a local folder; faked in tests.</summary>
 public interface IReleaseSource
 {
-    /// <summary>Installed by sbx-Setup.exe (Velopack finds its install); false for dev builds and the test zip.</summary>
+    /// <summary>Installed by sbx-win-Setup.exe (Velopack finds its install); false for dev builds and the test zip.</summary>
     bool IsInstalled { get; }
     /// <summary>The installed version; null when not installed.</summary>
     string? CurrentVersion { get; }

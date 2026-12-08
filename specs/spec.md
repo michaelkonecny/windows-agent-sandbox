@@ -27,7 +27,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 
 A sandbox is a project folder plus its config file. Each `sbx start` opens a session — a container running the configured shell. Every sandbox has a sandbox profile: a folder sbx creates, laid out like a Windows user profile and used as the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` and `TEMP`. It holds tool settings, logins made inside the sandbox, `git config --global` and package caches, persists across sessions, and isn't shared with other sandboxes or the host.
 
-1. Install (one-time, unprivileged) — `sbx-Setup.exe`; its install hook runs the install step: the Git bundle's post-install step (see Shell), platform check (see Platform requirements), shell check. `sbx start` and the TUI run the step when it's pending ([distribution](distribution/spec.md), Install step on first use).
+1. Install (one-time, unprivileged) — `sbx-win-Setup.exe`; its install hook runs the install step: the Git bundle's post-install step (see Shell), platform check (see Platform requirements), shell check. `sbx start` and the TUI run the step when it's pending ([distribution](distribution/spec.md), Install step on first use).
 2. Init — `sbx init` scaffolds `.sandbox/config.json`: the project folder mounted `rw`, shell `git-bash`, network `none`. The user edits it.
 3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
