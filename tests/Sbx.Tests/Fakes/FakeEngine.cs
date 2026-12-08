@@ -110,6 +110,21 @@ internal sealed class FakeEngine : IEngine
     public void SaveConfig(ConfigDocument doc) => Call("save-config", () => { Saved = doc; doc.Save(); return 0; });
     public IReadOnlyList<ShellInfo> Shells() => Call("shells", () => ShellList);
 
+    public bool InstalledBySetup { get; set; }
+    public string? UpdateNotice { get; set; }
+    public bool UpdateCheckDue { get; set; }
+    public void CheckForUpdate() => Call("check-update", () => 0);
+    /// <summary>What <see cref="Update"/> returns; the progress it reports first.</summary>
+    public UpdateResult UpdateOutcome { get; set; } = new("0.1.3", null);
+    public IReadOnlyList<int> UpdateProgress { get; set; } = [];
+    public UpdateResult Update(Action<int> progress) => Call("update", () =>
+    {
+        foreach (int p in UpdateProgress) progress(p);
+        return UpdateOutcome;
+    });
+    public void AfterInstall() => Call("after-install", () => 0);
+    public void BeforeUninstall() => Call("before-uninstall", () => 0);
+
     public static StartPlan NewPlan(SandboxRef sandbox, bool another = false, params string[] warnings) =>
         new(new SandboxConfig(sandbox.NormalizedFolder, sandbox.EffectiveConfigPath, [], ShellKind.Cmd, NetworkPreset.None, new Dictionary<string, EnvValue>()),
             new SandboxEntry("abc1234567", sandbox.NormalizedFolder, sandbox.EffectiveConfigPath, null, ProfilePaths.For(@"C:\data\p\abc1234567")),

@@ -16,6 +16,10 @@ internal sealed class EngineFixture : IDisposable
     public FakeLauncher Launcher { get; } = new();
     public FakeHostConsole Console { get; } = new() { InputIsConsole = false };
     public bool PlatformSupported { get; set; } = true;
+    public FakeReleaseSource Releases { get; } = new();
+    public FakeUserPathStore UserPath { get; } = new();
+    public DateTimeOffset Now { get; set; } = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+    public Dictionary<string, string> Variables { get; } = [];
     public int ProxiesStarted { get; private set; }
     public SandboxEngine Engine { get; }
     readonly List<Process> children = [];
@@ -40,7 +44,8 @@ internal sealed class EngineFixture : IDisposable
             {
                 ["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                 ["PATH"] = Environment.SystemDirectory,
-            }));
+            },
+            Releases, UserPath, () => Now, name => Variables.GetValueOrDefault(name)));
     }
 
     public SandboxRef Ref => new(Project, null);

@@ -12,7 +12,11 @@ internal sealed record EngineHost(
     IHostConsole Console,
     ILoggerFactory Logs,
     Func<ILogger, CancellationToken, Task<SessionProxy>> StartProxy,
-    Func<IReadOnlyDictionary<string, string>> LogonEnvironment)
+    Func<IReadOnlyDictionary<string, string>> LogonEnvironment,
+    IReleaseSource Releases,
+    IUserPathStore UserPath,
+    Func<DateTimeOffset> Now,
+    Func<string, string?> Variable)
 {
     public static EngineHost Default(ILoggerFactory logs) => new(
         DataFolder.Default(),
@@ -23,5 +27,9 @@ internal sealed record EngineHost(
         SystemHostConsole.Instance,
         logs,
         (log, ct) => SessionProxy.StartAsync(NetworkPreset.ClaudeApiOnly, log, ct),
-        Sbx.Engine.LogonEnvironment.ForCurrentUser);
+        Sbx.Engine.LogonEnvironment.ForCurrentUser,
+        VelopackReleaseSource.FromEnvironment(Environment.GetEnvironmentVariable),
+        RegistryUserPathStore.Instance,
+        () => DateTimeOffset.UtcNow,
+        Environment.GetEnvironmentVariable);
 }

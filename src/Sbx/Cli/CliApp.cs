@@ -39,4 +39,19 @@ internal static class CliApp
     }
 
     public static void LogUnexpected(Exception e) => unexpected?.LogError(e, "unexpected failure");
+
+    /// <summary>A Setup hook (no UI, a time limit): every failure goes to the log, never out — Velopack can't act on it anyway.</summary>
+    public static void RunHook(string name, Action<SandboxEngine> hook)
+    {
+        try
+        {
+            var data = DataFolder.Default();
+            using var logs = LoggerFactory.Create(b => b.AddProvider(new FileLoggerProvider(Path.Combine(data.Logs, "sbx.log"))));
+            var log = logs.CreateLogger("Hook");
+            log.LogInformation("{Hook} hook", name);
+            try { hook(new SandboxEngine(logs)); }
+            catch (Exception e) { log.LogError(e, "{Hook} hook failed", name); }
+        }
+        catch (Exception) { }   // no data folder, no log: nothing more to do
+    }
 }

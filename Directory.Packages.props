@@ -8,5 +8,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Same version as the vpk tool in .config/dotnet-tools.json (pinned 2026-12-08). -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 </Project>
