@@ -25,9 +25,13 @@ The same folder with another `--config` is another sandbox. Moving or renaming t
 
 ## Common options
 
-- `--verbose`, `-v` — also print the log to stderr. Every command logs to `%LOCALAPPDATA%\sbx\logs\sbx.log`.
+- `--verbose`, `-v` — also print the log to stderr. Every command logs to `logs\sbx.log` in sbx's data folder.
 
 Errors are one line starting `error:`, with exit code 1.
+
+## Data folder
+
+sbx keeps its sandboxes, their profiles, session records and logs in its data folder, `%LOCALAPPDATA%\sbx`. Set `SBX_DATA` to a full path to use another folder, e.g. to try things without touching your sandboxes. Keep it short: sandbox profiles nest under it, and some build tools fail on long paths.
 
 ## `sbx install`
 
@@ -80,6 +84,6 @@ Removes every sandbox, orphaned profiles included.
 
 Removes everything sbx created on this machine.
 
-- Removes every sandbox (as `sbx rm --all`) and sbx's data folder, `%LOCALAPPDATA%\sbx`.
+- Removes every sandbox (as `sbx rm --all`) and sbx's data folder (see Data folder).
 - Leaves the install folder; delete it yourself to finish.
 - Project folders and configs are not touched.
