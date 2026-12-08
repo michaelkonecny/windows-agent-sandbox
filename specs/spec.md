@@ -299,7 +299,7 @@ Settings file: at each session start, before the container spawns, sbx writes `A
 ### Data folder
 
 sbx's own state: install marker (`installed.json`), entry files and profiles (`p\`), session records (`sessions\`), logs (`logs\`).
-- `%LOCALAPPDATA%\sbx`, or the folder `SBX_DATA` names when set — for the system tests, so a run leaves the user's sandboxes alone.
+- `%LOCALAPPDATA%\sbx-data`, or the folder `SBX_DATA` names when set — for the system tests, so a run leaves the user's sandboxes alone.
 - `SBX_DATA` not a full path → every command fails with `error: SBX_DATA must be a full path: <value>`, exit code 1.
 - Keep an override short: profiles nest under it (see Sandbox profile).
 - Never visible in a sandbox: the session environment starts from the logon environment (see Session environment), and the folder is in no grant.

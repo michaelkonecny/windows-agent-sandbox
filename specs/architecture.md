@@ -67,7 +67,7 @@ flowchart TB
     style used fill:#fafafa,stroke:#9ca3af
 ```
 
-Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx` (Profiles, Sessions, logs).
+Hub: Engine. Entry points: CLI, TUI, ContainerInit. Universal leaves: Interop; the data folder `%LOCALAPPDATA%\sbx-data` (Profiles, Sessions, logs).
 
 ## Principles
 
@@ -84,7 +84,7 @@ Continuation from Module overview.
 
 Role: know sbx's install folder and the Git bundle in it.
 
-- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), the `shims` folder (`claude` for git-bash — spec, Claude Code status line), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx\installed.json`).
+- Holds: install folder (the folder of `sbx.exe`), Git bundle paths (`usr\bin\bash.exe`, `ptybridge.exe`), the `shims` folder (`claude` for git-bash — spec, Claude Code status line), provenance file, running `post-install.bat` at install, the install marker (`%LOCALAPPDATA%\sbx-data\installed.json`).
 - Depends on: nothing.
 
 ### Engine
@@ -115,7 +115,7 @@ Role: the sandbox store — one entry file and one profile folder per sandbox (s
 
 Role: track live sessions and stop them.
 
-- Holds: session records under `%LOCALAPPDATA%\sbx\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
+- Holds: session records under `%LOCALAPPDATA%\sbx-data\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
 - Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
 - Depends on: Interop.
 
@@ -416,12 +416,12 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 ### Configuration
 
 - Per sandbox: the config file (spec, Configuration).
-- Global data: `%LOCALAPPDATA%\sbx\`, or `SBX_DATA` (spec, Data folder; resolved once, in `DataFolder.Default`) — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
-- Install folder: wherever the zip was unpacked; found from `sbx.exe`'s own path.
+- Global data: `%LOCALAPPDATA%\sbx-data\`, or `SBX_DATA` (spec, Data folder; resolved once, in `DataFolder.Default`) — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
+- Install folder: `%LOCALAPPDATA%\sbx\current\` when installed by Setup, else wherever sbx.exe sits (dev builds, the test zip); always found from `sbx.exe`'s own path ([distribution](distribution/spec.md)).
 
 ### Logging
 
-`Microsoft.Extensions.Logging` with a file provider: `%LOCALAPPDATA%\sbx\logs\sbx.log` for commands, `logs\session-<id>.log` per session (start sequence, container spec summary, proxy decisions, stop). `--verbose` adds stderr output. Environment values are never logged, only names.
+`Microsoft.Extensions.Logging` with a file provider: `%LOCALAPPDATA%\sbx-data\logs\sbx.log` for commands, `logs\session-<id>.log` per session (start sequence, container spec summary, proxy decisions, stop). `--verbose` adds stderr output. Environment values are never logged, only names.
 
 ### Async and threading
 
