@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Sbx.Engine;
 
-/// <summary>Where the Git bundle came from (spec, Git bundle): Git for Windows release tag and PortableGit checksum; runtime commit and patches.</summary>
+/// <summary>Where the Git bundle came from (architecture, Git bundle): Git for Windows release tag and PortableGit checksum; runtime commit and patches.</summary>
 public sealed record BundleProvenance(
     [property: JsonPropertyName("gitForWindowsTag")] string GitForWindowsTag,
     [property: JsonPropertyName("portableGitSha256")] string PortableGitSha256,
