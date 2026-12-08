@@ -44,6 +44,7 @@ Identifiers:
 - Never delays a command: runs in the background; a timeout, no network or a GitHub error is silent (logged only).
 - Announces from the cached result: a newer version than the running one → one line on stderr, `sbx <new> is available (you have <current>) - run 'sbx update'`. `sbx start` prints it before the session starts. TUI shows it in the footer.
 - Off when `SBX_NO_UPDATE_CHECK=1` (system tests set it), and when sbx wasn't installed by Setup (dev builds, the zip).
+- Source: GitHub Releases; `SBX_UPDATE_SOURCE` = a local folder of Velopack releases replaces it, for the update check and `sbx update` alike (see Testing).
 
 ### `sbx update`
 
@@ -101,6 +102,8 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 - Refuse to publish when the working tree is dirty — the tag must name exactly what was built.
 - Refuse to publish when `HEAD` isn't on `origin` — GitHub can't tag an unpushed commit.
 - Needs: `vpk` from the repo's local dotnet tool manifest (`dotnet tool restore`); the Git bundle (`tools/build_bundle.py`).
+- Test options (see Testing): `--pack-id <id>` (default `sbx`) — a release installing under another name; `--version <v>` — skip the version and download phases, take `<v>`; `--out <dir>` (default `artifacts/releases/`) — the previous package there is the delta base.
+- Refuse `--publish` with a `--pack-id` other than `sbx` — test releases never reach GitHub.
 - Prints progress per phase (build, pack and upload of ~220 MB take minutes).
 
 ## Edge cases
@@ -118,6 +121,20 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 - `SBX_DATA` set → the update-check file lives there too.
 - Existing zip installs (maintainer only) → run the old `sbx uninstall` first — it deletes the old data folder `%LOCALAPPDATA%\sbx\`, which is the new install root — delete the zip's folder, run Setup. No automatic migration.
 - Data folder path 5 characters longer than before (`sbx-data` vs `sbx`) → profiles nest deeper; MSBuild's MAX_PATH limit (main spec, Sandbox profile; S3) must still hold — re-run S3.
+
+## Testing
+
+Goal: check every behaviour above without touching the maintainer's own sbx install.
+
+- Unit (`Sbx.Engine.Tests`, `Sbx.Tests`, TUI headless tests): update check, `sbx update`, hooks, pending install step, hidden commands, `--version`, data-folder default — against fakes for Velopack, the user `PATH` and the release source.
+- `tools/release.py` (Python `unittest`, stdlib, `tools/tests/`, no network): the publish refusals and the `vpk pack` command line. Not the version computation.
+- Installer system tests (`Sbx.SystemTests`), real Setup and Velopack, on the dev machine:
+  - Opt-in with their own `SBX_INSTALLER_TESTS=1` — they add a temporary Apps entry and user `PATH` entry.
+  - Build two releases with `release.py --pack-id sbx-systest --version 0.0.1` / `0.0.2`, installed under `%LOCALAPPDATA%\sbx-systest\`; updates from that folder via `SBX_UPDATE_SOURCE`, offline.
+  - Cover: silent install, repeat Setup, update notice, `sbx update` refused and applied, pending install step after update, uninstall — host files behind an `@profile` junction survive it.
+  - Remove the test install in a finalizer, even after failures.
+- Manual, on a VM: SmartScreen on a downloaded Setup; Setup's refusal below build 26100; an unsupported machine above it; non-silent Setup opening the TUI; uninstall from Settings → Apps; S3 with the `sbx-data` path.
+- Not tested: publishing to GitHub and updating from it.
 
 ## Follow-ups
 
