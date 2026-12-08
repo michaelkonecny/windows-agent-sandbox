@@ -416,7 +416,7 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 ### Configuration
 
 - Per sandbox: the config file (spec, Configuration).
-- Global data: `%LOCALAPPDATA%\sbx\` — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
+- Global data: `%LOCALAPPDATA%\sbx\`, or `SBX_DATA` (spec, Data folder; resolved once, in `DataFolder.Default`) — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
 - Install folder: wherever the zip was unpacked; found from `sbx.exe`'s own path.
 
 ### Logging
