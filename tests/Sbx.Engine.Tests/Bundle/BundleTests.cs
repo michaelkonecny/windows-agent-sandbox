@@ -8,6 +8,26 @@ public sealed class BundleTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void DataFolderIsLocalAppDataSbxWithoutAnOverride(string? value) =>
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sbx"),
+            DataFolder.Default(_ => value).Root);
+
+    [Fact]
+    public void DataFolderIsTheFullPathSbxDataNames() =>
+        Assert.Equal(@"D:\x\sbxsys", DataFolder.Default(name => name == "SBX_DATA" ? @"D:\x\sbxsys" : null).Root);
+
+    [Theory]
+    [InlineData(@"rel\data")]
+    [InlineData(@"\no-drive")]
+    public void ARelativeSbxDataIsRefusedNamingIt(string value)
+    {
+        var e = Assert.Throws<SbxException>(() => DataFolder.Default(_ => value));
+        Assert.Equal($"SBX_DATA must be a full path: {value}", e.Message);
+    }
+
     [Fact]
     public void InstallFolderIsTheExeFolderWithBundlePathsUnderIt()
     {

@@ -10,7 +10,13 @@ internal static class CliApp
 
     public static int Run(string[] args)
     {
-        var data = DataFolder.Default();
+        DataFolder data;
+        try { data = DataFolder.Default(); }
+        catch (SbxException e)
+        {
+            Console.Error.WriteLine($"error: {e.Message}");
+            return 1;
+        }
         string logPath = Path.Combine(data.Logs, "sbx.log");
         bool verbose = args.Contains("--verbose") || args.Contains("-v");
         using var logs = LoggerFactory.Create(b =>
