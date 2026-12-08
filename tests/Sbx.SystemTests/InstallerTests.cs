@@ -91,7 +91,9 @@ public sealed class InstallerTests : IDisposable
         var updated = Slow(TimeSpan.FromMinutes(10), "update");   // downloads and rebuilds a ~240 MB package
         Assert.True(updated.Code == 0, updated.Output);
         Assert.Contains("updating sbx 0.0.1 -> 0.0.2", updated.Stdout);
+        var swap = Stopwatch.StartNew();
         Eventually(() => File.Exists(Exe) && Sbx("--version").Stdout.Trim() == "0.0.2", TimeSpan.FromSeconds(30), "sbx --version never said 0.0.2");
+        Report($"swap after sbx update exited: {swap.Elapsed.TotalSeconds:F0} s");
 
         // S84: pending install step after the update
         var after = new SbxCli(Exe).Run(project, "echo PROBE s84 OK\r\nexit 0\r\n", Env, ["start"]);
@@ -139,7 +141,7 @@ public sealed class InstallerTests : IDisposable
             Assert.Fail($"sbx {string.Join(' ', args)} ran longer than {limit}\n--- stdout:\n{stdout}\n--- stderr:\n{stderr}");
         }
         p.WaitForExit();
-        Console.Error.WriteLine($"=== sbx {string.Join(' ', args)}: {clock.Elapsed.TotalSeconds:F0} s");
+        Report($"sbx {string.Join(' ', args)}: {clock.Elapsed.TotalSeconds:F0} s");
         return new SbxResult(args, p.ExitCode, stdout.ToString(), stderr.ToString());
     }
 
@@ -174,6 +176,13 @@ public sealed class InstallerTests : IDisposable
         p.BeginErrorReadLine();
         held.Add(p);
         return p;
+    }
+
+    /// <summary>A timing line in the test's output (shown with <c>--output Detailed</c>) and on stderr.</summary>
+    static void Report(string line)
+    {
+        TestContext.Current.TestOutputHelper?.WriteLine(line);
+        Console.Error.WriteLine($"=== {line}");
     }
 
     static void Eventually(Func<bool> condition, TimeSpan limit, string failure)
