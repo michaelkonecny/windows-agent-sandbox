@@ -70,7 +70,8 @@ def check_publishable(repo: Path) -> str:
 
 def pack_args(pack_id: str, version: str, stage: Path, out: Path) -> list[str]:
     return ["dotnet", "vpk", "pack", "--packId", pack_id, "--packTitle", "sbx", "--packVersion", version,
-            "--packDir", str(stage), "--mainExe", "sbx.exe", "--noPortable", "--runtime", RUNTIME, "--outputDir", str(out)]
+            "--packDir", str(stage), "--mainExe", "sbx.exe", "--noPortable", "--runtime", RUNTIME, "--outputDir", str(out),
+            "--shortcuts", "StartMenuRoot"]   # a Start menu entry opens the TUI; no desktop icon for a CLI
 
 
 def upload_args(version: str, head: str, out: Path, token: str) -> list[str]:
