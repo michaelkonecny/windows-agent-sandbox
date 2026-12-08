@@ -92,6 +92,14 @@ public sealed class LayoutTests : IDisposable
     }
 
     [Fact]
+    public void L6_MainScreenWithTheUpdateNotice()
+    {
+        MainRows();
+        engine.UpdateNotice = "sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'";
+        Snapshot("L6-main-update-notice", Start().Screen);
+    }
+
+    [Fact]
     public void L3_NewSandboxSteps()
     {
         string bare = Project("bare", config: null), app = Project("my-project");

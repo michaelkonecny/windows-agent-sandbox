@@ -9,7 +9,8 @@ internal sealed record CliEnvironment(
     bool OutputIsTerminal,
     string LogPath,
     Action<TimeSpan> Delay,
-    Func<IEngine, int> RunTui)
+    Func<IEngine, int> RunTui,
+    Action SpawnUpdateCheck)
 {
     public static CliEnvironment Process(string logPath) => new(
         Environment.CurrentDirectory,
@@ -17,5 +18,6 @@ internal sealed record CliEnvironment(
         !Console.IsOutputRedirected,
         logPath,
         Thread.Sleep,
-        TuiApp.Run);
+        TuiApp.Run,
+        UpdateCheckProcess.Spawn);
 }

@@ -79,6 +79,7 @@ internal sealed class MainScreen : TuiScreen
         Track(add, NewSandbox);
         list.Add(add);
         list.SetContentSize(new System.Drawing.Size(RowWidth, y + 1));
+        if (Tui.Engine.UpdateNotice is { } notice) content.Add(Ui.Label(notice, 1, Pos.AnchorEnd(3)));   // distribution spec, Update check
         content.Add(hints1 = Ui.Label("", 1, Pos.AnchorEnd(2)), hints2 = Ui.Label("", 1, Pos.AnchorEnd(1)));
         shown = Signature();
         Hints();

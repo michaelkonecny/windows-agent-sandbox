@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│       █                                                                      │
+│ ▗█▀▀  █▛▀▙▖ ▝▚▄  ▄▛                                                          │
+│  ▀▀█▖ █▌ █▌  ▗▟▀▜▄   ▖                                                       │
+│ ▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀                                                        │
+│                                                                              │
+│ Sandboxes                                                                    │
+│                                                                              │
+│  ⟦ my-project ⟧                                         running (2 sessions) │
+│  ⟦ other ⟧                                                           stopped │
+│  ⟦ thing ⟧                                                    folder missing │
+│  ⟦ orphaned profile 3f9a1c2e ⟧                                        orphan │
+│  ⟦ + New sandbox ⟧                                                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'                   │
+│ Enter start  x stop  s settings  Del remove                                  │
+│ , sbx settings                                                               │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
