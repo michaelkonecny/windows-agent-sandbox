@@ -105,6 +105,7 @@ class CommandLines(unittest.TestCase):
         self.assertEqual("win10.0.26100-x64", opts["--runtime"])
         self.assertEqual(r"C:\stage", opts["--packDir"])
         self.assertEqual(r"C:\out", opts["--outputDir"])
+        self.assertEqual("StartMenuRoot", opts["--shortcuts"])
         self.assertIn("--noPortable", args)
 
     def test_r4_default_pack_id_is_sbx(self):
