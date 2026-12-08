@@ -1,7 +1,6 @@
 # CLI
 
 ```
-sbx install                          one-time setup
 sbx init [path]                      create .sandbox/config.json
 sbx start [path] [--config file]     open a session; creates the sandbox on its first start
 sbx stop [path] [--config file]      end every session of the sandbox
@@ -9,10 +8,10 @@ sbx status [path] [--config file]    sandbox details and its sessions
 sbx list                             every sandbox with its state
 sbx rm [path] [--config file]        remove the sandbox
 sbx rm --all                         remove every sandbox
-sbx uninstall                        remove every sandbox and sbx's data
+sbx update                           install the newest release
 ```
 
-`sbx` with no arguments opens the [TUI](tui.md). `sbx <command> --help` shows a command's options.
+`sbx` with no arguments opens the [TUI](tui.md). `sbx <command> --help` shows a command's options. `sbx --version` prints the version.
 
 ## Addressing a sandbox
 
@@ -31,15 +30,7 @@ Errors are one line starting `error:`, with exit code 1.
 
 ## Data folder
 
-sbx keeps its sandboxes, their profiles, session records and logs in its data folder, `%LOCALAPPDATA%\sbx`. Set `SBX_DATA` to a full path to use another folder, e.g. to try things without touching your sandboxes. Keep it short: sandbox profiles nest under it, and some build tools fail on long paths.
-
-## `sbx install`
-
-One-time setup — prepares sbx's copy of Git and checks this machine.
-
-- Needs no admin rights.
-- Refuses an unsupported Windows build, naming the requirement.
-- Warns about shells it can't find (`warning: ...`); you can still use the others.
+sbx keeps its sandboxes, their profiles, session records and logs in its data folder, `%LOCALAPPDATA%\sbx-data`. Set `SBX_DATA` to a full path to use another folder, e.g. to try things without touching your sandboxes. Keep it short: sandbox profiles nest under it, and some build tools fail on long paths.
 
 ## `sbx init [path]`
 
@@ -80,10 +71,14 @@ Removes every sandbox, orphaned profiles included.
 
 - Same as `sbx rm` for each one.
 
-## `sbx uninstall`
+## `sbx update`
 
-Removes everything sbx created on this machine.
+Installs the newest release of sbx.
 
-- Removes every sandbox (as `sbx rm --all`) and sbx's data folder (see Data folder).
-- Leaves the install folder; delete it yourself to finish.
-- Project folders and configs are not touched.
+- Refuses while any session runs — end them first (`sbx stop`, or exit the shells).
+- Downloads only what changed when it can; the new version is in place a few seconds after the command ends.
+- Works only for sbx installed by Setup.
+
+## Update notice
+
+`sbx start`, `sbx list`, `sbx status` and the TUI print a line when a newer release is out, e.g. `sbx 0.1.4 is available (you have 0.1.3) - run 'sbx update'`. They check GitHub in the background at most once a day and never wait for it. Set `SBX_NO_UPDATE_CHECK=1` to turn the check off.

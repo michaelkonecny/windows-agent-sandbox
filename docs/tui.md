@@ -6,7 +6,9 @@ Ctrl+C quits from any screen.
 
 ## First run
 
-When sbx isn't installed yet, the TUI shows Install. Missing-shell warnings, if any, show in a dialog afterwards.
+Setup opens the TUI when it finishes. If sbx's one-time setup is still pending (e.g. right after an update), the TUI finishes it first, showing `finishing sbx setup...`. Missing-shell warnings, if any, show in a dialog afterwards.
+
+When a newer release is out, a line above the key hints says so; run `sbx update` to install it.
 
 ## Main screen
 
@@ -52,6 +54,7 @@ Ctrl+S saves to the config file; keys the TUI doesn't know are kept. Esc goes ba
 ## sbx settings
 
 - Remove all sandboxes — as `sbx rm --all`.
-- Uninstall — as `sbx uninstall`; shows the install folder to delete.
 
-Every remove and uninstall asks first, with Cancel focused — a stray Enter never deletes anything.
+To uninstall sbx, use Settings → Apps → sbx; the screen says so.
+
+Every remove asks first, with Cancel focused — a stray Enter never deletes anything.
