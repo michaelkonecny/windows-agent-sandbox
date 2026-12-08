@@ -57,4 +57,4 @@ Needs the .NET 10 SDK; the package step also needs Python 3 (stdlib only) and MS
 
 - `dotnet build` and `dotnet test` — unit tests (`Sbx.Engine.Tests`, `Sbx.Tests`).
 - `python tools/package.py` — builds `artifacts/sbx-<version>.zip` (sbx, the Git bundle, ptybridge).
-- System tests: see `tests/Sbx.SystemTests/README.md` (opt-in; wipes sbx state on the machine).
+- System tests: see `tests/Sbx.SystemTests/README.md` (opt-in; uses its own sbx data folder, so your sandboxes survive).
