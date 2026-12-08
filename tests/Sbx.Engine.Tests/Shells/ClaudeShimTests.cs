@@ -13,7 +13,7 @@ public sealed class ClaudeShimTests : IDisposable
     public ClaudeShimTests()
     {
         fake = Directory.CreateDirectory(Path.Combine(root, "fake dir")).FullName;
-        File.WriteAllText(Path.Combine(fake, "claude"), "#!/bin/bash\nfor a in \"$@\"; do echo \"ARG[$a]\"; done\n");
+        File.WriteAllText(Path.Combine(fake, "claude"), "#!/bin/bash\nfor a in \"$@\"; do echo \"ARG[$a]\"; done\nIFS= read -r line; echo \"STDIN[$line]\"\n");   // builtins only: PATH holds just the shim and this folder
     }
 
     public void Dispose() => TempTree.Delete(root);
@@ -23,13 +23,19 @@ public sealed class ClaudeShimTests : IDisposable
     (int Code, string[] Out, string Err) Run(string path, string? settings)
     {
         if (!File.Exists(RepoBundle.Bash)) Assert.Skip($"no bundle at {RepoBundle.Bash} — run tools/build_bundle.py");
-        var start = new ProcessStartInfo(RepoBundle.Bash) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(RepoBundle.Bash)
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+            StandardInputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),   // no BOM ahead of the typed text
+        };
         start.ArgumentList.Add("-c");
         start.ArgumentList.Add("claude -c 'a b'");
         start.Environment["PATH"] = path;
         start.Environment.Remove("SBX_CLAUDE_SETTINGS");
         if (settings is not null) start.Environment["SBX_CLAUDE_SETTINGS"] = settings;
         using var p = Process.Start(start)!;
+        p.StandardInput.Write("typed");   // claude must get the shim's stdin — Claude Code needs the terminal there
+        p.StandardInput.Close();
         var err = p.StandardError.ReadToEndAsync();
         string output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
@@ -41,7 +47,7 @@ public sealed class ClaudeShimTests : IDisposable
     {
         var (code, output, _) = Run($"{RepoBundle.Shims};{fake}", @"C:\x y\claude-settings.json");
         Assert.Equal(0, code);
-        Assert.Equal(["ARG[--settings]", @"ARG[C:\x y\claude-settings.json]", "ARG[-c]", "ARG[a b]"], output);
+        Assert.Equal(["ARG[--settings]", @"ARG[C:\x y\claude-settings.json]", "ARG[-c]", "ARG[a b]", "STDIN[typed]"], output);
     }
 
     [Fact]
@@ -49,7 +55,7 @@ public sealed class ClaudeShimTests : IDisposable
     {
         var (code, output, _) = Run($"{RepoBundle.Shims};{fake}", null);
         Assert.Equal(0, code);
-        Assert.Equal(["ARG[-c]", "ARG[a b]"], output);
+        Assert.Equal(["ARG[-c]", "ARG[a b]", "STDIN[typed]"], output);
     }
 
     [Fact]
