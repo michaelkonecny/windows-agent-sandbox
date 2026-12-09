@@ -6,6 +6,9 @@ public sealed record InstallLayout(string Folder)
     public string SbxExe => Path.Combine(Folder, "sbx.exe");
     /// <summary>Scripts put first on git-bash's PATH: <c>claude</c> (spec, Claude Code status line).</summary>
     public string Shims => Path.Combine(Folder, "shims");
+    /// <summary>The pipe hook DLLs (spec, Workarounds).</summary>
+    public string PipeFixDll64 => Path.Combine(Folder, "pipefix", "x64", "sbx-pipefix.dll");
+    public string PipeFixDll32 => Path.Combine(Folder, "pipefix", "x86", "sbx-pipefix.dll");
     public string GitRoot => Path.Combine(Folder, "git");
     public string BashExe => Path.Combine(GitRoot, "usr", "bin", "bash.exe");
     public string PtyBridgeExe => Path.Combine(GitRoot, "usr", "bin", "ptybridge.exe");
