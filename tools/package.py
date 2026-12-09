@@ -1,8 +1,8 @@
-"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims → artifacts/sbx-<version>.zip.
+"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims + the pipe hook DLLs → artifacts/sbx-<version>.zip.
 
-Usage: python tools/package.py [--bundle artifacts/bundle/git] [--out artifacts]
+Usage: python tools/package.py [--bundle artifacts/bundle/git] [--pipefix artifacts/pipefix] [--out artifacts]
 
-Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py.
+Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py and the DLLs from tools/build_pipefix.py.
 """
 
 import argparse
@@ -29,12 +29,17 @@ def version() -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bundle", default=str(REPO / "artifacts" / "bundle" / "git"))
+    ap.add_argument("--pipefix", default=str(REPO / "artifacts" / "pipefix"))
     ap.add_argument("--out", default=str(REPO / "artifacts"))
     args = ap.parse_args()
 
     bundle = Path(args.bundle)
     if not (bundle / "usr" / "bin" / "ptybridge.exe").exists():
         print(f"error: no Git bundle at {bundle} — run tools/build_bundle.py first", file=sys.stderr)
+        return 1
+    pipefix = Path(args.pipefix)
+    if not all((pipefix / arch / "sbx-pipefix.dll").exists() for arch in ("x64", "x86")):
+        print(f"error: no pipe hook DLLs in {pipefix} — run tools/build_pipefix.py first", file=sys.stderr)
         return 1
     out = Path(args.out).resolve()
     v = version()
@@ -57,6 +62,7 @@ def main() -> int:
             shutil.copy2(f, stage / f.name)
     shutil.copytree(bundle, stage / "git")
     shutil.copytree(REPO / "src" / "shims", stage / "shims")
+    shutil.copytree(pipefix, stage / "pipefix")
     if b"\r" in (stage / "shims" / "claude").read_bytes():   # bash rejects a CRLF script
         print("error: src/shims/claude has CRLF line endings", file=sys.stderr)
         return 1
