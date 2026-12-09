@@ -116,6 +116,19 @@ Why it matters: Intel Fortran projects (`.vfproj`) build only through `devenv`; 
 
 Open: whether Intel's Fortran build engine runs inside `devenv.exe` (no MSBuild node — would avoid the hang for Fortran projects) or hands work to MSBuild. A mixed C++/Fortran solution would still hang on its C++ projects.
 
+Registry denials. Confidence: high for the list, medium for which key breaks sign-in.
+
+Another session building a real solution (`k2fem.sln`: 27 `.vcxproj` + 20 `.vfproj`) in sbx hit worse: on a fresh profile, devenv stopped at modal dialogs ("ConnectedUserPackage did not load correctly", "Could not start Visual Studio … `SecurityException`") and never loaded the solution. Its ActivityLog showed `ConnectedUserPackage` failing in `CheckAndResetUserTokenStorage` with "Requested registry access is not allowed". The same error is in this sandbox's ActivityLog, but here the build went on to "Build started".
+
+`devenv.com` under MXC `captureDenials` (`mode: block`, fresh profile, no network; run `experiments_output/mxc-spikes/devenv-denials_rep1`) recorded 44 denials. All are reads; the VS-relevant ones:
+- devenv: `HKCU\SOFTWARE\Microsoft\VSCommon` (VS account and token store — the likely key behind `CheckAndResetUserTokenStorage`, inferred from the name); `HKCU\Software\Microsoft\VisualStudio\17.0_<instance>`, `…\RemoteSettings\…` (feature flags), `…\Telemetry`, `…\ABExp`; `HKCU\SOFTWARE\Microsoft\SQMClient`.
+- VS update check (`BackgroundDownload.exe`, inferred from what it reads): `HKCU\SOFTWARE\Microsoft\DevDiv`, `…\DeveloperTools`.
+- Files outside the grants: `desktop.ini` in the real profile's Documents, Music and similar; the VS installer's `ChannelManifest.json` in Downloads.
+
+AppContainers read HKCU keys only where the key's ACL allows it; MXC's 1.0.0 policy has no registry grants. Opening these keys would mean changing ACLs in the user's real HKCU — against "sbx changes no file permissions", and it would expose VS account tokens to every AppContainer.
+
+`captureDenials` stands in for Process Monitor here: it lists denied registry keys, files and capabilities per PID (no process names).
+
 ## Relevant code & prior art
 
 - [results.md](../mxc/experiment-feasibility/results.md#L179) — feasibility S3 built an MSVC `.sln` in MXC, incremental included; FileTracker DLL injection works.
@@ -175,6 +188,13 @@ Role: inject a DLL into sandboxed processes that rewrites `WaitNamedPipeW` names
 Role: `sbx start` warns when a parent folder of the project, outside its mounts, contains `Directory.Build.props`, `.targets`, `Directory.Packages.props` or `Directory.Build.rsp`.
 
 - Notes: cheap; turns a confusing `MSB4024` into an actionable message. Rare in practice.
+
+### Option G — host build broker
+
+Role: build on the host, outside the sandbox: the agent asks, a host-side `sbx` process runs a fixed, allowlisted command (e.g. `devenv.com <sln> /Build <cfg>`) on the project folder and returns the log.
+
+- Notes: the only route that builds a `.vfproj` + `.vcxproj` solution today. Fits the planned credential relays (named pipes the session's `sbx start` answers).
+- Notes: a sandbox escape by design — the build runs the project's own code (pre-build steps, scripts, custom build rules) with full user rights, and the agent can edit that code. Acceptable only if the user treats "build" as trusted, like CI.
 
 ## Open questions for the user
 
