@@ -113,6 +113,15 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 
 Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
 
+### Workarounds (experimental)
+
+`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes the gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
+
+- `wait-named-pipe` — makes `.NET Framework` named-pipe connects work in the sandbox (`msbuild /m`, devenv's MSBuild nodes). Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). sbx loads its pipe hook DLL (`pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder) into every .NET Framework process as a CLR profiler; the DLL retries such waits as `\\.\pipe\LOCAL\<name>`, only in AppContainer processes. Session variables: see Session environment.
+- An unknown name → one-line warning, ignored.
+- `workarounds` not a list of strings → config error.
+- `wait-named-pipe` with any `COR_ENABLE_PROFILING` or `COR_PROFILER*` variable in `environment` → start refused, naming the variable: a process loads only one profiler.
+
 ## Filesystem isolation
 
 A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
@@ -262,6 +271,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
+- Workaround `wait-named-pipe` (see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`. Off: sbx sets none of them.
 - The config's `environment`.
 
 #### Shell prompt
