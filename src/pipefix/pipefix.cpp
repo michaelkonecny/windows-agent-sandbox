@@ -1,15 +1,21 @@
 // sbx pipe hook (spec, Workarounds: wait-named-pipe).
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
-// COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but hook kernelbase!WaitNamedPipeW:
-// in an AppContainer, CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's namespace,
-// but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X" names the same
-// object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
+// COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install two hooks, and only in an
+// AppContainer process:
+// - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
+//   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
+//   names the same object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
+// - kernelbase!CreateNamedPipeW: a pipe created with an explicit DACL that grants only the user (MSBuild's node
+//   pipes) can't be opened by an AppContainer client, whose access check also needs its container SID. The hook
+//   adds a read/write allow entry for the process's own container SID — same container only.
 //
-// kernel32!WaitNamedPipeW is a jmp through kernel32's import of WaitNamedPipeW, and kernel32!WaitNamedPipeA
-// calls through that same import, so one hook on kernelbase covers every caller.
+// kernel32's W functions are a jmp through kernel32's import of the kernelbase ones, and its A functions call
+// through those same imports, so hooks on kernelbase cover every caller.
 //
-// Log: only with SBX_PIPEFIX_LOG=1, %TEMP%\sbx-pipefix\<pid>.log, one line at start and one per rewritten wait.
+// Log: only with SBX_PIPEFIX_LOG=1, <GetTempPath>\sbx-pipefix\<pid>.log (in an AppContainer: the container's
+// AC\Temp): one line at start, one per rewritten wait that reached a pipe or failed otherwise, one per 1000
+// waits that fell back (the .NET connect loop spins on a pipe that doesn't exist yet), one per patched DACL.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -35,6 +41,7 @@ typedef struct
 
 #include <corprof.h>
 #include <detours.h>
+#include <aclapi.h>
 
 #include <atomic>
 #include <cstdio>
@@ -52,6 +59,13 @@ constexpr size_t LocalPrefixLength = 6;
 
 using WaitNamedPipeWFn = BOOL(WINAPI*)(LPCWSTR, DWORD);
 WaitNamedPipeWFn RealWaitNamedPipeW = nullptr;
+using CreateNamedPipeWFn = HANDLE(WINAPI*)(LPCWSTR, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, LPSECURITY_ATTRIBUTES);
+CreateNamedPipeWFn RealCreateNamedPipeW = nullptr;
+
+BYTE containerSid[SECURITY_MAX_SID_SIZE];
+bool haveContainerSid = false;
+std::atomic<long> fallbacks{0};
+std::atomic<long> patchedDacls{0};
 
 HANDLE logFile = INVALID_HANDLE_VALUE;
 SRWLOCK logLock = SRWLOCK_INIT;
@@ -120,10 +134,68 @@ BOOL WINAPI HookWaitNamedPipeW(LPCWSTR name, DWORD timeout)
     }
     BOOL result = RealWaitNamedPipeW(name, timeout);
     error = GetLastError();
-    Log(L"wait #" + std::to_wstring(count) + L" " + (name + PipePrefixLength) + L" local=notfound fallback=" +
-        (result ? std::wstring(L"ok") : L"err" + std::to_wstring(error)));
+    long fell = ++fallbacks;
+    if (result || error != ERROR_FILE_NOT_FOUND || fell % 1000 == 1)
+        Log(L"wait #" + std::to_wstring(count) + L" " + (name + PipePrefixLength) + L" local=notfound fallback=" +
+            (result ? std::wstring(L"ok") : L"err" + std::to_wstring(error)) + L" fallbacks=" + std::to_wstring(fell));
     SetLastError(error);
     return result;
+}
+
+// A copy of `sd` whose DACL also allows this process's container SID read/write; the caller frees *acl.
+// False: leave the pipe as asked (no DACL, a NULL DACL, or the copy failed).
+bool WithContainerAccess(PSECURITY_DESCRIPTOR sd, SECURITY_DESCRIPTOR* out, PACL* acl)
+{
+    BOOL present = FALSE, defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) || !present || dacl == nullptr) return false;
+
+    EXPLICIT_ACCESSW ea{};
+    ea.grfAccessPermissions = FILE_GENERIC_READ | FILE_GENERIC_WRITE;
+    ea.grfAccessMode = GRANT_ACCESS;
+    ea.grfInheritance = NO_INHERITANCE;
+    ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+    ea.Trustee.ptstrName = reinterpret_cast<LPWSTR>(containerSid);
+    if (SetEntriesInAclW(1, &ea, dacl, acl) != ERROR_SUCCESS) return false;
+
+    PSID owner = nullptr, group = nullptr;
+    BOOL ownerDefaulted = FALSE, groupDefaulted = FALSE;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!InitializeSecurityDescriptor(out, SECURITY_DESCRIPTOR_REVISION) ||
+        !GetSecurityDescriptorOwner(sd, &owner, &ownerDefaulted) || !GetSecurityDescriptorGroup(sd, &group, &groupDefaulted) ||
+        !GetSecurityDescriptorControl(sd, &control, &revision) ||
+        (owner != nullptr && !SetSecurityDescriptorOwner(out, owner, ownerDefaulted)) ||
+        (group != nullptr && !SetSecurityDescriptorGroup(out, group, groupDefaulted)) ||
+        !SetSecurityDescriptorDacl(out, TRUE, *acl, FALSE) ||
+        !SetSecurityDescriptorControl(out, SE_DACL_PROTECTED, control & SE_DACL_PROTECTED))
+    {
+        LocalFree(*acl);
+        *acl = nullptr;
+        return false;
+    }
+    return true;
+}
+
+HANDLE WINAPI HookCreateNamedPipeW(LPCWSTR name, DWORD openMode, DWORD pipeMode, DWORD maxInstances, DWORD outBuffer,
+                                   DWORD inBuffer, DWORD timeout, LPSECURITY_ATTRIBUTES sa)
+{
+    SECURITY_DESCRIPTOR patched;
+    PACL acl = nullptr;
+    if (sa == nullptr || sa->lpSecurityDescriptor == nullptr || !WithContainerAccess(sa->lpSecurityDescriptor, &patched, &acl))
+        return RealCreateNamedPipeW(name, openMode, pipeMode, maxInstances, outBuffer, inBuffer, timeout, sa);
+
+    SECURITY_ATTRIBUTES copy = *sa;
+    copy.lpSecurityDescriptor = &patched;
+    HANDLE pipe = RealCreateNamedPipeW(name, openMode, pipeMode, maxInstances, outBuffer, inBuffer, timeout, &copy);
+    DWORD error = GetLastError();
+    LocalFree(acl);
+    long count = ++patchedDacls;
+    Log(L"dacl #" + std::to_wstring(count) + L" " + (name ? name : L"(null)") +
+        (pipe == INVALID_HANDLE_VALUE ? L" create=err" + std::to_wstring(error) : std::wstring(L" create=ok")));
+    SetLastError(error);
+    return pipe;
 }
 
 // Hooks once per process; returns what the start line logs.
@@ -140,13 +212,31 @@ std::wstring InstallHook()
     if (!IsAppContainer()) return outcome = L"inactive (not AppContainer)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
-    if (RealWaitNamedPipeW == nullptr) return outcome = L"error: kernelbase!WaitNamedPipeW not found";
+    RealCreateNamedPipeW = kernelbase ? reinterpret_cast<CreateNamedPipeWFn>(GetProcAddress(kernelbase, "CreateNamedPipeW")) : nullptr;
+    if (RealWaitNamedPipeW == nullptr || RealCreateNamedPipeW == nullptr) return outcome = L"error: kernelbase pipe functions not found";
+
+    HANDLE token;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+    {
+        BYTE buffer[sizeof(TOKEN_APPCONTAINER_INFORMATION) + SECURITY_MAX_SID_SIZE];
+        DWORD size = 0;
+        if (GetTokenInformation(token, TokenAppContainerSid, buffer, sizeof buffer, &size))
+        {
+            auto* info = reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(buffer);
+            haveContainerSid = info->TokenAppContainer != nullptr &&
+                               CopySid(SECURITY_MAX_SID_SIZE, containerSid, info->TokenAppContainer);
+        }
+        CloseHandle(token);
+    }
 
     DetourTransactionBegin();
     DetourUpdateThread(GetCurrentThread());
     DetourAttach(reinterpret_cast<PVOID*>(&RealWaitNamedPipeW), reinterpret_cast<PVOID>(&HookWaitNamedPipeW));
+    if (haveContainerSid)
+        DetourAttach(reinterpret_cast<PVOID*>(&RealCreateNamedPipeW), reinterpret_cast<PVOID>(&HookCreateNamedPipeW));
     LONG error = DetourTransactionCommit();
-    return outcome = error == NO_ERROR ? L"hooked" : L"error: DetourTransactionCommit " + std::to_wstring(error);
+    if (error != NO_ERROR) return outcome = L"error: DetourTransactionCommit " + std::to_wstring(error);
+    return outcome = haveContainerSid ? L"hooked" : L"hooked wait only (no container SID)";
 }
 
 class Profiler final : public ICorProfilerCallback3
@@ -187,7 +277,8 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Shutdown() override
     {
-        Log(L"shutdown rewritten=" + std::to_wstring(rewritten.load()));
+        Log(L"shutdown rewritten=" + std::to_wstring(rewritten.load()) + L" fallbacks=" + std::to_wstring(fallbacks.load()) +
+            L" dacls=" + std::to_wstring(patchedDacls.load()));
         return S_OK;
     }
 
