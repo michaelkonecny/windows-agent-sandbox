@@ -2,11 +2,11 @@
 #   mxcrepro-host-deny-<Id>   DACL: SYSTEM + host user only (no AppContainer access)
 #   mxcrepro-host-ac-<Id>     DACL: SYSTEM + host user + ALL APPLICATION PACKAGES, low-IL write label
 #   mxcrepro-host-busy-<Id>   like deny, max 2 instances; the 1st is taken by a host client, the host adds the
-#                             2nd 1000 ms after this script writes work\wait-<Id>
+#                             2nd 1000 ms after this script writes <MarkerDir>\wait-<Id>
 #   mxcrepro-host-absent-<Id> never created (control)
 # For each name: WaitNamedPipe and CreateFile from inside the container, plus a listing of \\.\pipe\.
 # Then the container creates its own pipes with the same names and opens them again, to see which one wins.
-param([Parameter(Mandatory)][string]$Id)
+param([Parameter(Mandatory)][string]$Id, [string]$MarkerDir)  # no -MarkerDir: skip the wait demo
 
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetTempPath())  # AppContainer temp dir, for Add-Type
 
@@ -54,9 +54,11 @@ $names = 'deny', 'ac', 'busy', 'absent' | ForEach-Object { "mxcrepro-host-$_-$Id
 foreach ($n in $names) { Test-Wait $n 500 }
 foreach ($n in $names) { Test-Open $n }
 
-"--- waiting on the busy host pipe; the host adds a free instance 1000 ms after the marker file appears"
-[IO.File]::WriteAllText((Join-Path $PSScriptRoot "work\wait-$Id"), '')
-Test-Wait "mxcrepro-host-busy-$Id" 10000
+if ($MarkerDir) {
+  "--- waiting on the busy host pipe; the host adds a free instance 1000 ms after the marker file appears"
+  [IO.File]::WriteAllText((Join-Path $MarkerDir "wait-$Id"), '')
+  Test-Wait "mxcrepro-host-busy-$Id" 10000
+}
 
 "--- listing \\.\pipe\ from the container"
 try {
