@@ -117,7 +117,11 @@ Give tokens through a source, never as a string — the config file is readable 
 
 `"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes the gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
 
-- `wait-named-pipe` — makes `.NET Framework` named-pipe connects work in the sandbox (`msbuild /m`, devenv's MSBuild nodes). Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). sbx loads its pipe hook DLL (`pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder) into every .NET Framework process as a CLR profiler; the DLL retries such waits as `\\.\pipe\LOCAL\<name>`, only in AppContainer processes. Session variables: see Session environment.
+- `wait-named-pipe` — makes `.NET Framework` named-pipe connects work in the sandbox (`msbuild /m`, devenv's MSBuild nodes). Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). sbx loads its pipe hook DLL (`pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder) into every .NET Framework process as a CLR profiler. Only in AppContainer processes, the DLL:
+  - retries such waits as `\\.\pipe\LOCAL\<name>`;
+  - adds an allow entry (read/write) for the process's own AppContainer SID to the DACL of every pipe it creates with an explicit DACL. Second gap: MSBuild's node pipes grant only the user, and an AppContainer client must also be granted through its container SID. Only the same container gains access — other sandboxes have other SIDs, host processes are checked against the user entries as before.
+
+  Session variables: see Session environment.
 - An unknown name → one-line warning, ignored.
 - `workarounds` not a list of strings → config error.
 - `wait-named-pipe` with any `COR_ENABLE_PROFILING` or `COR_PROFILER*` variable in `environment` → start refused, naming the variable: a process loads only one profiler.
