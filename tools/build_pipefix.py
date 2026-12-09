@@ -3,7 +3,8 @@
 Usage: python tools/build_pipefix.py [--out artifacts/pipefix]
 
 Phases: fetch (Detours and corprof.h at pinned versions, into artifacts/pipefix-src), stubs (profiler callback
-stubs generated from corprof.h), detours (nmake, per architecture), compile (cl + link, per architecture), notices.
+stubs generated from corprof.h), test (tests/pipefix/*_test.cpp, x64, must pass), detours (nmake, per architecture),
+compile (cl + link, per architecture), notices.
 Needs Visual Studio with the C++ x64/x86 tools; found with vswhere.
 """
 
@@ -18,6 +19,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "src" / "pipefix"
+TESTS = REPO / "tests" / "pipefix"
 WORK = REPO / "artifacts" / "pipefix-src"
 
 DETOURS_REPO = "https://github.com/microsoft/Detours"
@@ -101,6 +103,16 @@ def compile_dll(arch: str, env: dict, lib: Path, out: Path) -> None:
          str(lib), "advapi32.lib"], env=env)
 
 
+def test(env: dict) -> None:
+    obj = WORK / "obj.test"
+    obj.mkdir(exist_ok=True)
+    for source in sorted(TESTS.glob("*_test.cpp")):
+        exe = obj / (source.stem + ".exe")
+        run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/W4", "/WX", "/std:c++17", "/DUNICODE", "/D_UNICODE", f"/I{SRC}",
+             f"/Fo{obj}\\", f"/Fe{exe}", str(source)], env=env)
+        run([str(exe)])
+
+
 def notices(out: Path) -> None:
     detours_license = (WORK / "detours" / "LICENSE.md").read_text(encoding="utf-8")
     runtime_license = (WORK / "dotnet-runtime-LICENSE.TXT").read_text(encoding="utf-8")
@@ -119,6 +131,8 @@ def main() -> int:
     fetch()
     phase("stubs")
     stubs()
+    phase("test")
+    test(vs_env(ARCHES["x64"][0]))
     for arch, (vcvars, _) in ARCHES.items():
         env = vs_env(vcvars)
         phase(f"detours {arch}")
