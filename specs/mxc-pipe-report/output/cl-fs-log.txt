@@ -1,0 +1,19 @@
+﻿### cl-fs-log
+### host
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+--- before cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
+t.cpp
+cl /Zi /FS  exit=0
+--- after cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=29
+### container (policy-msvc.json)
+--- before cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+--- after cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=2
+### wxc-exec exit=0

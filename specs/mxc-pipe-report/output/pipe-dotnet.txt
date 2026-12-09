@@ -1,8 +1,8 @@
 ﻿### pipe-dotnet
 ### host
-mxcrepro-net-6868  Connect(3000)  OK after 26 ms
-LOCAL\mxcrepro-net-6868  Connect(3000)  OK after 0 ms
+mxcrepro-net-11796  Connect(3000)  OK after 32 ms
+LOCAL\mxcrepro-net-11796  Connect(3000)  OK after 0 ms
 ### container (policy-min.json)
-mxcrepro-net-13120  Connect(3000)  FAIL after 3065 ms: TimeoutException
-LOCAL\mxcrepro-net-13120  Connect(3000)  OK after 0 ms
+mxcrepro-net-10820  Connect(3000)  FAIL after 3077 ms: TimeoutException
+LOCAL\mxcrepro-net-10820  Connect(3000)  OK after 0 ms
 ### wxc-exec exit=0
