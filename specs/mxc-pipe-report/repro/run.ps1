@@ -2,6 +2,7 @@
 # Usage (Windows PowerShell 5.1, not elevated), from a folder whose path has no spaces, e.g. C:\mxc-pipe-repro:
 #   powershell -ExecutionPolicy Bypass -File run.ps1 -WxcExec <path>\wxc-exec.exe [-VsRoot <VS install dir>]
 # -VsRoot enables the MSVC cases (cl /FS, mspdbsrv); omit it to run the pipe and generic RPC cases only.
+# The MSVC cases stop every running mspdbsrv.exe on the machine (don't run them during a build).
 param(
   [Parameter(Mandatory)][string]$WxcExec,
   [string]$VsRoot
@@ -34,6 +35,9 @@ if ($VsRoot) {
   $env:VCVARS = Join-Path $VsRoot 'VC\Auxiliary\Build\vcvars64.bat'  # for the host runs of cl-fs.cmd
   $polMsvc = New-Policy 'msvc' -extraFs @{ readonlyPaths = @($VsRoot, "${env:ProgramFiles(x86)}\Windows Kits") } -envVars @("VCVARS=$env:VCVARS") `
     -pc @{ filesystem = @{ enumeratePaths = @('C:\') } }  # cmd and vcvars need to list ancestors
+  $msvcPc = { param($mode) @{ filesystem = @{ enumeratePaths = @('C:\') }; captureDenials = @{ mode = $mode; outputPath = "$out\denials-msvc-$mode.json" } } }
+  $polMsvcBlock = New-Policy 'msvc-block' -extraFs @{ readonlyPaths = @($VsRoot, "${env:ProgramFiles(x86)}\Windows Kits") } -envVars @("VCVARS=$env:VCVARS") -pc (& $msvcPc 'block')
+  $polMsvcAllow = New-Policy 'msvc-allow' -extraFs @{ readonlyPaths = @($VsRoot, "${env:ProgramFiles(x86)}\Windows Kits") } -envVars @("VCVARS=$env:VCVARS") -pc (& $msvcPc 'allow')
 }
 
 # --- runner ---------------------------------------------------------------------------------------------
@@ -128,4 +132,22 @@ if ($VsRoot) {
   $mspdbsrv = Get-ChildItem "$VsRoot\VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbsrv.exe" | Select-Object -Last 1 -ExpandProperty FullName
   Invoke-Case 'cl-fs' $polMsvc @("$env:SystemRoot\System32\cmd.exe", '/c', (Join-Path $root 'cl-fs.cmd'))
   Invoke-Case 'rpc-mspdbsrv' $polMsvc ((PsFile 'rpc-probe.ps1') + @('-Mode', 'mspdbsrv', '-Mspdbsrv', $mspdbsrv)) -ContainerOnly
+
+  # 5. Does cl reach an mspdbsrv running next to it? Server call counter before/after cl.
+  Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force  # host server from step 4's host run
+  Invoke-Case 'cl-fs-log' $polMsvc @("$env:SystemRoot\System32\cmd.exe", '/c', (Join-Path $root 'cl-fs-log.cmd'))
+
+  # 6. With a host mspdbsrv running: does the container's cl use it? captureDenials block, then allow.
+  function Get-Stats { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'rpc-probe.ps1') -Mode stats | Where-Object { $_ -like 'stats*' } }
+  Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  $srv = Start-Process $mspdbsrv -ArgumentList '-start', '-shutdowntime', '300' -PassThru -WindowStyle Hidden; Start-Sleep 2
+  $lines = @('### cl-fs-hostserver: a host mspdbsrv is running; cl-fs.cmd runs in the container under captureDenials block, then allow',
+    "### host: server counter before: $(Get-Stats)")
+  foreach ($p in @(@('block', $polMsvcBlock), @('allow', $polMsvcAllow))) {
+    $r = & $WxcExec $p[1] -- "$env:SystemRoot\System32\cmd.exe" /c (Join-Path $root 'cl-fs.cmd') 2>&1 | ForEach-Object { "$_" }
+    $lines += "### container ($($p[0])): " + (($r | Select-String 'Z[i] /FS  exit=|C1902' | ForEach-Object Line) -join ' / ')
+    $lines += "### host: server counter after the $($p[0]) run: $(Get-Stats); mspdbsrv processes on the machine: $(@(Get-Process mspdbsrv -ErrorAction SilentlyContinue).Count)"
+  }
+  Stop-Process -Id $srv.Id -Force
+  $lines | Set-Content -Encoding UTF8 "$out\cl-fs-hostserver.txt"; $lines; ''
 }

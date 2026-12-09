@@ -5,9 +5,10 @@
 #                   child process.
 #   -Mode mspdbsrv  starts mspdbsrv.exe (-Mspdbsrv <path>), lists the ALPC ports it created, pings each.
 #   -Mode client    pings -Endpoint only (used for the child process).
+#   -Mode stats     for every listable mspdb_* endpoint, prints the server's calls-in counter (RpcMgmtInqStats).
 # Ping = RpcMgmtIsServerListening, unauthenticated and authenticated (NTLM, packet privacy): 0 = server reached and listening; 1715 (RPC_S_NOT_LISTENING) = not reached
 # or not listening (the call returns this when no server answers; see the absent-endpoint control).
-param([ValidateSet('generic', 'mspdbsrv', 'client')][string]$Mode = 'generic', [string]$Endpoint, [string]$Mspdbsrv)
+param([ValidateSet('generic', 'mspdbsrv', 'client', 'stats')][string]$Mode = 'generic', [string]$Endpoint, [string]$Mspdbsrv)
 
 [void][IO.Directory]::CreateDirectory([IO.Path]::GetTempPath())  # AppContainer temp dir, for Add-Type
 
@@ -24,6 +25,17 @@ public static class Rpc {
   [DllImport("rpcrt4", CharSet=CharSet.Unicode)] static extern int RpcBindingFromStringBindingW(string s, out IntPtr b);
   [DllImport("rpcrt4")] static extern int RpcMgmtIsServerListening(IntPtr b);
   [DllImport("rpcrt4")] static extern int RpcBindingFree(ref IntPtr b);
+  [DllImport("rpcrt4")] static extern int RpcMgmtInqStats(IntPtr b, out IntPtr stats);
+  [DllImport("rpcrt4")] static extern int RpcMgmtStatsVectorFree(ref IntPtr stats);
+  // Server's RPC_C_STATS_CALLS_IN, or "err=<rc>".
+  public static string CallsIn(string ep) {
+    IntPtr h; int rc = RpcBindingFromStringBindingW("ncalrpc:[" + ep + "]", out h);
+    if (rc != 0) return "binding err=" + rc;
+    try {
+      IntPtr v; rc = RpcMgmtInqStats(h, out v); if (rc != 0) return "err=" + rc;
+      uint n = (uint)Marshal.ReadInt32(v, 4); RpcMgmtStatsVectorFree(ref v); return n.ToString();
+    } finally { RpcBindingFree(ref h); }
+  }
   [DllImport("rpcrt4", CharSet=CharSet.Unicode)] static extern int RpcBindingSetAuthInfoExW(IntPtr b, string spn, uint level, uint svc, IntPtr id, uint authz, IntPtr qos);
 
   // Returns "useprotseq=<rc> register=<rc> listen=<rc>".
@@ -95,6 +107,11 @@ function Show-New($dirs, $before, [scriptblock]$filter) {
 }
 
 switch ($Mode) {
+  'stats' {
+    $names = foreach ($d in Get-RpcDirs) { $st = 0; [Rpc]::List($d, [ref]$st) | Where-Object { $_ -like 'mspdb_*' } }
+    if (-not $names) { "stats: no mspdb_* endpoint listable from here" }
+    foreach ($n in $names | Select-Object -Unique) { "stats $n calls-in=$([Rpc]::CallsIn($n))" }
+  }
   'client' { "child ping $Endpoint -> $([Rpc]::Ping($Endpoint, $false)); authenticated -> $([Rpc]::Ping($Endpoint, $true))" }
   'generic' {
     $ep = 'mxcrepro-rpc-' + [guid]::NewGuid().ToString('N').Substring(0, 8)

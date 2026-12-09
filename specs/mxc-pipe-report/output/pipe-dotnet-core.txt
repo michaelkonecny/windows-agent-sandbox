@@ -1,8 +1,8 @@
-### pipe-dotnet-core
+﻿### pipe-dotnet-core
 ### host
-mxcrepro-net-13264  Connect(3000)  OK after 7 ms
-LOCAL\mxcrepro-net-13264  Connect(3000)  OK after 0 ms
+mxcrepro-net-7132  Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-7132  Connect(3000)  OK after 0 ms
 ### container (policy-min.json)
-mxcrepro-net-10716  Connect(3000)  OK after 14 ms
-LOCAL\mxcrepro-net-10716  Connect(3000)  OK after 0 ms
+mxcrepro-net-4400  Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-4400  Connect(3000)  OK after 0 ms
 ### wxc-exec exit=0

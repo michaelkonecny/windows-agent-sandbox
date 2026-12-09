@@ -1,0 +1,37 @@
+{
+    "version":  "1.0.0",
+    "containment":  "process",
+    "process":  {
+                    "timeout":  120000,
+                    "inheritDefaultEnv":  true,
+                    "env":  [
+                                "VCVARS=C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat"
+                            ]
+                },
+    "filesystem":  {
+                       "readwritePaths":  [
+                                              "C:\\mxc-pipe-repro"
+                                          ],
+                       "readonlyPaths":  [
+                                             "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community",
+                                             "C:\\Program Files (x86)\\Windows Kits"
+                                         ]
+                   },
+    "ui":  {
+               "disable":  false
+           },
+    "telemetry":  {
+                      "enabled":  false
+                  },
+    "processContainer":  {
+                             "filesystem":  {
+                                                "enumeratePaths":  [
+                                                                       "C:\\"
+                                                                   ]
+                                            },
+                             "captureDenials":  {
+                                                    "outputPath":  "C:\\mxc-pipe-repro\\out\\denials-msvc-block.json",
+                                                    "mode":  "block"
+                                                }
+                         }
+}

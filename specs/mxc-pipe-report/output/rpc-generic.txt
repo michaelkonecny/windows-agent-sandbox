@@ -1,20 +1,20 @@
 ﻿### rpc-generic
 ### host
-server mxcrepro-rpc-2aeac672 -> useprotseq=0 register=0 listen=0
+server mxcrepro-rpc-913e2cc3 -> useprotseq=0 register=0 listen=0
 DIR \RPC Control  open=0x0
-AppContainer RPC Control folders in this session: 44, openable from here: 44
+AppContainer RPC Control folders in this session: 65, openable from here: 65
 NEW in \RPC Control
-  mxcrepro-rpc-2aeac672
-in-process ping mxcrepro-rpc-2aeac672 -> 0; authenticated -> 0
-child ping mxcrepro-rpc-2aeac672 -> 0; authenticated -> 0
+  mxcrepro-rpc-913e2cc3
+in-process ping mxcrepro-rpc-913e2cc3 -> 0; authenticated -> 0
+child ping mxcrepro-rpc-913e2cc3 -> 0; authenticated -> 0
 absent ping mxcrepro-rpc-absent -> 1715
 ### container (policy-min.json)
-server mxcrepro-rpc-f0a5e604 -> useprotseq=0 register=0 listen=0
+server mxcrepro-rpc-3e18e54d -> useprotseq=0 register=0 listen=0
 DIR \RPC Control  open=0xc0000022
-AppContainer RPC Control folders in this session: 45, openable from here: 1
-NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3780377134-4066782178-1128569861-2465330358-3645687324-79216322-3679934122\RPC Control
-  mxcrepro-rpc-f0a5e604
-in-process ping mxcrepro-rpc-f0a5e604 -> 0; authenticated -> 0
-child ping mxcrepro-rpc-f0a5e604 -> 0; authenticated -> 0
+AppContainer RPC Control folders in this session: 66, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3104566374-3492010899-3214383123-1371142704-3911307373-2428185101-4111790570\RPC Control
+  mxcrepro-rpc-3e18e54d
+in-process ping mxcrepro-rpc-3e18e54d -> 0; authenticated -> 0
+child ping mxcrepro-rpc-3e18e54d -> 0; authenticated -> 0
 absent ping mxcrepro-rpc-absent -> 1715
 ### wxc-exec exit=0
