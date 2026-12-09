@@ -1,3 +1,16 @@
+# AFK log — 2026-12-09, 2 h window (VS C++ solution in a sandbox)
+
+Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, analyse how to make it buildable. Result: `specs/vs-cpp-build/analysis.md`.
+
+- Sample in `poc/vs-cpp-sln/` (gitignored, local only) — lib + exe, v143, x64; VS 2022 Community as you asked. Not in a tracked folder because `poc/` is where spikes live.
+- Sample has an empty `Directory.Build.props`: the sbx repo root's .NET one would otherwise be found by MSBuild's upward search (and can't be read in the sandbox).
+- Used the installed sbx (`C:\tools\sbx`, 0.1.0), not a fresh package. Sandbox `vs-cpp-sln` exists in your data folder; `sbx rm poc\vs-cpp-sln` removes it.
+- Ran one VS 2026 Build Tools probe in the sandbox, despite VS 2022 being the target — only to rule out "newer VS fixes it". It doesn't.
+- Dropped `MSBUILDDISABLENODEREUSE` from the recipe: undocumented by Microsoft, and single-node builds start no worker nodes. Recipe re-verified without it.
+- Retracted my own early reading that a hung session didn't exit because of leftover processes: a 40 s background job doesn't keep `sbx start` open (returns in 1 s). The hang was `msbuild /m` itself.
+- Didn't touch user docs or sbx code: no behaviour changed. Which option to ship (docs, default grant, init preset) is in the analysis' open questions.
+- Didn't file anything with MXC — outward-facing, your call.
+
 # AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
 
 Branch: `mxc`. Phases 1–5 done before the window (scaffold, pure core, Windows pieces, MXC + console, engine + CLI); hand-run lifecycle from the zip passed for cmd, powershell, git-bash.
