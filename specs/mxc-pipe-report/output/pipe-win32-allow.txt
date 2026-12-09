@@ -1,0 +1,12 @@
+﻿### pipe-win32-allow
+### container (policy-min-allow.json)
+mxcrepro-a461d068  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+mxcrepro-a461d068  WaitNamedPipe    FAIL err=2
+mxcrepro-a461d068  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+LOCAL\mxcrepro-a461d068  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+LOCAL\mxcrepro-a461d068  WaitNamedPipe    OK
+LOCAL\mxcrepro-a461d068  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+System.Management.Automation.RemoteException
+{"warning":{"message":"*** SECURITY WARNING *** permissiveLearningMode is ENABLED: every access check is logged AND ALLOWED (audit mode); the container is not enforcing deny-by-default."}}
+{"type":"captureDenials","outputPath":"C:\\mxc-pipe-repro\\out\\denials-allow.2884_33b7b9a9eace23c7413297642cc6010e.json","exitCode":0,"totalDenials":66,"deniedResourcesTruncated":false}
+### wxc-exec exit=0

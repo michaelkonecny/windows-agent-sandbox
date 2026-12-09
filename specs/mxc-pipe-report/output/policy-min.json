@@ -1,0 +1,22 @@
+{
+    "version":  "1.0.0",
+    "containment":  "process",
+    "process":  {
+                    "timeout":  120000,
+                    "inheritDefaultEnv":  true,
+                    "env":  [
+
+                            ]
+                },
+    "filesystem":  {
+                       "readwritePaths":  [
+                                              "C:\\mxc-pipe-repro"
+                                          ]
+                   },
+    "ui":  {
+               "disable":  false
+           },
+    "telemetry":  {
+                      "enabled":  false
+                  }
+}
