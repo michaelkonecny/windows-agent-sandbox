@@ -1,6 +1,7 @@
-# .NET Framework (Windows PowerShell 5.1): NamedPipeClientStream.Connect to a pipe this process just created.
-# Connect calls WaitNamedPipe first and retries while it returns ERROR_FILE_NOT_FOUND, so in a process
-# container it times out for a plain name. This is the client MSBuild.exe uses for its worker-node pipes.
+# NamedPipeClientStream.Connect to a pipe this process just created.
+# Under Windows PowerShell 5.1 (.NET Framework, the runtime of MSBuild.exe and devenv) Connect calls WaitNamedPipe
+# first and retries while it returns ERROR_FILE_NOT_FOUND, so in a process container it times out for a plain
+# name. Under PowerShell 7 (.NET) Connect calls CreateFile first and only waits on ERROR_PIPE_BUSY.
 foreach ($name in "mxcrepro-net-$PID", "LOCAL\mxcrepro-net-$PID") {
   $srv = New-Object System.IO.Pipes.NamedPipeServerStream($name, 'InOut', 1, 'Byte', 'Asynchronous')
   $null = $srv.BeginWaitForConnection($null, $null)
