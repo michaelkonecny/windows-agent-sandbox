@@ -1,6 +1,6 @@
 # Pipe hook — Experiment
 
-Status: draft
+Status: approved
 Last updated: 2026-12-09
 
 Background: [analysis.md](../analysis.md) — Named pipes, devenv.com, k2fem, Option E.
