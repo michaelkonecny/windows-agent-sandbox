@@ -10,6 +10,7 @@ Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fe
 - Didn't run `Prebuild` in the sandbox: its outputs existed, and it runs `git config --local core.hooksPath` on your repo. Checked only that `py` can't find Python in a sandbox while `python.exe` runs.
 - Dropped `CL=/MP` / `_CL_=/Z7` for k2fem: they make devenv see the C++ projects as out of date (missing compiler PDB) and rebuild them on the hanging MSBuild node.
 - Noted, not fixed (sbx code): per-session `Packages\sandbox.{GUID}\AC` folders pile up (192 MB, 11 folders) and make devenv cold-start every session. Added as an open question.
+- Check (16:12, no reply): nothing safe left — next steps (recipe/preset, the AC-folder cleanup in sbx) need your call. Going idle.
 
 # AFK log — 2026-12-09, 2 h window (VS C++ solution in a sandbox)
 
