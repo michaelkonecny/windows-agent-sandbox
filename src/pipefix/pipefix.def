@@ -1,0 +1,4 @@
+LIBRARY sbx-pipefix
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
