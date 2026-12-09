@@ -44,9 +44,15 @@ Same with VS 2026 Build Tools' MSBuild. `dotnet msbuild` (.NET, whose `Connect` 
 
 ### PDB server: `cl` can't reach the `mspdbsrv` it starts
 
-Confidence: high that it fails; medium on the cause.
+Confidence: high that it fails; high that the server's endpoint is redirected; medium-high that the client misses it (inferred).
 
-Seen from the host: `cl` in the sandbox starts `mspdbsrv.exe -start -spawn` (also in the sandbox), then waits, then fails with `C1902: Program database manager mismatch`. Plain `/Zi` works because `cl` then writes the PDB itself. Anything that routes PDB writes through `mspdbsrv` breaks: `/FS`, `/MP` with `/Zi`, `UseMultiToolTask`. A custom `_MSPDBSRV_ENDPOINT_` (an env var that names a separate server instance) makes no difference. Inferred cause: the same kind of namespace mismatch as the pipes, for `mspdbsrv`'s RPC endpoint. Not traced.
+Seen from the host: `cl` in the sandbox starts `mspdbsrv.exe -start -spawn` (also in the sandbox), then waits, then fails with `C1902: Program database manager mismatch`. Plain `/Zi` works because `cl` then writes the PDB itself. Anything that routes PDB writes through `mspdbsrv` breaks: `/FS`, `/MP` with `/Zi`, `UseMultiToolTask`. A custom `_MSPDBSRV_ENDPOINT_` (an env var that names a separate server instance) makes no difference.
+
+Cause, measured in two steps:
+- Not an access denial. The same `cl /Zi /FS` under a bare MXC policy with `captureDenials` (MXC's denial recorder; `mode: allow` lets every otherwise-denied access through and logs it) still fails with `C1902`. The recorded denials are registry, certificate, VS telemetry and `C:\ProgramData` reads, the same set under `mode: block`. Run: `experiments_output/mxc-spikes/pdbsrv-denials_rep1`.
+- The endpoint lands in the container's namespace. `mspdbsrv` talks `ncalrpc` (local RPC over ALPC ports, kernel message ports; strings in `mspdbsrv.exe` / `mspdb140.dll`). Listing kernel object folders (`probes/rpc-namespace.ps1`): on the host its port is `\RPC Control\mspdb_14.31.31107.0_rtl_64_<suffix>`; in the sandbox the same name appears under `\Sessions\1\AppContainerNamedObjects\<container SID>\RPC Control`. The global `\RPC Control` isn't even listable from the sandbox (`STATUS_ACCESS_DENIED`).
+
+So it's the same shape as the pipes: the server registers in the container's namespace, and `cl`'s client (`RpcBindingFromStringBinding` with `ncalrpc`) evidently looks elsewhere, waits ("timeout waiting for mspdbsrv.exe" in `mspdb140.dll`), then gives up. The client side is inferred from the timeout; it isn't observed directly.
 
 ### VS instance registry is unreadable
 
@@ -134,13 +140,14 @@ Role: write the recipe config for C++ projects, e.g. `sbx init --msvc`, or detec
 Role: get `WaitNamedPipe` (and `mspdbsrv`'s RPC) to resolve names the way `CreateNamedPipe` / `CreateFile` do inside a process container.
 
 - Holds: minimal repro, `probes/pipe-win32.ps1` (create + `WaitNamedPipe` in one process), plus the MSBuild symptom.
-- Notes: the only route to `/m` and `/FS` without hacks. Timeline outside our control. Before filing the `mspdbsrv` part, run it once under MXC `captureDenials` (`mode: allow`) to record what it's denied; that turns the inferred cause into a measured one.
+- Holds too: `probes/rpc-namespace.ps1` (the `mspdbsrv` endpoint in the container's `RPC Control`) and the `captureDenials` `mode: allow` run showing no access denial is involved.
+- Notes: the only route to `/m` and `/FS` without hacks. Timeline outside our control.
 
 ### Option E — hook `WaitNamedPipeW` inside the sandbox
 
 Role: inject a DLL into sandboxed processes that rewrites `WaitNamedPipeW` names to `LOCAL\` (or skips the wait).
 
-- Notes: would fix MSBuild `/m`; doesn't fix `mspdbsrv` (different channel, cause unknown). Injecting into every process is fragile and looks like malware to AV/EDR. Not recommended.
+- Notes: would fix MSBuild `/m`; doesn't fix `mspdbsrv` (RPC, a different API to hook). Injecting into every process is fragile and looks like malware to AV/EDR. Not recommended.
 
 ### Option F — warn on unreadable `Directory.*` ancestors
 
