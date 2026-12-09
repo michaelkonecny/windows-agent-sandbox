@@ -129,6 +129,53 @@ AppContainers read HKCU keys only where the key's ACL allows it; MXC's 1.0.0 pol
 
 `captureDenials` stands in for Process Monitor here: it lists denied registry keys, files and capabilities per PID (no process names).
 
+### k2fem: C++ + Intel Fortran solution, building in the sandbox
+
+Confidence: high (measured: clean, no-change and one-file incremental builds).
+
+Goal: `k2fem\k2fem.vfproj` (Debug|x64) of `k2fem.sln` inside a sandbox. Its dependencies: `k2femmkl`, `freeload` (Fortran, `.vfproj`) and `nasread`, `SolverPipeWin`, `NanoCompat` (C++, `.vcxproj`). Compiler picked by the VS integration: Intel Fortran Compiler Classic 2021.6.0 (`ifort`). Files: `poc/k2fem/` (gitignored, local only).
+
+Config, passed with `--config` so nothing lands in the k2fem repo:
+
+```json
+{
+  "mounts": [
+    { "source": ".", "mode": "rw" },
+    { "source": "C:/ProgramData/Microsoft/VisualStudio", "mode": "ro" },
+    { "source": "C:/Users/michael/code/sandbox/poc/k2fem", "mode": "ro" }
+  ],
+  "shell": "cmd",
+  "network": "none",
+  "environment": { "__INTEL_POST_FFLAGS": "/Z7" }
+}
+```
+
+Build (`poc/k2fem/build-k2fem.cmd`, from the repo root):
+1. Build the C++ dependencies with `MSBuild.exe k2fem.sln /m:1 /nr:false /p:Configuration=Debug /p:Platform=x64 "/t:nasread;SolverPipeWin;NanoCompat"`.
+2. Build the project with `devenv.com k2fem.sln /Build "Debug|x64" /Project "k2fem\k2fem.vfproj"`.
+
+| run (sandbox) | C++ step | devenv step | total |
+| --- | --- | --- | --- |
+| clean (C++ `Rebuild`, Fortran intermediates deleted) | 126 s | 3 Fortran built, 3 C++ up to date, 0 errors | 251 s |
+| no changes | 5 s | 6 up to date | 78 s |
+| one `.cpp` and one `.f90` touched | 7 s, that file only | that file + relink only | 81 s |
+
+Host reference: `devenv /Rebuild` of the same project and dependencies, about 2–2.5 min (one run).
+
+Why each piece:
+- Build C++ outside devenv — devenv builds every C++ project on an out-of-process MSBuild node, which hangs (see devenv.com). devenv only skips the C++ projects when its fast up-to-date check passes.
+- Leave `CL` / `_CL_` unset — `_CL_=/Z7` drops the compiler PDB, and devenv's up-to-date check then reports "build output `…\vc143.pdb` is missing" and rebuilds on the hanging node. Plain `/Zi` works because one `cl` process writes its own PDB. These three projects don't enable `/MP`; one that does would need it switched off. Cost: serial compiles, ~1.8 s per file (`nasread`: ~60 files).
+- Set `__INTEL_POST_FFLAGS=/Z7` — `ifort /debug:full /Fd…\vc170.pdb` waits ~60 s per project, then prints `error code 23 (returned by OpenValidateX) opening pdb` for every file; the build still links and reports success, but counts the errors and loses compiler debug info. `__INTEL_POST_FFLAGS` appends options to every `ifort` command line ([Intel docs](https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2024-2/supported-environment-variables.html)); with `/Z7` the debug info goes into the `.obj`, the linker still writes the PDB (checked on a sample: linked, ran, 9 MB PDB). Intel's up-to-date check doesn't miss `vc170.pdb`.
+- Fortran builds inside `devenv.exe` — Intel's build engine needs no MSBuild node, so `.vfproj` projects don't hang.
+
+Not covered:
+- `Prebuild` (`py -3 .githooks/set_hooks_path.py && py -3 build_scripts/set_version_number.py`): its outputs already existed in the clone. In a sandbox, `python.exe` runs with ro mounts of `~/AppData/Local/Programs/Python/Python314` and `…/Launcher`, but `py` says "No installed Python found!" — it finds installs through HKCU registry keys (inferred: unreadable from the AppContainer). Run the two scripts with `python.exe` directly instead.
+- Release, the rest of the solution, running the built `k2fem64d.exe`.
+
+Costs per session:
+- devenv spends ~55 s before "Build started" in every session: its private registry hive and component cache live under `%LOCALAPPDATA%`, which in an AppContainer is the per-container `…\AppData\Local\Packages\sandbox.{GUID}\AC` — a new GUID, so a new first launch, each session.
+- Those per-session folders stay in the sandbox profile: 11 after this work, ~22 MB each for devenv sessions, 192 MB in all. sbx doesn't clean them up.
+
 ## Relevant code & prior art
 
 - [results.md](../mxc/experiment-feasibility/results.md#L179) — feasibility S3 built an MSVC `.sln` in MXC, incremental included; FileTracker DLL injection works.
@@ -197,6 +244,8 @@ Role: build on the host, outside the sandbox: the agent asks, a host-side `sbx` 
 - Notes: a sandbox escape by design — the build runs the project's own code (pre-build steps, scripts, custom build rules) with full user rights, and the agent can edit that code. Acceptable only if the user treats "build" as trusted, like CI.
 
 ## Open questions for the user
+
+- [ ] sbx: reuse or clean up the per-session `Packages\sandbox.{GUID}\AC` folders? Reuse would also keep VS's first-launch state (~55 s per devenv session).
 
 - [ ] Ship the recipe as docs only (A), or also default-grant the VS folder (B) and/or add an init preset (C)?
 - [ ] Is widening default grants to `C:\ProgramData\Microsoft\VisualStudio` acceptable for the security story?
