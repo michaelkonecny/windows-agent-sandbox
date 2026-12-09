@@ -95,6 +95,27 @@ Costs:
 - `/Z7` puts debug info in every `.obj`, so objects and static libs get bigger (inferred, not measured). No Edit and Continue, which is irrelevant for command-line builds.
 - `CL` / `_CL_` apply to every `cl` run in the sandbox, CMake and other build systems included. Microsoft advises against setting them globally ([CL environment variables](https://learn.microsoft.com/en-us/cpp/build/reference/cl-environment-variables)).
 
+### devenv.com: hangs, out-of-process MSBuild node
+
+Confidence: high (measured, 4 runs).
+
+Why it matters: Intel Fortran projects (`.vfproj`) build only through `devenv`; MSBuild can't build them ([Intel forum](https://community.intel.com/t5/Intel-Fortran-Compiler/msbuild-Visual-Studio-Build-Tools-with-intel-fortran/m-p/1528107), [Intel forum](https://community.intel.com/t5/Intel-Fortran-Compiler/msbuild/m-p/1057124)). Intel oneAPI isn't installed on the test machine, so Fortran itself is untested.
+
+`devenv.com vscppsample.sln /Build "Debug|x64"` (`probes/devenv.cmd`), with the working recipe's config:
+
+| step | host | sandbox |
+| --- | --- | --- |
+| start to "Build started" | under 14 s (whole build 14 s) | 68 s |
+| ServiceHub | runs | `Package 'Global Hub Client Package' failed to load`; controller restarted once |
+| C++ project build | builds | hangs at the first project; killed at 120 s and 300 s |
+
+- devenv (`devenv.exe`) asks MSBuild for node ID 2 and starts `MSBuild.exe /nodemode:1 /nodeReuse:true`; each connect to `\\.\pipe\MSBuild<pid>` times out after 30 s, then a new node is started — the Named pipes failure.
+- Setting "maximum number of parallel project builds" to 1 (`VsRegEdit set local HKCU General MaxConcurrentBuilds dword 1`, in the sandbox profile's VS hive) doesn't help: devenv still asks for node 2. So VS 2022 builds C++ projects out of process regardless. The IDE DLLs contain `isOutOfProcBuild` / `DisableInProcNode`; what sets them wasn't found (no documented switch).
+- Slow startup: inferred to be ServiceHub's own pipe connections timing out, by the same mechanism. Not traced.
+- Seen once: `devenv.com` exiting at once with `0xC0000008` (`STATUS_INVALID_HANDLE`), right after the `VsRegEdit` calls in the same session; not reproduced.
+
+Open: whether Intel's Fortran build engine runs inside `devenv.exe` (no MSBuild node — would avoid the hang for Fortran projects) or hands work to MSBuild. A mixed C++/Fortran solution would still hang on its C++ projects.
+
 ## Relevant code & prior art
 
 - [results.md](../mxc/experiment-feasibility/results.md#L179) — feasibility S3 built an MSVC `.sln` in MXC, incremental included; FileTracker DLL injection works.
@@ -147,7 +168,7 @@ Role: get `WaitNamedPipe` (and `mspdbsrv`'s RPC) to resolve names the way `Creat
 
 Role: inject a DLL into sandboxed processes that rewrites `WaitNamedPipeW` names to `LOCAL\` (or skips the wait).
 
-- Notes: would fix MSBuild `/m`; doesn't fix `mspdbsrv` (RPC, a different API to hook). Injecting into every process is fragile and looks like malware to AV/EDR. Not recommended.
+- Notes: would fix MSBuild `/m` and devenv's C++ builds, and likely ServiceHub (inferred); doesn't fix `mspdbsrv` (RPC, a different API to hook). Injecting into every process is fragile and looks like malware to AV/EDR. Only worth it if devenv in a sandbox is a must and MXC won't fix the gap.
 
 ### Option F — warn on unreadable `Directory.*` ancestors
 
@@ -162,7 +183,8 @@ Role: `sbx start` warns when a parent folder of the project, outside its mounts,
 - [ ] File the MXC issue (D)? It's outward-facing and would publish the repro; your call.
 - [ ] Is single-node build speed acceptable for your real solutions? Measure a representative IDEA StatiCa solution in a sandbox vs `/m` on the host before deciding whether D is urgent.
 - [ ] Other C++ toolchains (CMake + Ninja: no MSBuild nodes, but it may still hit the PDB-server failure; not checked) — in scope?
+- [ ] Install Intel oneAPI Fortran on the test machine, to check whether `.vfproj` builds in devenv avoid the MSBuild node?
 
 ## Recommendation
 
-Do A now and C as opt-in. B is likely worth it but is a security-story change. File D: it's the only real fix for `/m` and `/FS`, and the pipe repro is ten lines. Don't do E.
+Do A now and C as opt-in. B is likely worth it but is a security-story change. File D: it's the only real fix for `/m`, `/FS` and devenv C++ builds, and the pipe repro is ten lines. Hold E until the Fortran question is answered.
