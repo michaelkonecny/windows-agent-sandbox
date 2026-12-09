@@ -10,6 +10,7 @@ Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, ana
 - Retracted my own early reading that a hung session didn't exit because of leftover processes: a 40 s background job doesn't keep `sbx start` open (returns in 1 s). The hang was `msbuild /m` itself.
 - Didn't touch user docs or sbx code: no behaviour changed. Which option to ship (docs, default grant, init preset) is in the analysis' open questions.
 - Didn't file anything with MXC — outward-facing, your call.
+- Renewal (12:36, no reply): measured the PDB-server cause. Ran `cl /Zi /FS` through `wxc-exec` with my own minimal 1.0.0 policy (UI on and AC temp created, as sbx does; run dir `experiments_output/mxc-spikes/pdbsrv-denials_rep1`). `captureDenials` `allow` still gives C1902, so no access denial; a new probe (`probes/rpc-namespace.ps1`) shows `mspdbsrv`'s ncalrpc endpoint created in the container's own `RPC Control`. Analysis updated.
 
 # AFK log — 2026-12-07, 9 h window (`/implement specs/plan.md`, C# / MXC rewrite)
 
