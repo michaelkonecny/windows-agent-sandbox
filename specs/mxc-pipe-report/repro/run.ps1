@@ -137,12 +137,16 @@ if ($VsRoot) {
   Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force  # host server from step 4's host run
   Invoke-Case 'cl-fs-log' $polMsvc @("$env:SystemRoot\System32\cmd.exe", '/c', (Join-Path $root 'cl-fs-log.cmd'))
 
-  # 6. With a host mspdbsrv running: does the container's cl use it? captureDenials block, then allow.
+  # 6. captureDenials allow without, then with, a host mspdbsrv running: does the container's cl use the host's?
   function Get-Stats { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'rpc-probe.ps1') -Mode stats | Where-Object { $_ -like 'stats*' } }
   Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  $r = & $WxcExec $polMsvcAllow -- "$env:SystemRoot\System32\cmd.exe" /c (Join-Path $root 'cl-fs.cmd') 2>&1 | ForEach-Object { "$_" }
+  $lines = @('### cl-fs-hostserver',
+    "### no host mspdbsrv running; container (allow): " + (($r | Select-String 'Z[i] /FS  exit=|C1902' | ForEach-Object Line) -join ' / '))
+  Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   $srv = Start-Process $mspdbsrv -ArgumentList '-start', '-shutdowntime', '300' -PassThru -WindowStyle Hidden; Start-Sleep 2
-  $lines = @('### cl-fs-hostserver: a host mspdbsrv is running; cl-fs.cmd runs in the container under captureDenials block, then allow',
-    "### host: server counter before: $(Get-Stats)")
+  $lines += '### host mspdbsrv started; cl-fs.cmd runs in the container under captureDenials block, then allow'
+  $lines += "### host: server counter before: $(Get-Stats)"
   foreach ($p in @(@('block', $polMsvcBlock), @('allow', $polMsvcAllow))) {
     $r = & $WxcExec $p[1] -- "$env:SystemRoot\System32\cmd.exe" /c (Join-Path $root 'cl-fs.cmd') 2>&1 | ForEach-Object { "$_" }
     $lines += "### container ($($p[0])): " + (($r | Select-String 'Z[i] /FS  exit=|C1902' | ForEach-Object Line) -join ' / ')
