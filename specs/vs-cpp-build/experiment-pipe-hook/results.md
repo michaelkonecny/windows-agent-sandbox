@@ -153,3 +153,47 @@ Risks (from `experiment.md`):
 - One profiler per process: the switch conflicts with coverage tools, profilers and some debuggers in the sandbox (sbx refuses `COR_*` variables in the config while the workaround is on).
 - Maintenance: native hooking code, now two hooks (wait + pipe DACL), two bitnesses, Detours. Kept behind the switch so it can be dropped once Microsoft fixes `WaitNamedPipe` in process containers.
 - Isolation: the DACL hook widens access only to the creating process's own container — other sandboxes and the host gain nothing. It applies to every pipe a hooked process creates with an explicit DACL (e.g. PowerShell's `PSHost` pipe), not just MSBuild's.
+
+## Follow-up: `link.exe` crash (after the write-up; doesn't change the Answer)
+
+Run dirs `diag-*` and `fix-hook3_*` in the run root; helper scripts and test programs in `poc/pipe-hook/diag/`.
+
+Cause, found: `link`'s restart for a full link + `VS_UNICODE_OUTPUT` + MXC's strict handle checking. The hook didn't cause it; it only made Visual Studio C++ builds reach `link` in a sandbox at all.
+
+### What triggers it
+
+All runs: `nasread\Logger.cpp` touched, `nasread` built alone, k2fem sandbox.
+
+| setting | hook | `VS_UNICODE_OUTPUT` given to tools | `link.exe` crashes / runs |
+| --- | --- | --- | --- |
+| MSBuild, forced out-of-process node (`MSBUILDNOINPROCNODE=1`) | on | no | 0 / 21 |
+| same | on | yes (`VCTOOLTASK_USE_UNICODE_OUTPUT=true`) | 7 / 20 — exactly every third run |
+| same, on the host | — | yes | 0 / 9 |
+| MSBuild `/m:1` | on | yes | 3 / 9 |
+| MSBuild `/m:1` | off | yes | 3 / 9 (+ 2 of reps 10–16) |
+| MSBuild `/m:1`, `/p:TrackFileAccess=false` (no `Tracker.exe`, no FileTracker) | off | yes | 2 / 6 |
+| MSBuild `/m:1` (extensions B, C) | off / on | no | 0 / 20 |
+
+- `VS_UNICODE_OUTPUT` is what devenv adds: MSBuild's C++ tasks (`TrackedVCToolTask.BeginUnicodeOutput`, decompiled) create an inheritable anonymous pipe and pass its write handle to `cl` / `link` in `VS_UNICODE_OUTPUT` whenever `BuildingInIde` (= devenv's global `BuildingInsideVisualStudio`) or `VCTOOLTASK_USE_UNICODE_OUTPUT=true`. Command-line MSBuild doesn't — which is why only the devenv path crashed.
+- The crashing run is always the incremental link that falls back to a full link: `link` restarts itself (a second `link.exe`, same command line) and the **restarted child** faults (WER's faulting pid = the child). On the host the same restart happens and succeeds.
+
+### Why it crashes
+
+- Stack of the restarted child at the fault (`diag/catch_link_crash.py`: attaches with the Win32 debug API, walks with `dbghelp`, Microsoft public symbols): `LinkExceptionFilter → PrintLogo → OutputInit → ucrtbase!_open_osfhandle → KernelBase!GetFileType → KiRaiseUserExceptionDispatcher → … → LinkExceptionFilter`, 33+ times, until the stack is gone. The faults seen before (`GetFileType+0x72` — a `call`, `ntdll!__chkstk` — a stack probe, assorted `ucrtbase` / `link.exe` offsets) are all stack exhaustion.
+- `GetFileType` raises only because the container enforces strict handle checking (`diag/hop/strict.c`): sandbox `RaiseExceptionOnInvalidHandleReference=1`, permanently enabled, `GetFileType(bogus)` → exception `0xC0000008`; host: policy off, `GetFileType(bogus)` → returns 0, error 6. Set by MXC, not by sbx or the hook. The `0xC0000008` crashes of `git.exe` / `devenv.exe` earlier in the event log fit the same mitigation (inferred).
+- So the child's `VS_UNICODE_OUTPUT` handle is invalid. Handle inheritance itself works in the sandbox (`diag/hop/hop.c`: an inheritable pipe handle named in `VS_UNICODE_OUTPUT` stays usable through three process generations, host and sandbox), and `link` restarts with `bInheritHandles=TRUE` (disassembly of its `CreateProcessW` call). Likely the parent closes its output handle before restarting — inferred, not verified. On the host the invalid handle is harmless (`GetFileType` returns an error, `link` falls back); in the container it's fatal.
+- Not the cause: FileTracker. VS 2022 tools here get FileTracker 18.0 injected from `C:\Program Files (x86)\MSBuild\15.0\FileTracker` (installed with VS 2026 Build Tools on 2026-12-01) on every path, crashing or not; turning tracking off doesn't stop the crash.
+
+### Fix
+
+DLL v3 (commit `db61412`, spec updated in the same commit): the hook also patches `kernelbase!CreateProcessW` and, in an AppContainer, removes `VS_UNICODE_OUTPUT` from the child's environment (given Unicode block, or the process's own when none is given). `cl` / `link` then write to stdout, which MSBuild's tool task captures anyway — the command-line path. Unit-tested filter: `tests/pipefix/env_block_test.cpp`, 10 / 10, run by `tools/build_pipefix.py`.
+
+| check, DLL v3 | before (v2) | after (v3) |
+| --- | --- | --- |
+| MSBuild `/m:1`, `VS_UNICODE_OUTPUT` on, 9 runs (3 restart cycles) | 3 / 9 crash | 0 / 9; the four restarts (2 `link.exe` each) all link; the 39 `LNK4099` warnings still reach the log |
+| `devenv.com` k2fem incremental, 6 runs | 2 / 7 crash (approved runs + extension A) | 6 / 6 pass, `2 succeeded, 0 failed`; restarts in runs 2, 4, 6; 66–70 s per build |
+| `pipe-dotnet.ps1` / `msbuild /m:2` / devenv `vs-cpp-sln` (regression, 1 run each) | pass | pass, pass (0 connect failures), pass |
+
+- Cost: in devenv, `cl` / `link` messages arrive through stdout in the console code page instead of UTF-16, so non-ASCII text in diagnostics may be mangled (not tested). Only in sandboxes with the workaround on.
+- Limit: only children of hooked (.NET Framework) processes lose the variable. In VS 2022 only MSBuild's C++ tasks set it, so that covers devenv builds; a native tool that sets it itself isn't covered.
+- Installed for these runs by copying the v3 DLLs into `sbx-install\pipefix\` (v2 DLLs kept in `sbx-install-v2-pipefix\`); the rest of the install is unchanged.
