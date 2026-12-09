@@ -60,6 +60,8 @@ function PsFile([string]$script) { @($ps, '-NoProfile', '-ExecutionPolicy', 'Byp
 
 # 1. Headline: WaitNamedPipe vs CreateFile on a pipe the same process created.
 Invoke-Case 'pipe-win32' $polMin (PsFile 'pipe-win32.ps1')
+# 1a. The .NET Framework pipe client (MSBuild.exe's) against the same kind of pipe.
+Invoke-Case 'pipe-dotnet' $polMin (PsFile 'pipe-dotnet.ps1')
 # 1b. Same, with captureDenials mode "allow" (every otherwise-denied access allowed and logged).
 Invoke-Case 'pipe-win32-allow' $polAllow (PsFile 'pipe-win32.ps1') -ContainerOnly
 
