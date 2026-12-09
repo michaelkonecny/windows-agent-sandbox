@@ -1,3 +1,16 @@
+# AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
+
+Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fem\k2fem.sln` inside a sandbox. Result: it builds — see `specs/vs-cpp-build/analysis.md`, k2fem.
+
+- Kept the k2fem repo clean: sandbox config and scripts live in `poc/k2fem/` (gitignored here), passed with `sbx start --config`; `.` is still the k2fem folder. Sandbox profile `p\5c2a371558`.
+- Deleted a `logs/` folder I had created in k2fem (not gitignored there); logs now go to `%TEMP%`.
+- Host baseline was a `devenv /Rebuild` of the project and its five dependencies (rewrote their outputs in `bin\Debug64` and `Intermediate\`). All build outputs are gitignored; they're left as the last sandbox build made them.
+- To force Fortran recompiles I deleted `{k2fem,freeload,k2femmkl}\Intermediate\Debug64` and those projects' files in `bin\Debug64` (gitignored artifacts) between runs.
+- Incremental test: touched `nasread/Logger.cpp` and `k2fem/sol_101.f90` (timestamps only; `git status` clean).
+- Didn't run `Prebuild` in the sandbox: its outputs existed, and it runs `git config --local core.hooksPath` on your repo. Checked only that `py` can't find Python in a sandbox while `python.exe` runs.
+- Dropped `CL=/MP` / `_CL_=/Z7` for k2fem: they make devenv see the C++ projects as out of date (missing compiler PDB) and rebuild them on the hanging MSBuild node.
+- Noted, not fixed (sbx code): per-session `Packages\sandbox.{GUID}\AC` folders pile up (192 MB, 11 folders) and make devenv cold-start every session. Added as an open question.
+
 # AFK log — 2026-12-09, 2 h window (VS C++ solution in a sandbox)
 
 Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, analyse how to make it buildable. Result: `specs/vs-cpp-build/analysis.md`.
