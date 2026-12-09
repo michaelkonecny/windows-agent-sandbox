@@ -27,8 +27,9 @@ public class EnvironmentBuilderTests
         Enumerate: [@"C:\"],
         network ?? new NetworkSpec.None(), Project, "cmd", new Dictionary<string, string>());
 
-    static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null) =>
-        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []);
+    static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null,
+        Workaround[]? workarounds = null) =>
+        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []) { Workarounds = workarounds ?? [] };
 
     static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
         IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null) =>
@@ -209,5 +210,51 @@ public class EnvironmentBuilderTests
         Assert.Contains("TOKEN", resolved.ToString());
         Assert.NotEmpty(log.Lines);
         Assert.DoesNotContain(secret, log.All);
+    }
+
+    static readonly string[] ProfilerVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32"];
+
+    [Fact]
+    public void WaitNamedPipeWorkaroundSetsTheProfilerVariables()
+    {
+        var env = Build(Config(workarounds: [Workaround.WaitNamedPipe]));
+
+        Assert.Equal("1", env["COR_ENABLE_PROFILING"]);
+        Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["COR_PROFILER"]);
+        Assert.Equal(@"C:\tools\sbx\pipefix\x64\sbx-pipefix.dll", env["COR_PROFILER_PATH_64"]);
+        Assert.Equal(@"C:\tools\sbx\pipefix\x86\sbx-pipefix.dll", env["COR_PROFILER_PATH_32"]);
+    }
+
+    [Fact]
+    public void WithoutTheWorkaroundSbxSetsNoProfilerVariables()
+    {
+        var logon = new Dictionary<string, string>(Logon, StringComparer.OrdinalIgnoreCase) { ["COR_PROFILER"] = "{from-logon}" };
+
+        var env = Build(Config(), logon: logon);
+
+        Assert.Equal("{from-logon}", env["COR_PROFILER"]);
+        foreach (string v in ProfilerVariables.Where(v => v != "COR_PROFILER")) Assert.False(env.ContainsKey(v), v);
+    }
+
+    [Theory]
+    [InlineData("COR_ENABLE_PROFILING")]
+    [InlineData("cor_profiler")]
+    [InlineData("COR_PROFILER_PATH")]
+    [InlineData("COR_PROFILER_PATH_64")]
+    public void WaitNamedPipeWorkaroundRefusesAProfilerVariableInTheConfig(string name)
+    {
+        var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [Workaround.WaitNamedPipe]);
+
+        var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, _ => null, _ => null));
+
+        Assert.Contains(name, e.Message);
+    }
+
+    [Fact]
+    public void ProfilerVariablesInTheConfigAreAllowedWithoutTheWorkaround()
+    {
+        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}") });
+
+        Assert.Equal("{mine}", Build(config)["COR_PROFILER"]);
     }
 }

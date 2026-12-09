@@ -87,7 +87,20 @@ public static class ConfigLoader
             }
         }
 
-        return new LoadResult(new SandboxConfig(project, configPath, mounts, shell, network, environment), warnings);
+        var workarounds = new List<Workaround>();
+        if (root["workarounds"] is { } waNode)
+        {
+            if (waNode is not JsonArray list) throw new ConfigException(Where("`workarounds` must be a list of names"));
+            foreach (var item in list)
+            {
+                if (item is not JsonValue v || !v.TryGetValue<string>(out var name)) throw new ConfigException(Where("`workarounds` must be a list of names"));
+                if (!Workarounds.TryParse(name, out var w)) warnings.Add($"unknown workaround '{name}' ignored");
+                else if (!workarounds.Contains(w)) workarounds.Add(w);
+            }
+        }
+
+        var config = new SandboxConfig(project, configPath, mounts, shell, network, environment) { Workarounds = workarounds };
+        return new LoadResult(config, warnings);
     }
 
     /// <summary><c>@profile/a/b</c> → <c>a\b</c>; refuses <c>..</c> and empty paths.</summary>

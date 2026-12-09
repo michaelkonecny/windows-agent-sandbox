@@ -184,6 +184,33 @@ public sealed class ConfigLoaderTests : IDisposable
     }
 
     [Fact]
+    public void WorkaroundsParseKnownNamesAndWarnOnUnknownOnes()
+    {
+        WriteConfig("""{ "workarounds": ["wait-named-pipe", "warp-drive"] }""");
+        var result = Load();
+        Assert.Equal([Workaround.WaitNamedPipe], result.Config.Workarounds);
+        Assert.Contains(result.Warnings, w => w.Contains("warp-drive"));
+    }
+
+    [Fact]
+    public void WorkaroundsOmittedAreEmpty()
+    {
+        WriteConfig("{}");
+        Assert.Empty(Load().Config.Workarounds);
+    }
+
+    [Theory]
+    [InlineData("\"wait-named-pipe\"")]
+    [InlineData("[1]")]
+    [InlineData("{}")]
+    public void WorkaroundsNotAListOfStringsAreRejected(string value)
+    {
+        WriteConfig($$"""{ "workarounds": {{value}} }""");
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains("workarounds", e.Message);
+    }
+
+    [Fact]
     public void InvalidJsonNamesThePosition()
     {
         WriteConfig("{\n  \"shell\": \"cmd\",\n  oops\n}");
