@@ -240,7 +240,7 @@ Role: `sbx start` warns when a parent folder of the project, outside its mounts,
 
 Role: build on the host, outside the sandbox: the agent asks, a host-side `sbx` process runs a fixed, allowlisted command (e.g. `devenv.com <sln> /Build <cfg>`) on the project folder and returns the log.
 
-- Notes: the only route that builds a `.vfproj` + `.vcxproj` solution today. Fits the planned credential relays (named pipes the session's `sbx start` answers).
+- Notes: builds anything, unchanged, including solutions whose C++ projects can't be built ahead of devenv. The split build (see k2fem) covers k2fem without it. Fits the planned credential relays (named pipes the session's `sbx start` answers).
 - Notes: a sandbox escape by design — the build runs the project's own code (pre-build steps, scripts, custom build rules) with full user rights, and the agent can edit that code. Acceptable only if the user treats "build" as trusted, like CI.
 
 ## Open questions for the user
@@ -252,8 +252,8 @@ Role: build on the host, outside the sandbox: the agent asks, a host-side `sbx` 
 - [ ] File the MXC issue (D)? It's outward-facing and would publish the repro; your call.
 - [ ] Is single-node build speed acceptable for your real solutions? Measure a representative IDEA StatiCa solution in a sandbox vs `/m` on the host before deciding whether D is urgent.
 - [ ] Other C++ toolchains (CMake + Ninja: no MSBuild nodes, but it may still hit the PDB-server failure; not checked) — in scope?
-- [ ] Install Intel oneAPI Fortran on the test machine, to check whether `.vfproj` builds in devenv avoid the MSBuild node?
+- [ ] Turn the k2fem split build (C++ via MSBuild, then devenv) into a documented recipe or an sbx preset?
 
 ## Recommendation
 
-Do A now and C as opt-in. B is likely worth it but is a security-story change. File D: it's the only real fix for `/m`, `/FS` and devenv C++ builds, and the pipe repro is ten lines. Hold E until the Fortran question is answered.
+Do A now and C as opt-in. B is likely worth it but is a security-story change. File D: it's the only real fix for `/m`, `/FS` and devenv C++ builds, and the pipe repro is ten lines. Don't do E: `.vfproj` projects build inside devenv without an MSBuild node, so the split build (see k2fem) covers mixed solutions.
