@@ -1,0 +1,16 @@
+﻿### pipe-win32
+### host
+mxcrepro-90a71b2f  CreateNamedPipe  OK   object=\Device\NamedPipe\mxcrepro-90a71b2f
+mxcrepro-90a71b2f  WaitNamedPipe    OK
+mxcrepro-90a71b2f  CreateFile       OK   object=\Device\NamedPipe\mxcrepro-90a71b2f
+LOCAL\mxcrepro-90a71b2f  CreateNamedPipe  OK   object=\Device\NamedPipe\LOCAL\mxcrepro-90a71b2f
+LOCAL\mxcrepro-90a71b2f  WaitNamedPipe    OK
+LOCAL\mxcrepro-90a71b2f  CreateFile       OK   object=\Device\NamedPipe\LOCAL\mxcrepro-90a71b2f
+### container (policy-min.json)
+mxcrepro-d79ba256  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+mxcrepro-d79ba256  WaitNamedPipe    FAIL err=2
+mxcrepro-d79ba256  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+LOCAL\mxcrepro-d79ba256  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+LOCAL\mxcrepro-d79ba256  WaitNamedPipe    OK
+LOCAL\mxcrepro-d79ba256  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+### wxc-exec exit=0

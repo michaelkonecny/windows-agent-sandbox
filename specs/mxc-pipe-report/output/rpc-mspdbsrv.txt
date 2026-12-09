@@ -1,0 +1,9 @@
+﻿### rpc-mspdbsrv
+### container (policy-msvc.json)
+mspdbsrv running=True
+DIR \RPC Control  open=0xc0000022
+AppContainer RPC Control folders in this session: 42, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3399830649-1052926129-4024138846-452727685-3304349900-3970242853-697171574\RPC Control
+  mspdb_14.31.31107.0_rtl_64_0000000000057721
+ping mspdb_14.31.31107.0_rtl_64_0000000000057721 -> 0; authenticated -> 0
+### wxc-exec exit=0

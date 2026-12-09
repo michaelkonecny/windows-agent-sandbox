@@ -1,0 +1,104 @@
+wxc-exec 1.2.0+d666552e; Windows build 26300.9974
+
+### pipe-win32
+### host
+mxcrepro-90a71b2f  CreateNamedPipe  OK   object=\Device\NamedPipe\mxcrepro-90a71b2f
+mxcrepro-90a71b2f  WaitNamedPipe    OK
+mxcrepro-90a71b2f  CreateFile       OK   object=\Device\NamedPipe\mxcrepro-90a71b2f
+LOCAL\mxcrepro-90a71b2f  CreateNamedPipe  OK   object=\Device\NamedPipe\LOCAL\mxcrepro-90a71b2f
+LOCAL\mxcrepro-90a71b2f  WaitNamedPipe    OK
+LOCAL\mxcrepro-90a71b2f  CreateFile       OK   object=\Device\NamedPipe\LOCAL\mxcrepro-90a71b2f
+### container (policy-min.json)
+mxcrepro-d79ba256  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+mxcrepro-d79ba256  WaitNamedPipe    FAIL err=2
+mxcrepro-d79ba256  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+LOCAL\mxcrepro-d79ba256  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+LOCAL\mxcrepro-d79ba256  WaitNamedPipe    OK
+LOCAL\mxcrepro-d79ba256  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2115151362-2536971132-2765017844-3550375861-3663149157-1956965068-3397698681\mxcrepro-d79ba256
+### wxc-exec exit=0
+
+### pipe-win32-allow
+### container (policy-min-allow.json)
+mxcrepro-a461d068  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+mxcrepro-a461d068  WaitNamedPipe    FAIL err=2
+mxcrepro-a461d068  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+LOCAL\mxcrepro-a461d068  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+LOCAL\mxcrepro-a461d068  WaitNamedPipe    OK
+LOCAL\mxcrepro-a461d068  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1365499989-448970403-2465806441-2183385228-661867907-702317187-1703206545\mxcrepro-a461d068
+System.Management.Automation.RemoteException
+{"warning":{"message":"*** SECURITY WARNING *** permissiveLearningMode is ENABLED: every access check is logged AND ALLOWED (audit mode); the container is not enforcing deny-by-default."}}
+{"type":"captureDenials","outputPath":"C:\\mxc-pipe-repro\\out\\denials-allow.2884_33b7b9a9eace23c7413297642cc6010e.json","exitCode":0,"totalDenials":66,"deniedResourcesTruncated":false}
+### wxc-exec exit=0
+
+### hostpipe
+### host: created deny, ac, busy (its one instance taken by a host client); absent not created
+### host: adds a free instance of busy 1000 ms after the container writes work\wait-8a6cbeea
+### host: listing \\.\pipe\ gives 135 pipes; mxcrepro-host-* seen: 3
+### container (policy-min.json)
+--- host pipes, seen from the container
+mxcrepro-host-deny-8a6cbeea  WaitNamedPipe(500 ms)  OK  after 30 ms
+mxcrepro-host-ac-8a6cbeea  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-busy-8a6cbeea  WaitNamedPipe(500 ms)  FAIL err=121  after 509 ms
+mxcrepro-host-absent-8a6cbeea  WaitNamedPipe(500 ms)  FAIL err=2  after 0 ms
+mxcrepro-host-deny-8a6cbeea  CreateFile  FAIL err=5
+mxcrepro-host-ac-8a6cbeea  CreateFile  OK object=\Device\NamedPipe\mxcrepro-host-ac-8a6cbeea
+mxcrepro-host-busy-8a6cbeea  CreateFile  FAIL err=5
+mxcrepro-host-absent-8a6cbeea  CreateFile  FAIL err=2
+--- waiting on the busy host pipe; the host adds a free instance 1000 ms after the marker file appears
+mxcrepro-host-busy-8a6cbeea  WaitNamedPipe(10000 ms)  OK  after 1101 ms
+--- listing \\.\pipe\ from the container
+listed 134 pipes; system pipes seen: InitShutdown, lsass, ntsvcs; mxcrepro-host-* seen: 3
+--- name collision: container creates pipes with the host pipes' names
+mxcrepro-host-deny-8a6cbeea  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2884795790-955696660-851760137-4171495987-1642324600-3525921889-2974216564\mxcrepro-host-deny-8a6cbeea
+mxcrepro-host-ac-8a6cbeea  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2884795790-955696660-851760137-4171495987-1642324600-3525921889-2974216564\mxcrepro-host-ac-8a6cbeea
+mxcrepro-host-deny-8a6cbeea  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-deny-8a6cbeea  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2884795790-955696660-851760137-4171495987-1642324600-3525921889-2974216564\mxcrepro-host-deny-8a6cbeea
+mxcrepro-host-ac-8a6cbeea  WaitNamedPipe(500 ms)  FAIL err=121  after 504 ms
+mxcrepro-host-ac-8a6cbeea  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2884795790-955696660-851760137-4171495987-1642324600-3525921889-2974216564\mxcrepro-host-ac-8a6cbeea
+### wxc-exec exit=0
+
+### rpc-generic
+### host
+server mxcrepro-rpc-4984ec1b -> useprotseq=0 register=0 listen=0
+DIR \RPC Control  open=0x0
+AppContainer RPC Control folders in this session: 42, openable from here: 42
+NEW in \RPC Control
+  mxcrepro-rpc-4984ec1b
+in-process ping mxcrepro-rpc-4984ec1b -> 0; authenticated -> 0
+child ping mxcrepro-rpc-4984ec1b -> 0; authenticated -> 0
+absent ping mxcrepro-rpc-absent -> 1715
+### container (policy-min.json)
+server mxcrepro-rpc-efcf1cee -> useprotseq=0 register=0 listen=0
+DIR \RPC Control  open=0xc0000022
+AppContainer RPC Control folders in this session: 43, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3429016346-3809754735-2345597013-841998683-535210461-4159266869-3962883283\RPC Control
+  mxcrepro-rpc-efcf1cee
+in-process ping mxcrepro-rpc-efcf1cee -> 0; authenticated -> 0
+child ping mxcrepro-rpc-efcf1cee -> 0; authenticated -> 0
+absent ping mxcrepro-rpc-absent -> 1715
+### wxc-exec exit=0
+
+### cl-fs
+### host
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+cl /Zi      exit=0
+t.cpp
+cl /Zi /FS  exit=0
+### container (policy-msvc.json)
+cl /Zi      exit=0
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+### wxc-exec exit=0
+
+### rpc-mspdbsrv
+### container (policy-msvc.json)
+mspdbsrv running=True
+DIR \RPC Control  open=0xc0000022
+AppContainer RPC Control folders in this session: 42, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3399830649-1052926129-4024138846-452727685-3304349900-3970242853-697171574\RPC Control
+  mspdb_14.31.31107.0_rtl_64_0000000000057721
+ping mspdb_14.31.31107.0_rtl_64_0000000000057721 -> 0; authenticated -> 0
+### wxc-exec exit=0
+
