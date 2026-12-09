@@ -111,7 +111,7 @@ $lines = @('### hostpipe', "### host: created deny, ac, busy (its one instance t
   "### host: adds a free instance of busy 1000 ms after the container writes work\wait-$id",
   "### host: listing \\.\pipe\ gives $($hostList.Count) pipes; mxcrepro-host-* seen: $(@($hostList | Where-Object { $_ -like "mxcrepro-host-*-$id" }).Count)",
   '### container (policy-min.json)')
-$lines += (& $WxcExec $polMin -- @(PsFile 'hostpipe-client.ps1') -Id $id 2>&1 | ForEach-Object { "$_" })
+$lines += (& $WxcExec $polMin -- @(PsFile 'hostpipe-client.ps1') -Id $id -MarkerDir "$root\work" 2>&1 | ForEach-Object { "$_" })
 $lines += "### wxc-exec exit=$LASTEXITCODE"
 $held + [HostPipe]::Extra | Where-Object { $_ -ne [IntPtr]::Zero } | ForEach-Object { [void][HostPipe]::CloseHandle($_) }
 Remove-Item -ErrorAction SilentlyContinue $marker
