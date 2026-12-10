@@ -94,7 +94,7 @@ Git bundle: the copy of Git for Windows sbx ships in its install folder, plus `p
 
 Every shell gets the bundle's `git` first on `PATH`, ahead of any host Git (see Session environment).
 
-`sbx install` reports missing shells as warnings. Start refuses to launch when the configured shell isn't found or isn't readable in the sandbox (e.g. pwsh installed per user without a `ro` mount).
+The install step (see Sandbox lifecycle) reports missing shells as warnings. Start refuses to launch when the configured shell isn't found or isn't readable in the sandbox (e.g. pwsh installed per user without a `ro` mount).
 
 pwsh from the Microsoft Store can't run in a sandbox: its files grant execute only to its own package's capabilities, not to AppContainers, so no process in a container may start it. sbx doesn't use it — with only the Store install present, pwsh counts as not found and the message names the MSI install.
 
@@ -362,7 +362,7 @@ Stage references (S1–S9) point to `specs/mxc/experiment-feasibility/results.md
   | 26H1 | 28000.2804 | KB5120996 (August 2026) |
 
 - Not Windows Server.
-- `sbx install` and `sbx start` refuse unsupported hosts with a one-line error naming the requirement: the build must be in the table at or above its minimum, and MXC must report its ProcessContainer backend available.
+- Setup refuses Windows below build 26100 ([distribution](distribution/spec.md), Edge cases); the install step and `sbx start` refuse unsupported hosts with a one-line error naming the requirement: the build must be in the table at or above its minimum, and MXC must report its ProcessContainer backend available.
 
 ## Follow-ups
 
