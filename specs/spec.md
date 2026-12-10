@@ -117,65 +117,25 @@ Give tokens through a source, never as a string — the config file is readable 
 
 `"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
 
-- An unknown name → one-line warning, ignored.
+- An unknown name → config error.
 - `workarounds` not a list of strings → config error.
+- A workaround on and the config's `environment` sets a variable it needs → start refused, naming the variable (which ones: Hook DLL below, and each workaround's spec).
+
+- [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
+- [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
+- [`vs-common-registry`](workarounds/vs-common-registry/spec.md) - a denied `HKCU\Software\Microsoft\VSCommon` reads as absent; devenv's sign-in packages load.
+- [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
+- [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
 
 #### Hook DLL
 
-Role: carries the API hooks of the workarounds below; one DLL, each hook switched on by its own workaround.
+Role: carries the API hooks of the workarounds above; one DLL, each hook switched on by its own workaround.
 
 - Holds: `pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder, built from `src/pipefix` (Detours, MIT; notice in `pipefix\THIRD-PARTY-NOTICES.txt`).
 - Loading: as a CLR profiler, into every .NET Framework process of the session, when any hook workaround is on. Session variables: see Session environment.
 - Hooks: only those `SBX_PIPEFIX_HOOKS` names, and only in AppContainer processes; elsewhere the DLL loads and does nothing.
 - Must not: run with another profiler — any `COR_ENABLE_PROFILING`, `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` in `environment` while a hook workaround is on → start refused, naming the variable.
 - Notes: loading a DLL through `COR_PROFILER` is MITRE ATT&CK T1574.012; the CLR logs event 1022 per profiled process. Only .NET Framework processes load it — native tools are reached only through what the hooks change in their parents.
-
-#### `wait-named-pipe`
-
-Goal: .NET Framework named-pipe connects work in the sandbox — `msbuild /m`, devenv's MSBuild nodes.
-
-- Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). Second gap behind it: MSBuild's node pipes grant only the user; an AppContainer client also needs its container SID.
-- Hooks: `kernelbase!WaitNamedPipeW` — retries a plain `\\.\pipe\<name>` as `\\.\pipe\LOCAL\<name>`, the original name when that isn't found. `kernelbase!CreateNamedPipeW` — adds a read/write allow entry for the creating process's own container SID to an explicit DACL.
-- Notes: only the same container gains access — other sandboxes have other SIDs; host processes are checked against the user entries as before.
-- Remove when: `WaitNamedPipe` resolves names in process containers as `CreateNamedPipe` does, and the container SID is granted with the user.
-
-#### `find-named-pipe`
-
-Goal: a .NET Framework process that checks for a pipe by searching the pipe file system finds its own container's pipes — devenv's ServiceHub, and the packages that need it.
-
-- Gap: the pipe file system lists a container's pipe as `Sessions\<session>\AppContainerNamedObjects\<container SID>\<name>`, so a search for `\\.\pipe\<name>` finds nothing. ServiceHub's client polls `Directory.GetFiles(@"\\.\pipe\", <name>)` before it connects to its controller's pipe; in the sandbox it never sees the pipe, the controller exits after 15 s idle, the client reports `ControllerConnectionTimeoutException` ("exited normally before accepting connection") and devenv's ServiceHub packages fail to load. Seen in every sandboxed devenv start (24 of 24 sessions); some starts then crash devenv with `0xC0000008` — its message about the failed package goes to an invalid handle, and the container enforces strict handle checks (see `vs-unicode-output`). Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
-- Hooks: `kernelbase!FindFirstFileW` and `FindFirstFileExW` (the first doesn't call the second) — a search for a plain `\\.\pipe\<name>` or `\\?\pipe\<name>` (no wildcard, no `\`) that finds nothing is retried with the process's own container path, each `\` as `?` (a pattern can't hold `\`); a hit is returned under the plain `<name>`, as on the host.
-- Notes: only the process's own container — another sandbox's pipe has another SID. A search that finds something, or for any other path, is untouched.
-- Remove when: the pipe file system lists, or finds by name, a container's pipes under the names they were created with.
-
-#### `vs-common-registry`
-
-Goal: devenv's sign-in packages load in the sandbox without registry access to the user's Visual Studio account state.
-
-- Gap: `HKCU\Software\Microsoft` lets every AppContainer read the key itself but not its subkeys; `VSCommon` below it is closed to the container. `ConnectedUserPackage` opens `VSCommon\ConnectedUser` (writable) and the ServiceHub identity service reads `VSCommon` (`EnableVSWAM`); .NET Framework turns the denial into a `SecurityException`, the package fails to load, and devenv reports it through the same invalid-handle write that can crash it (see `find-named-pipe`). Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
-- Hooks: `kernelbase!RegOpenKeyExW` — opening `HKEY_CURRENT_USER` `Software\Microsoft\VSCommon` or a key below it, denied, returns "not found" instead. Both callers treat a missing key as "nothing set".
-- Notes: grants nothing — the key holds token-storage state, so the container still can't read it. Devenv in the sandbox runs signed out of its account features.
-- Remove when: devenv's packages tolerate a denied `VSCommon`, or the platform gives containers read access to it.
-
-#### `vs-unicode-output`
-
-Goal: Visual Studio C++ builds in the sandbox don't crash `link.exe` when an incremental link falls back to a full link.
-
-- Gap: MXC turns on strict handle checking in the container — using an invalid handle raises `STATUS_INVALID_HANDLE` instead of returning an error. Inside Visual Studio, MSBuild's C++ tasks hand `cl` / `link` an output pipe handle in `VS_UNICODE_OUTPUT`; `link`'s restart for a full link leaves the child with the variable but not a usable handle. On the host that's ignored; in the container it raises, `link`'s exception filter prints through the same handle, recurses and dies with `0xC0000005` (`MSB6006`). Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: `link.exe` crash.
-- Hooks: `kernelbase!CreateProcessW` — removes `VS_UNICODE_OUTPUT` from the child's environment (the given Unicode block, or the process's own when none is given). The tools then write to stdout, which MSBuild captures as in a command-line build.
-- Notes: needs a .NET Framework parent — devenv's MSBuild; only MSBuild's C++ tasks set the variable in VS 2022. Tool messages reach the IDE in the console code page instead of UTF-16.
-- Remove when: `link` restarts with a valid output handle, or MXC stops enforcing strict handle checks.
-
-#### `intel-z7`
-
-Goal: Intel compilers keep their debug info in the sandbox — Debug builds of Intel Fortran (`ifort`) and Intel C++ Classic (`icl`) projects.
-
-- Gap: the PDB server (`mspdbsrv`, reached over local RPC) registers its endpoint in the container's namespace, and its clients don't find it ([analysis](vs-cpp-build/analysis.md), PDB server). `ifort` and `icl` write their compiler PDB through it: each file prints `error code 23 (returned by OpenValidateX) opening pdb`, waits out a timeout and loses its debug info; the build still reports success.
-- Does: sets `__INTEL_POST_FFLAGS=/Z7` and `__INTEL_POST_CFLAGS=/Z7` — options `ifort` / `icl` append to every command line ([Intel, Fortran](https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2024-2/supported-environment-variables.html); `icl` 2022.1 reads `__INTEL_POST_CFLAGS`, seen in the binary, not found documented). `/Z7` puts debug info in each `.obj`, which needs no PDB server; the linker still writes the program's PDB. When the config's `environment` sets either variable, sbx appends ` /Z7` to that value.
-- Does, for MSBuild: sets `ForceImportAfterCppTargets` to `msbuild\sbx-intel-z7.targets` in the install folder, which every C++ project imports. Before compiling an Intel C++ project it switches a `ProgramDatabase` / `EditAndContinue` debug format to `OldStyle` (`/Z7`). Without it Intel's task still records the compiler PDB as an output of every file, finds it missing, and recompiles every file on every build.
-- Must not: run with another forced import — `ForceImportAfterCppTargets` in `environment` while `intel-z7` is on → start refused, naming the variable.
-- Notes: MSVC `cl` isn't covered — it writes its PDB itself unless `/FS` or `/MP` routes it through the server; `_CL_=/Z7` would drop `vc143.pdb`, which devenv's up-to-date check then misses (analysis, k2fem). Measured on k2fem's `k2fem2D` (`icl`, 93 files): rebuild 91 errors → 0, 5.6 → 2.2 min; no-change build 91 files recompiled (2.3 min) → 0 (2.4 s). The command line differs from the host's (`/Z7` vs the project's `/ZI`), so the first build after switching between host and sandbox recompiles. devenv still hands such a project to MSBuild on a no-change build, which compiles nothing.
-- Remove when: compilers reach the container's own `mspdbsrv`.
 
 ## Filesystem isolation
 
