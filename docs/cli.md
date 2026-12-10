@@ -76,7 +76,7 @@ Removes every sandbox, orphaned profiles included.
 Installs the newest release of sbx.
 
 - Refuses while any session runs — end them first (`sbx stop`, or exit the shells).
-- Downloads only what changed when it can; the new version is in place a few seconds after the command ends.
+- Downloads the whole new version (about 240 MB), showing progress; it's in place a few seconds after the command ends.
 - Works only for sbx installed by Setup.
 
 ## Update notice
