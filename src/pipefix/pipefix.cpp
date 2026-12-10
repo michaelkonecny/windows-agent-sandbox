@@ -1,15 +1,20 @@
-// sbx pipe hook (spec, Workarounds: wait-named-pipe).
+// sbx pipe hook (spec, Workarounds: Hook DLL).
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
 // COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer
 // process, and only those SBX_PIPEFIX_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
-// vs-unicode-output: the third:
+// find-named-pipe: the third; vs-unicode-output: the fourth:
 // - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
 //   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
 //   names the same object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
 // - kernelbase!CreateNamedPipeW: a pipe created with an explicit DACL that grants only the user (MSBuild's node
 //   pipes) can't be opened by an AppContainer client, whose access check also needs its container SID. The hook
 //   adds a read/write allow entry for the process's own container SID — same container only.
+// - kernelbase!FindFirstFileExW: the pipe file system lists a container's pipe as
+//   "Sessions\<session>\AppContainerNamedObjects\<container SID>\X", so a search for "\\.\pipe\X" finds nothing
+//   (ServiceHub's client polls Directory.GetFiles(@"\\.\pipe\", X) before connecting to its controller). A plain search
+//   that finds nothing is retried with the process's own container path, each separator as '?'; a hit is returned
+//   under the plain name.
 // - kernelbase!CreateProcessW: drops VS_UNICODE_OUTPUT from the child's environment. In Visual Studio builds
 //   MSBuild's C++ tasks pass cl / link an output pipe handle there; link's restart for a full link leaves its child
 //   with the variable but no usable handle. The container enforces strict handle checks, so the child's
@@ -22,7 +27,7 @@
 // Log: only with SBX_PIPEFIX_LOG=1, <GetTempPath>\sbx-pipefix\<pid>.log (in an AppContainer: the container's
 // AC\Temp): one line at start, one per rewritten wait that reached a pipe or failed otherwise, one per 1000
 // waits that fell back (the .NET connect loop spins on a pipe that doesn't exist yet), one per patched DACL, one per
-// child started without VS_UNICODE_OUTPUT.
+// pipe search found in the container, one per child started without VS_UNICODE_OUTPUT.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -49,9 +54,11 @@ typedef struct
 #include <corprof.h>
 #include <detours.h>
 #include <aclapi.h>
+#include <sddl.h>
 
 #include "env_block.h"
 #include "hook_list.h"
+#include "pipe_find.h"
 
 #include <atomic>
 #include <cstdio>
@@ -75,6 +82,11 @@ using CreateProcessWFn = BOOL(WINAPI*)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, L
                                        LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION);
 CreateProcessWFn RealCreateProcessW = nullptr;
 constexpr wchar_t UnicodeOutputVariable[] = L"VS_UNICODE_OUTPUT";
+using FindFirstFileExWFn = HANDLE(WINAPI*)(LPCWSTR, FINDEX_INFO_LEVELS, LPVOID, FINDEX_SEARCH_OPS, LPVOID, DWORD);
+FindFirstFileExWFn RealFindFirstFileExW = nullptr;
+std::wstring containerSidString;  // set before the hooks are attached, read-only after
+DWORD sessionId = 0;
+std::atomic<long> foundPipes{0};
 
 BYTE containerSid[SECURITY_MAX_SID_SIZE];
 bool haveContainerSid = false;
@@ -155,6 +167,32 @@ BOOL WINAPI HookWaitNamedPipeW(LPCWSTR name, DWORD timeout)
             (result ? std::wstring(L"ok") : L"err" + std::to_wstring(error)) + L" fallbacks=" + std::to_wstring(fell));
     SetLastError(error);
     return result;
+}
+
+HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op,
+                                   LPVOID filter, DWORD flags)
+{
+    HANDLE found = RealFindFirstFileExW(path, level, data, op, filter, flags);
+    if (found != INVALID_HANDLE_VALUE) return found;
+    DWORD error = GetLastError();
+    std::wstring pattern, pipe;
+    if (error != ERROR_FILE_NOT_FOUND || data == nullptr ||
+        !pipefix::ContainerPipePattern(path, sessionId, containerSidString.c_str(), pattern, pipe))
+    {
+        SetLastError(error);
+        return found;
+    }
+    HANDLE inContainer = RealFindFirstFileExW(pattern.c_str(), level, data, op, filter, flags);
+    if (inContainer == INVALID_HANDLE_VALUE)
+    {
+        SetLastError(error);
+        return found;
+    }
+    auto* entry = static_cast<WIN32_FIND_DATAW*>(data);  // both info levels fill a WIN32_FIND_DATAW
+    wcsncpy_s(entry->cFileName, pipe.c_str(), _TRUNCATE);
+    entry->cAlternateFileName[0] = L'\0';
+    Log(L"find #" + std::to_wstring(++foundPipes) + L" " + pipe + L" in container");
+    return inContainer;
 }
 
 // A copy of `sd` whose DACL also allows this process's container SID read/write; the caller frees *acl.
@@ -267,13 +305,16 @@ std::wstring InstallHook()
     DWORD n = GetEnvironmentVariableW(L"SBX_PIPEFIX_HOOKS", requested, 256);
     const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
     const bool wantWait = pipefix::HasHook(list, L"wait-named-pipe");
+    const bool wantFind = pipefix::HasHook(list, L"find-named-pipe");
     const bool wantUnicode = pipefix::HasHook(list, L"vs-unicode-output");
-    if (!wantWait && !wantUnicode) return outcome = L"inactive (no hooks requested)";
+    if (!wantWait && !wantFind && !wantUnicode) return outcome = L"inactive (no hooks requested)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
     RealCreateNamedPipeW = kernelbase ? reinterpret_cast<CreateNamedPipeWFn>(GetProcAddress(kernelbase, "CreateNamedPipeW")) : nullptr;
     RealCreateProcessW = kernelbase ? reinterpret_cast<CreateProcessWFn>(GetProcAddress(kernelbase, "CreateProcessW")) : nullptr;
-    if (RealWaitNamedPipeW == nullptr || RealCreateNamedPipeW == nullptr || RealCreateProcessW == nullptr)
+    RealFindFirstFileExW = kernelbase ? reinterpret_cast<FindFirstFileExWFn>(GetProcAddress(kernelbase, "FindFirstFileExW")) : nullptr;
+    if (RealWaitNamedPipeW == nullptr || RealCreateNamedPipeW == nullptr || RealCreateProcessW == nullptr ||
+        RealFindFirstFileExW == nullptr)
         return outcome = L"error: kernelbase functions not found";
 
     HANDLE token;
@@ -289,6 +330,13 @@ std::wstring InstallHook()
         }
         CloseHandle(token);
     }
+    LPWSTR sidText = nullptr;
+    if (haveContainerSid && ConvertSidToStringSidW(containerSid, &sidText))
+    {
+        containerSidString = sidText;
+        LocalFree(sidText);
+    }
+    ProcessIdToSessionId(GetCurrentProcessId(), &sessionId);
 
     DetourTransactionBegin();
     DetourUpdateThread(GetCurrentThread());
@@ -302,6 +350,11 @@ std::wstring InstallHook()
             DetourAttach(reinterpret_cast<PVOID*>(&RealCreateNamedPipeW), reinterpret_cast<PVOID>(&HookCreateNamedPipeW));
             hooked += L" dacl";
         }
+    }
+    if (wantFind && !containerSidString.empty())
+    {
+        DetourAttach(reinterpret_cast<PVOID*>(&RealFindFirstFileExW), reinterpret_cast<PVOID>(&HookFindFirstFileExW));
+        hooked += L" find";
     }
     if (wantUnicode)
     {
@@ -352,7 +405,7 @@ public:
     HRESULT STDMETHODCALLTYPE Shutdown() override
     {
         Log(L"shutdown rewritten=" + std::to_wstring(rewritten.load()) + L" fallbacks=" + std::to_wstring(fallbacks.load()) +
-            L" dacls=" + std::to_wstring(patchedDacls.load()) + L" envs=" + std::to_wstring(strippedEnvironments.load()));
+            L" dacls=" + std::to_wstring(patchedDacls.load()) + L" finds=" + std::to_wstring(foundPipes.load()) + L" envs=" + std::to_wstring(strippedEnvironments.load()));
         return S_OK;
     }
 
