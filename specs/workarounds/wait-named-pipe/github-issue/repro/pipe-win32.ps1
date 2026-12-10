@@ -1,6 +1,7 @@
 # Raw Win32: create a named pipe, then WaitNamedPipe and CreateFile on the same name, from one process.
 # Run for a plain name and for a LOCAL\ name. Prints the error code of each call and the kernel object name
-# of each handle (NtQueryObject), which shows where the name actually resolved.
+# of each handle (NtQueryObject), which shows where the name actually resolved. For the plain name, also
+# searches the pipe file system for it by name.
 # Works on the host and inside an MXC process container (Windows PowerShell 5.1, no other dependencies).
 
 # Add-Type compiles C# under %TEMP%. In a process container TEMP is the AppContainer temp dir, which MXC does
@@ -45,6 +46,14 @@ function Test-Name([string]$name) {
   "$name  WaitNamedPipe    $(if ($e) { "FAIL err=$e" } else { 'OK' })"
   $obj = $null; $e = [P]::Open($full, [ref]$obj)
   "$name  CreateFile       $(if ($e) { "FAIL err=$e" } else { "OK   object=$obj" })"
+  if ($name -notmatch '\\') {
+    # Search by name, as VS ServiceHub's client does: Directory.GetFiles(@"\\.\pipe\", name). Then where the pipe
+    # shows up in the full listing.
+    $n = try { @([IO.Directory]::GetFiles('\\.\pipe\', $name)).Count } catch { "error $($_.Exception.GetType().Name)" }
+    "$name  GetFiles(name)   found $n"
+    $hits = @([IO.Directory]::GetFiles('\\.\pipe\') | ForEach-Object { $_.Substring(9) } | Where-Object { $_ -eq $name -or $_.EndsWith("\$name") })
+    "$name  GetFiles(all)    listed as: $(if ($hits) { $hits -join ', ' } else { '(none)' })"
+  }
   [void][P]::CloseHandle($s)
 }
 

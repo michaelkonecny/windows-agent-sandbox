@@ -2,6 +2,8 @@
 
 Drafts for Microsoft, plus a repro that needs only MXC's `wxc-exec.exe`. Nothing here has been filed or posted.
 
+The mxc#1706 comment, its repro and its findings moved to [wait-named-pipe/github-issue](../workarounds/wait-named-pipe/github-issue/README.md).
+
 Source analysis: [VS C++ build analysis](../workarounds/vs-cpp-build/analysis.md) (sections "Named pipes", "PDB server", "devenv.com").
 
 Terms:
@@ -17,7 +19,7 @@ The check asked for came out yes: from inside a container, `WaitNamedPipe` on a 
 | finding | channel | why |
 | --- | --- | --- |
 | host-pipe probe and wait via `WaitNamedPipe` | none — not reported | low value: names already listable, only free/busy state and a wake-up signal are new, no access to data; same in a plain AppContainer |
-| `WaitNamedPipe` misses the container's own pipes → .NET Framework clients, MSBuild `/m`, devenv hang | comment on [mxc#1706](https://github.com/microsoft/mxc/issues/1706) (`issue-1706-comment.md`) | already reported publicly; we add root cause, .NET Framework vs .NET split, impact |
+| `WaitNamedPipe` misses the container's own pipes → .NET Framework clients, MSBuild `/m`, devenv hang | comment on [mxc#1706](https://github.com/microsoft/mxc/issues/1706) ([draft](../workarounds/wait-named-pipe/github-issue/issue-1706-comment.md)) | already reported publicly; we add root cause, .NET Framework vs .NET split, impact |
 | `cl /FS` C1902: `cl` never reaches the container's `mspdbsrv` | comment on [mxc#1732](https://github.com/microsoft/mxc/issues/1732) (`issue-1732-comment.md`) | already reported publicly with no diagnosis; issue asks for exactly these details |
 
 Not Feedback Hub: low triage visibility. The functional bugs are in MXC's redirect layer (a plain AppContainer refuses plain-name pipes outright), and the MXC team triages its GitHub issues. New issues aren't needed: both are duplicates of open ones.
@@ -28,18 +30,10 @@ Posting order: none needed. Post both comments any time. Keep host-pipe material
 
 ## Findings — status
 
-Measured on one machine: Windows 11 Pro N 26H2, build 26300.9974; MXC v1.2.0 (`wxc-exec` 1.2.0+d666552e = the v1.2.0 tag); VS 2022 17.1.6 / MSVC 14.31; .NET Framework 4.8.1; .NET 10.0.16.
+Measured on one machine: Windows 11 Pro N 26H2, build 26300.9974; MXC v1.2.0 (`wxc-exec` 1.2.0+d666552e = the v1.2.0 tag); VS 2022 17.1.6 / MSVC 14.31. The pipe findings for #1706 are in [wait-named-pipe/github-issue](../workarounds/wait-named-pipe/github-issue/README.md).
 
 | claim | status | evidence |
 | --- | --- | --- |
-| in container, plain-name `CreateNamedPipe` and `CreateFile` resolve to the container namespace; `WaitNamedPipe` → `ERROR_FILE_NOT_FOUND` | measured | `output/pipe-win32.txt` |
-| same under `captureDenials` `allow` → not an access denial | measured | `output/pipe-win32-allow.txt` |
-| plain AppContainer refuses plain-name `CreateNamedPipe` (err 5) → the redirect is MXC's | measured | `output/appcontainer-plain.txt` |
-| .NET Framework `NamedPipeClientStream.Connect` calls `WaitNamedPipe` before `CreateFile`, loops on file-not-found | read in source | [referencesource Pipe.cs](https://github.com/microsoft/referencesource/blob/b31308b03e8bd5bf779fb80fda71f31eb959fe0b/System.Core/System/IO/Pipes/Pipe.cs#L1187-L1192) |
-| .NET Framework client times out in container; .NET 10 client connects (it calls `CreateFile` first) | measured | `output/pipe-dotnet.txt`, `output/pipe-dotnet-core.txt`, [runtime source](https://github.com/dotnet/runtime/blob/ddbb71229ce0fac35d2bc4b2ce519b99d52c53fa/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs#L113-L136) |
-| MSBuild's node client calls `NamedPipeClientStream.Connect(timeout)` | read in source (MSBuild `main`, not the 17.1 tag) | [NodeProviderOutOfProcBase.cs](https://github.com/dotnet/msbuild/blob/a0a69c872f71bf40bfc2018f140d59de2edb672d/src/Build/BackEnd/Components/Communications/NodeProviderOutOfProcBase.cs#L958-L960) |
-| `MSBuild.exe /m` and `devenv.com` C++ builds hang | measured through our own launcher, not bare `wxc-exec`; MXC SDK 1.1.0 or 1.2.0 | analysis |
-| ServiceHub failure has the same cause | inferred, not traced | analysis |
 | container `WaitNamedPipe` probes host pipes (free/busy/absent) and waits on them, regardless of DACL | measured, MXC and plain AppContainer | `output/hostpipe.txt`, `output/appcontainer-plain.txt` |
 | host pipe names listable from inside | measured | same |
 | `cl /Zi /FS` → C1902 in container; plain `/Zi` works | measured | `output/cl-fs.txt` |
@@ -49,12 +43,10 @@ Measured on one machine: Windows 11 Pro N 26H2, build 26300.9974; MXC v1.2.0 (`w
 | why `mspdb140.dll` resolves globally when a generic client doesn't | unknown | — |
 | same C1902 in a plain AppContainer | not tested | — |
 | `captureDenials` doesn't record ALPC/RPC port access | inferred: no entry even in the run that used a host RPC port | `cl-fs-hostserver` run's denial log (not committed) |
-| #1706's `dotnet build` failure (.NET) | not investigated; different client path | — |
 
 Corrections to the source analysis:
 - Its "`cl`'s client looks elsewhere (inferred)" is now measured.
 - Its "same shape as the pipes" holds only in outcome. A generic `ncalrpc` client in the container does find the container's endpoint, so the miss is specific to `mspdb140.dll`'s client, not to RPC in general.
-- Its ".NET Framework calls `WaitNamedPipe` first" is now read in source. Modern .NET doesn't.
 
 ## Files
 
@@ -65,17 +57,15 @@ powershell -ExecutionPolicy Bypass -File run.ps1 -WxcExec <path>\wxc-exec.exe -V
 powershell -ExecutionPolicy Bypass -File appcontainer-plain.ps1
 ```
 
-- `run.ps1` — Role: host side; writes policies to `out\`, runs every case on host and in a container, saves `out\<case>.txt`.
+- `run.ps1` — Role: host side; writes policies to `out\`, runs the host-pipe, RPC and MSVC cases on host and in a container, saves `out\<case>.txt`.
   - Notes: `-VsRoot` optional (MSVC cases); MSVC cases kill running `mspdbsrv.exe`; ~5 min.
-- `appcontainer-plain.ps1` — Role: no-MXC control; runs `pipe-win32.ps1` and `hostpipe-client.ps1` in a plain AppContainer.
-- `pipe-win32.ps1` — Role: create / `WaitNamedPipe` / `CreateFile` on plain and `LOCAL\` names, with kernel object names.
-- `pipe-dotnet.ps1` — Role: `NamedPipeClientStream.Connect` to own pipe; run under Windows PowerShell (.NET Framework) and pwsh (.NET).
+- `appcontainer-plain.ps1` — Role: no-MXC control; runs `hostpipe-client.ps1` in a plain AppContainer.
 - `hostpipe-client.ps1` — Role: container side of the host-pipe probe; `WaitNamedPipe`, `CreateFile`, `\\.\pipe\` listing, wait demo, name collisions.
 - `rpc-probe.ps1` — Role: `ncalrpc` endpoint location, reachability pings, `mspdbsrv` call counter.
 - `cl-fs.cmd`, `cl-fs-log.cmd` — Role: `cl /Zi` vs `/Zi /FS`; `/FS` against a running server with call counts.
 
 All scripts need the container to create its AppContainer temp folder first (MXC doesn't; `Add-Type` needs it), and the policy needs `ui.disable: false` (else `powershell.exe` fails with `STATUS_DLL_INIT_FAILED`).
 
-`output/` — results of the final runs. `run-all.txt` is one full `run.ps1` console log. Exceptions, run separately with the same code: `pipe-dotnet-core.txt` (added to `run.ps1` after that run), `cl-fs-hostserver.txt` (case re-run after adding its first step), `appcontainer-plain.txt`.
+`output/` — results of the final runs. `run-all.txt` is one full `run.ps1` console log, from before the pipe cases moved out (its first four sections). Exceptions, run separately with the same code: `cl-fs-hostserver.txt` (case re-run after adding its first step), `appcontainer-plain.txt` (pipe-win32 section dropped when that case moved).
 
 Scrubbed: no user name, user SID, home paths, company or project names in drafts, scripts or outputs. Container SIDs (`S-1-15-2-…`, random per launch) are left in raw outputs.

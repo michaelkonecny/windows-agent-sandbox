@@ -1,0 +1,12 @@
+﻿### pipe-dotnet-core
+### host
+mxcrepro-net-default-3296          DACL default   Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-default-3296    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-3296          DACL msbuild   Connect(3000)  OK after 0 ms
+LOCAL\mxcrepro-net-msbuild-3296    DACL msbuild   Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-default-1600          DACL default   Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-default-1600    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-1600          DACL msbuild   Connect(3000)  FAIL after 62 ms: UnauthorizedAccessException
+LOCAL\mxcrepro-net-msbuild-1600    DACL msbuild   Connect(3000)  FAIL after 1 ms: UnauthorizedAccessException
+### wxc-exec exit=0

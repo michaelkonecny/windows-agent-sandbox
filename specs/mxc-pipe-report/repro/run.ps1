@@ -1,7 +1,8 @@
-# Runs every case on the host and inside an MXC process container; writes policies and outputs to .\out\.
+# Runs the host-pipe, RPC and MSVC cases on the host and inside an MXC process container (the mxc#1706 pipe cases
+# moved to specs/workarounds/wait-named-pipe/github-issue/repro); writes policies and outputs to .\out\.
 # Usage (Windows PowerShell 5.1, not elevated), from a folder whose path has no spaces, e.g. C:\mxc-pipe-repro:
 #   powershell -ExecutionPolicy Bypass -File run.ps1 -WxcExec <path>\wxc-exec.exe [-VsRoot <VS install dir>]
-# -VsRoot enables the MSVC cases (cl /FS, mspdbsrv); omit it to run the pipe and generic RPC cases only.
+# -VsRoot enables the MSVC cases (cl /FS, mspdbsrv); omit it to run the host-pipe and generic RPC cases only.
 # The MSVC cases stop every running mspdbsrv.exe on the machine (don't run them during a build).
 param(
   [Parameter(Mandatory)][string]$WxcExec,
@@ -30,7 +31,6 @@ function New-Policy([string]$name, [hashtable]$extraFs = @{}, [hashtable]$pc = $
   $path
 }
 $polMin = New-Policy 'min'
-$polAllow = New-Policy 'min-allow' -pc @{ captureDenials = @{ mode = 'allow'; outputPath = "$out\denials-allow.json" } }
 if ($VsRoot) {
   $env:VCVARS = Join-Path $VsRoot 'VC\Auxiliary\Build\vcvars64.bat'  # for the host runs of cl-fs.cmd
   $polMsvc = New-Policy 'msvc' -extraFs @{ readonlyPaths = @($VsRoot, "${env:ProgramFiles(x86)}\Windows Kits") } -envVars @("VCVARS=$env:VCVARS") `
@@ -62,17 +62,7 @@ function PsFile([string]$script) { @($ps, '-NoProfile', '-ExecutionPolicy', 'Byp
 "wxc-exec $((Get-Item $WxcExec).VersionInfo.ProductVersion); Windows build $([Environment]::OSVersion.Version.Build).$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR)"
 ''
 
-# 1. Headline: WaitNamedPipe vs CreateFile on a pipe the same process created.
-Invoke-Case 'pipe-win32' $polMin (PsFile 'pipe-win32.ps1')
-# 1a. The .NET Framework pipe client (MSBuild.exe's) against the same kind of pipe.
-Invoke-Case 'pipe-dotnet' $polMin (PsFile 'pipe-dotnet.ps1')
-# 1a'. Same script on modern .NET (PowerShell 7), whose client calls CreateFile first, if installed.
-$pwsh = Get-Command pwsh -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-if ($pwsh) { Invoke-Case 'pipe-dotnet-core' $polMin @($pwsh, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'pipe-dotnet.ps1')) }
-# 1b. Same, with captureDenials mode "allow" (every otherwise-denied access allowed and logged).
-Invoke-Case 'pipe-win32-allow' $polAllow (PsFile 'pipe-win32.ps1') -ContainerOnly
-
-# 2. Cross-boundary: host pipes probed from the container (container side only; host creates the pipes).
+# 1. Cross-boundary: host pipes probed from the container (container side only; host creates the pipes).
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class HostPipe {
@@ -124,20 +114,20 @@ $held + [HostPipe]::Extra | Where-Object { $_ -ne [IntPtr]::Zero } | ForEach-Obj
 Remove-Item -ErrorAction SilentlyContinue $marker
 $lines | Set-Content -Encoding UTF8 "$out\hostpipe.txt"; $lines; ''
 
-# 3. Generic ncalrpc server + client.
+# 2. Generic ncalrpc server + client.
 Invoke-Case 'rpc-generic' $polMin (PsFile 'rpc-probe.ps1')
 
-# 4. MSVC: cl /Zi /FS and mspdbsrv's endpoint.
+# 3. MSVC: cl /Zi /FS and mspdbsrv's endpoint.
 if ($VsRoot) {
   $mspdbsrv = Get-ChildItem "$VsRoot\VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbsrv.exe" | Select-Object -Last 1 -ExpandProperty FullName
   Invoke-Case 'cl-fs' $polMsvc @("$env:SystemRoot\System32\cmd.exe", '/c', (Join-Path $root 'cl-fs.cmd'))
   Invoke-Case 'rpc-mspdbsrv' $polMsvc ((PsFile 'rpc-probe.ps1') + @('-Mode', 'mspdbsrv', '-Mspdbsrv', $mspdbsrv)) -ContainerOnly
 
-  # 5. Does cl reach an mspdbsrv running next to it? Server call counter before/after cl.
-  Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force  # host server from step 4's host run
+  # 4. Does cl reach an mspdbsrv running next to it? Server call counter before/after cl.
+  Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force  # host server from step 3's host run
   Invoke-Case 'cl-fs-log' $polMsvc @("$env:SystemRoot\System32\cmd.exe", '/c', (Join-Path $root 'cl-fs-log.cmd'))
 
-  # 6. captureDenials allow without, then with, a host mspdbsrv running: does the container's cl use the host's?
+  # 5. captureDenials allow without, then with, a host mspdbsrv running: does the container's cl use the host's?
   function Get-Stats { & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'rpc-probe.ps1') -Mode stats | Where-Object { $_ -like 'stats*' } }
   Get-Process mspdbsrv -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   $r = & $WxcExec $polMsvcAllow -- "$env:SystemRoot\System32\cmd.exe" /c (Join-Path $root 'cl-fs.cmd') 2>&1 | ForEach-Object { "$_" }

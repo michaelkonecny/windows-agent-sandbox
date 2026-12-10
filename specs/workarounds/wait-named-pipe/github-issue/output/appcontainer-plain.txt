@@ -1,0 +1,10 @@
+### plain AppContainer: pipe-win32.ps1
+mxcrepro-15121c5b  CreateNamedPipe  FAIL err=5
+LOCAL\mxcrepro-15121c5b  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1313455199-3043783062-893506325-1192211620-3140237229-1391878574-1443455168\mxcrepro-15121c5b
+LOCAL\mxcrepro-15121c5b  WaitNamedPipe    OK
+LOCAL\mxcrepro-15121c5b  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-1313455199-3043783062-893506325-1192211620-3140237229-1391878574-1443455168\mxcrepro-15121c5b
+### plain AppContainer: pipe-dotnet.ps1
+mxcrepro-net-default-8204          DACL default   create  FAIL: UnauthorizedAccessException
+LOCAL\mxcrepro-net-default-8204    DACL default   Connect(3000)  OK after 7 ms
+mxcrepro-net-msbuild-8204          DACL msbuild   create  FAIL: UnauthorizedAccessException
+LOCAL\mxcrepro-net-msbuild-8204    DACL msbuild   Connect(3000)  FAIL after 0 ms: UnauthorizedAccessException

@@ -1,8 +1,3 @@
-### plain AppContainer: pipe-win32.ps1
-mxcrepro-5fe45d81  CreateNamedPipe  FAIL err=5
-LOCAL\mxcrepro-5fe45d81  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2729528254-2282405673-4274288075-2635045065-1091280115-306490219-2580202163\mxcrepro-5fe45d81
-LOCAL\mxcrepro-5fe45d81  WaitNamedPipe    OK
-LOCAL\mxcrepro-5fe45d81  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2729528254-2282405673-4274288075-2635045065-1091280115-306490219-2580202163\mxcrepro-5fe45d81
 ### plain AppContainer: hostpipe-client.ps1 (host pipes as in run.ps1; no wait demo)
 --- host pipes, seen from the container
 mxcrepro-host-deny-7dd5c015  WaitNamedPipe(500 ms)  OK  after 28 ms
