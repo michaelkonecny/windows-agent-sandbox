@@ -148,6 +148,15 @@ Goal: a .NET Framework process that checks for a pipe by searching the pipe file
 - Notes: only the process's own container — another sandbox's pipe has another SID. A search that finds something, or for any other path, is untouched.
 - Remove when: the pipe file system lists, or finds by name, a container's pipes under the names they were created with.
 
+#### `vs-common-registry`
+
+Goal: devenv's sign-in packages load in the sandbox without registry access to the user's Visual Studio account state.
+
+- Gap: `HKCU\Software\Microsoft` lets every AppContainer read the key itself but not its subkeys; `VSCommon` below it is closed to the container. `ConnectedUserPackage` opens `VSCommon\ConnectedUser` (writable) and the ServiceHub identity service reads `VSCommon` (`EnableVSWAM`); .NET Framework turns the denial into a `SecurityException`, the package fails to load, and devenv reports it through the same invalid-handle write that can crash it (see `find-named-pipe`). Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
+- Hooks: `kernelbase!RegOpenKeyExW` — opening `HKEY_CURRENT_USER` `Software\Microsoft\VSCommon` or a key below it, denied, returns "not found" instead. Both callers treat a missing key as "nothing set".
+- Notes: grants nothing — the key holds token-storage state, so the container still can't read it. Devenv in the sandbox runs signed out of its account features.
+- Remove when: devenv's packages tolerate a denied `VSCommon`, or the platform gives containers read access to it.
+
 #### `vs-unicode-output`
 
 Goal: Visual Studio C++ builds in the sandbox don't crash `link.exe` when an incremental link falls back to a full link.
