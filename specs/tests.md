@@ -164,7 +164,7 @@ Through the proxy — `claude-api-only`:
 - E9. Invalid JSON → `ConfigException` with the position.
 - E10. Unknown keys → ignored.
 - E11. `ConfigDocument`: change shell and network, add and remove a mount and a variable, save → 2-space indent, unknown keys kept, reload equals the edited values.
-- E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"]` → all parsed; omitted → empty; duplicates → once; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
+- E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"]` → all parsed; omitted → empty; duplicates → once; unknown name → `ConfigException` naming it; not a list of strings → `ConfigException` naming `workarounds`.
 - E83. `workarounds`: `"intel-z7"` → parsed.
 
 ### Profiles
