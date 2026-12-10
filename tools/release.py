@@ -2,7 +2,7 @@
 
 Usage: python tools/release.py [--publish] [--pack-id ID] [--version X.Y.Z] [--out DIR] [--bundle DIR]
 
-Phases: version, build (tools/package.py), download (previous release, the delta base), pack (vpk), upload (--publish only).
+Phases: version, build (tools/package.py), pack (vpk; full packages only, no deltas), upload (--publish only).
 Needs: `dotnet tool restore` (vpk), the Git bundle (tools/build_bundle.py). Token for --publish: GH_TOKEN, else `gh auth token`.
 Test releases: --pack-id sbx-systest --version 0.0.1 --out <dir> (never published). See specs/distribution/spec.md, Release.
 """
@@ -71,7 +71,8 @@ def check_publishable(repo: Path) -> str:
 def pack_args(pack_id: str, version: str, stage: Path, out: Path) -> list[str]:
     return ["dotnet", "vpk", "pack", "--packId", pack_id, "--packTitle", "sbx", "--packVersion", version,
             "--packDir", str(stage), "--mainExe", "sbx.exe", "--noPortable", "--runtime", RUNTIME, "--outputDir", str(out),
-            "--shortcuts", "StartMenuRoot"]   # a Start menu entry opens the TUI; no desktop icon for a CLI
+            "--shortcuts", "StartMenuRoot",   # a Start menu entry opens the TUI; no desktop icon for a CLI
+            "--delta", "none"]   # full packages: rebuilding ~240 MB from a delta took longer than downloading it (spec, Follow-ups)
 
 
 def upload_args(version: str, head: str, out: Path, token: str) -> list[str]:
@@ -87,8 +88,8 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--publish", action="store_true", help="upload as GitHub Release v<version>")
     ap.add_argument("--pack-id", default="sbx", help="Velopack app id; another one installs side by side (tests)")
-    ap.add_argument("--version", help="take this version; skips the version lookup and the delta-base download")
-    ap.add_argument("--out", default=str(REPO / "artifacts" / "releases"), help="Velopack output; its previous package is the delta base")
+    ap.add_argument("--version", help="take this version; skips the version lookup")
+    ap.add_argument("--out", default=str(REPO / "artifacts" / "releases"), help="Velopack output folder")
     ap.add_argument("--bundle", help="Git bundle folder, passed to tools/package.py")
     args = ap.parse_args(argv)
     out = Path(args.out).resolve()
@@ -108,9 +109,6 @@ def main(argv: list[str]) -> int:
         stage = REPO / "artifacts" / f"sbx-{version}"
 
         out.mkdir(parents=True, exist_ok=True)
-        if not args.version:
-            phase("download")
-            run(["dotnet", "vpk", "download", "github", "--repoUrl", REPO_URL, "--outputDir", str(out)])
 
         phase("pack")
         run(pack_args(args.pack_id, version, stage, out))

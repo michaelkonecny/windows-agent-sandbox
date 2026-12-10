@@ -10,8 +10,11 @@ internal sealed class VelopackReleaseSource(IUpdateSource source) : IReleaseSour
     public const string Repository = "https://github.com/michaelkonecny/windows-agent-sandbox";
 
     // Lazy: building an UpdateManager needs a locator, which VelopackApp.Run() sets (Program); one made here otherwise.
-    readonly Lazy<UpdateManager> lazyManager = new(() => new UpdateManager(source, null,
+    readonly Lazy<UpdateManager> lazyManager = new(() => new UpdateManager(source, Options,
         VelopackLocator.IsCurrentSet ? VelopackLocator.Current : VelopackLocator.CreateDefaultForPlatform()));
+
+    /// <summary>Deltas off: every update downloads the full package (distribution spec, Follow-ups — Delta updates).</summary>
+    internal static UpdateOptions Options => new() { MaximumDeltasBeforeFallback = -1 };
 
     UpdateManager Manager => lazyManager.Value;
     UpdateInfo? found;

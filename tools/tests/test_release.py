@@ -106,6 +106,7 @@ class CommandLines(unittest.TestCase):
         self.assertEqual(r"C:\stage", opts["--packDir"])
         self.assertEqual(r"C:\out", opts["--outputDir"])
         self.assertEqual("StartMenuRoot", opts["--shortcuts"])
+        self.assertEqual("none", opts["--delta"])
         self.assertIn("--noPortable", args)
 
     def test_r4_default_pack_id_is_sbx(self):
@@ -115,7 +116,7 @@ class CommandLines(unittest.TestCase):
         pack = rec.vpk("pack")[0]
         self.assertEqual("sbx", pack[pack.index("--packId") + 1])
 
-    def test_r5_a_given_version_skips_the_lookup_and_the_download(self):
+    def test_r5_a_given_version_skips_the_lookup(self):
         rec = Recorder()
         with mock.patch.object(release, "run", rec), \
              mock.patch.object(release, "github_releases", side_effect=AssertionError("no lookup")):
@@ -144,7 +145,7 @@ class CommandLines(unittest.TestCase):
         self.assertEqual("sbx 0.1.1", opts["--releaseName"])
         self.assertEqual("abc123", opts["--targetCommitish"])
         self.assertIn("--publish", up)
-        self.assertEqual(1, len(rec.vpk("download")))
+        self.assertEqual([], rec.vpk("download"))   # full packages only: no delta base
 
 
 if __name__ == "__main__":

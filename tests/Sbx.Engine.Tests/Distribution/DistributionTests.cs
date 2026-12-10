@@ -218,4 +218,8 @@ public sealed class DistributionTests : IDisposable
         var e = Assert.Throws<SbxException>(() => Engine.Update((_, _) => { }, _ => { }));
         Assert.Equal("can't reach the release source: The operation has timed out.", e.Message);
     }
+
+    [Fact]
+    public void E89_DeltasAreOffEveryUpdateIsTheFullPackage() =>
+        Assert.True(VelopackReleaseSource.Options.MaximumDeltasBeforeFallback < 0);
 }

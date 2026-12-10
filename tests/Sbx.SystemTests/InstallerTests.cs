@@ -88,7 +88,7 @@ public sealed class InstallerTests : IDisposable
         Assert.Equal("0.0.1", Sbx("--version").Stdout.Trim());
 
         // S83: update applied
-        var updated = Slow(TimeSpan.FromMinutes(10), "update");   // downloads and rebuilds a ~240 MB package
+        var updated = Slow(TimeSpan.FromMinutes(10), "update");   // downloads the full ~240 MB package
         Assert.True(updated.Code == 0, updated.Output);
         Assert.Contains("updating sbx 0.0.1 -> 0.0.2", updated.Stdout);
         var swap = Stopwatch.StartNew();
