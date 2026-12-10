@@ -1,0 +1,4 @@
+LIBRARY workaround-hooks
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

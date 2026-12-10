@@ -161,7 +161,7 @@ public sealed class SandboxEngineTests : IDisposable
         bool writtenAtSpawn = false;
         f.Launcher.OnSpawn = () =>
         {
-            writtenAtSpawn = File.Exists(written) && File.ReadAllText(written).Contains("(sbx:%s)");
+            writtenAtSpawn = File.Exists(written) && File.ReadAllText(written).Contains("[sbx:%s]");
             Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
         };
 

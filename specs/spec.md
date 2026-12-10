@@ -113,6 +113,22 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 
 Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
 
+### Workarounds (experimental)
+
+`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
+
+Rules:
+- An unknown name → config error.
+- `workarounds` not a list of strings → config error.
+
+- [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
+- [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
+- [`vs-common-registry`](workarounds/vs-common-registry/spec.md) - a denied `HKCU\Software\Microsoft\VSCommon` reads as absent; devenv's sign-in packages load.
+- [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
+- [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
+
+The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
+
 ## Filesystem isolation
 
 A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
@@ -263,7 +279,9 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
+- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_WORKAROUND_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
+- Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 
 #### Shell prompt
 
@@ -274,13 +292,13 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 
 #### Claude Code status line
 
-Claude Code's status line shows the same tag, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
+Claude Code's status line ends with `[sbx:<sandbox name>]`, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
 
-Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. Tag command: `printf '(sbx:%s) ' "$SBX_SANDBOX"`. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
-- No file, or no `statusLine` → `{ "type": "command", "command": <tag command> }`.
-- `statusLine.command` starts with the tag command (an earlier sbx wrote it there) → that `statusLine` as is.
-- Any other string `statusLine.command` → that `statusLine` with `command` = `<tag command>; <that command>`: the user's status line still runs, after the tag. Its other keys (`padding`, …) stay.
-- Doesn't parse, or `statusLine` has no string `command` → the tag command alone, with a warning in the session log.
+Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. The name is read from `SBX_SANDBOX` when the command runs, never pasted into it. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
+- No file, or no `statusLine` → `{ "type": "command", "command": "printf '[sbx:%s]' \"$SBX_SANDBOX\"" }`.
+- A string `statusLine.command` → that `statusLine`, its other keys (`padding`, …) kept, with `command` = `printf '%s [sbx:%s]' "$(⏎<that command>⏎)" "$SBX_SANDBOX"` (⏎: a line break). The tag ends the user's last line: `$( )` drops trailing line breaks, which would otherwise put the tag on a row of its own; the line breaks around the command keep a trailing `#` comment in it from swallowing the `)`.
+- `statusLine.command` starts with `printf '(sbx:%s) ' "$SBX_SANDBOX"` (an sbx before this format wrote it there) → drop that and a following `;` first; nothing left → as no `statusLine`.
+- Doesn't parse, or `statusLine` has no string `command` → as no `statusLine`, with a warning in the session log.
 - Write a temp file, then rename over. Skip the write, with a warning in the session log, when the file or a folder on its way from the profile root is a link — it may be a host file (see Mounts) — or the write fails. Never refuse a session over it.
 - `SBX_CLAUDE_SETTINGS` = the file's path; set only when the file was written.
 

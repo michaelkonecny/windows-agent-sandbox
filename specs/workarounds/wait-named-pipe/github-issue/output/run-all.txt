@@ -1,0 +1,64 @@
+wxc-exec 1.2.0+d666552e; Windows build 26300.10248
+
+### pipe-win32
+### host
+mxcrepro-b5dba059  CreateNamedPipe  OK   object=\Device\NamedPipe\mxcrepro-b5dba059
+mxcrepro-b5dba059  WaitNamedPipe    OK
+mxcrepro-b5dba059  CreateFile       OK   object=\Device\NamedPipe\mxcrepro-b5dba059
+mxcrepro-b5dba059  GetFiles(name)   found 1
+mxcrepro-b5dba059  GetFiles(all)    listed as: mxcrepro-b5dba059
+LOCAL\mxcrepro-b5dba059  CreateNamedPipe  OK   object=\Device\NamedPipe\LOCAL\mxcrepro-b5dba059
+LOCAL\mxcrepro-b5dba059  WaitNamedPipe    OK
+LOCAL\mxcrepro-b5dba059  CreateFile       OK   object=\Device\NamedPipe\LOCAL\mxcrepro-b5dba059
+### container (policy-min.json)
+mxcrepro-97662ea6  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+mxcrepro-97662ea6  WaitNamedPipe    FAIL err=2
+mxcrepro-97662ea6  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+mxcrepro-97662ea6  GetFiles(name)   found 0
+mxcrepro-97662ea6  GetFiles(all)    listed as: Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+LOCAL\mxcrepro-97662ea6  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+LOCAL\mxcrepro-97662ea6  WaitNamedPipe    OK
+LOCAL\mxcrepro-97662ea6  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+### wxc-exec exit=0
+
+### pipe-dotnet
+### host
+mxcrepro-net-default-2560          DACL default   Connect(3000)  OK after 11 ms
+LOCAL\mxcrepro-net-default-2560    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-2560          DACL msbuild   Connect(3000)  OK after 0 ms
+LOCAL\mxcrepro-net-msbuild-2560    DACL msbuild   Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-default-15628         DACL default   Connect(3000)  FAIL after 3085 ms: TimeoutException
+LOCAL\mxcrepro-net-default-15628   DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-15628         DACL msbuild   Connect(3000)  FAIL after 2997 ms: TimeoutException
+LOCAL\mxcrepro-net-msbuild-15628   DACL msbuild   Connect(3000)  FAIL after 10 ms: UnauthorizedAccessException
+### wxc-exec exit=0
+
+### pipe-dotnet-core
+### host
+mxcrepro-net-default-3296          DACL default   Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-default-3296    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-3296          DACL msbuild   Connect(3000)  OK after 0 ms
+LOCAL\mxcrepro-net-msbuild-3296    DACL msbuild   Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-default-1600          DACL default   Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-default-1600    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-1600          DACL msbuild   Connect(3000)  FAIL after 62 ms: UnauthorizedAccessException
+LOCAL\mxcrepro-net-msbuild-1600    DACL msbuild   Connect(3000)  FAIL after 1 ms: UnauthorizedAccessException
+### wxc-exec exit=0
+
+### pipe-win32-allow
+### container (policy-min-allow.json)
+mxcrepro-07f58058  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-68134359-1093807352-397922276-3390116744-1917106256-1060852612-44580076\mxcrepro-07f58058
+mxcrepro-07f58058  WaitNamedPipe    FAIL err=2
+mxcrepro-07f58058  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-68134359-1093807352-397922276-3390116744-1917106256-1060852612-44580076\mxcrepro-07f58058
+mxcrepro-07f58058  GetFiles(name)   found 0
+mxcrepro-07f58058  GetFiles(all)    listed as: Sessions\1\AppContainerNamedObjects\S-1-15-2-68134359-1093807352-397922276-3390116744-1917106256-1060852612-44580076\mxcrepro-07f58058
+LOCAL\mxcrepro-07f58058  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-68134359-1093807352-397922276-3390116744-1917106256-1060852612-44580076\mxcrepro-07f58058
+LOCAL\mxcrepro-07f58058  WaitNamedPipe    OK
+LOCAL\mxcrepro-07f58058  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-68134359-1093807352-397922276-3390116744-1917106256-1060852612-44580076\mxcrepro-07f58058
+System.Management.Automation.RemoteException
+{"warning":{"message":"*** SECURITY WARNING *** permissiveLearningMode is ENABLED: every access check is logged AND ALLOWED (audit mode); the container is not enforcing deny-by-default."}}
+{"type":"captureDenials","outputPath":"C:\\mxc-pipe-repro\\out\\denials-allow.15920_d0eeb23e1e8eb3237045bca4161daae3.json","exitCode":0,"totalDenials":72,"deniedResourcesTruncated":false}
+### wxc-exec exit=0
+

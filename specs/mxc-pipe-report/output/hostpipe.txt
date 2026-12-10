@@ -1,0 +1,26 @@
+﻿### hostpipe
+### host: created deny, ac, busy (its one instance taken by a host client); absent not created
+### host: adds a free instance of busy 1000 ms after the container writes work\wait-dc2c471a
+### host: listing \\.\pipe\ gives 126 pipes; mxcrepro-host-* seen: 3
+### container (policy-min.json)
+--- host pipes, seen from the container
+mxcrepro-host-deny-dc2c471a  WaitNamedPipe(500 ms)  OK  after 38 ms
+mxcrepro-host-ac-dc2c471a  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-busy-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=121  after 502 ms
+mxcrepro-host-absent-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=2  after 0 ms
+mxcrepro-host-deny-dc2c471a  CreateFile  FAIL err=5
+mxcrepro-host-ac-dc2c471a  CreateFile  OK object=\Device\NamedPipe\mxcrepro-host-ac-dc2c471a
+mxcrepro-host-busy-dc2c471a  CreateFile  FAIL err=5
+mxcrepro-host-absent-dc2c471a  CreateFile  FAIL err=2
+--- waiting on the busy host pipe; the host adds a free instance 1000 ms after the marker file appears
+mxcrepro-host-busy-dc2c471a  WaitNamedPipe(10000 ms)  OK  after 1051 ms
+--- listing \\.\pipe\ from the container
+listed 127 pipes; system pipes seen: InitShutdown, lsass, ntsvcs; mxcrepro-host-* seen: 3
+--- name collision: container creates pipes with the host pipes' names
+mxcrepro-host-deny-dc2c471a  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-deny-dc2c471a
+mxcrepro-host-ac-dc2c471a  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-ac-dc2c471a
+mxcrepro-host-deny-dc2c471a  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-deny-dc2c471a  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-deny-dc2c471a
+mxcrepro-host-ac-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=121  after 502 ms
+mxcrepro-host-ac-dc2c471a  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-ac-dc2c471a
+### wxc-exec exit=0

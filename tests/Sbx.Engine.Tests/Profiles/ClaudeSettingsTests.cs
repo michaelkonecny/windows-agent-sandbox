@@ -8,7 +8,11 @@ namespace Sbx.Engine.Tests.Profiles;
 [Trait("Category", "integration")]
 public sealed class ClaudeSettingsTests : IDisposable
 {
-    const string Tag = "printf '(sbx:%s) ' \"$SBX_SANDBOX\"";
+    const string Tag = "printf '[sbx:%s]' \"$SBX_SANDBOX\"";
+    const string OldTag = "printf '(sbx:%s) ' \"$SBX_SANDBOX\"";
+
+    /// <summary>The spec's wrapping of a user command: its output, then the tag, on its last line.</summary>
+    static string Wrapped(string command) => $"printf '%s [sbx:%s]' \"$(\n{command}\n)\" \"$SBX_SANDBOX\"";
 
     readonly string root = Directory.CreateTempSubdirectory("sbx-claudesettings-").FullName;
     readonly ProfilePaths profile;
@@ -63,20 +67,22 @@ public sealed class ClaudeSettingsTests : IDisposable
         const string content = """{ "statusLine": { "type": "command", "command": "~/line.sh", "padding": 2 } }""";
         File.WriteAllText(userSettings, content);
         Assert.Equal(written, Write());
-        Assert.Equal(Tag + "; ~/line.sh", (string?)StatusLine()["command"]);
+        Assert.Equal(Wrapped("~/line.sh"), (string?)StatusLine()["command"]);
         Assert.Equal(2, (int?)StatusLine()["padding"]);
         Assert.Equal(content, File.ReadAllText(userSettings));
         Assert.Empty(warnings);
     }
 
     [Theory]
-    [InlineData("printf '(sbx:%s) ' \"$SBX_SANDBOX\"; ~/line.sh")]
-    [InlineData("printf '(sbx:%s) ' \"$SBX_SANDBOX\"")]
-    public void ACommandTaggedByAnEarlierSbxIsCopiedAsIs(string command)
+    [InlineData(OldTag + "; ~/line.sh", "~/line.sh")]
+    [InlineData(OldTag + ";~/line.sh", "~/line.sh")]
+    [InlineData(OldTag, null)]
+    [InlineData(OldTag + "; ", null)]
+    public void AnOldTagFromAnEarlierSbxIsDropped(string command, string? rest)
     {
         File.WriteAllText(userSettings, new JsonObject { ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = command } }.ToJsonString());
         Assert.Equal(written, Write());
-        Assert.Equal(command, (string?)StatusLine()["command"]);
+        Assert.Equal(rest is null ? Tag : Wrapped(rest), (string?)StatusLine()["command"]);
     }
 
     [Theory]
@@ -100,7 +106,7 @@ public sealed class ClaudeSettingsTests : IDisposable
         Write();
         File.WriteAllText(userSettings, """{ "statusLine": { "type": "command", "command": "two" } }""");
         Assert.Equal(written, Write());
-        Assert.Equal(Tag + "; two", (string?)StatusLine()["command"]);
+        Assert.Equal(Wrapped("two"), (string?)StatusLine()["command"]);
         Assert.False(File.Exists(written + ".sbx-tmp"));
     }
 
@@ -117,7 +123,7 @@ public sealed class ClaudeSettingsTests : IDisposable
 
         Assert.Equal(written, Write());
 
-        Assert.Equal(Tag + "; ~/line.sh", (string?)StatusLine()["command"]);
+        Assert.Equal(Wrapped("~/line.sh"), (string?)StatusLine()["command"]);
         Assert.Equal(content, File.ReadAllText(hostSettings));
         Assert.Equal(before, File.GetLastWriteTimeUtc(hostSettings));
         Assert.Equal(["settings.json"], Directory.GetFileSystemEntries(host).Select(Path.GetFileName));
@@ -160,18 +166,35 @@ public sealed class ClaudeSettingsTests : IDisposable
         Assert.Single(warnings);
     }
 
-    [Fact]
-    public void TheTagCommandPrintsTheTagBeforeTheUsersLine()
+    [Theory]
+    [InlineData(null, "[sbx:NAME]")]
+    [InlineData("echo line", "line [sbx:NAME]")]
+    [InlineData("echo one; echo two", "one\ntwo [sbx:NAME]")]
+    [InlineData("echo line # note", "line [sbx:NAME]")]
+    [InlineData("read -r j; echo \"got $j\"", "got {\"model\":1} [sbx:NAME]")]
+    public void TheWrittenCommandPutsTheTagAtTheEndOfTheUsersLastLine(string? user, string expected)
     {
         string bash = RepoBundle.Bash;
         if (!File.Exists(bash)) Assert.Skip($"no bundle at {bash} — run tools/build_bundle.py");
-        var start = new ProcessStartInfo(bash) { RedirectStandardOutput = true, UseShellExecute = false };
+        if (user is not null)
+            File.WriteAllText(userSettings, new JsonObject { ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = user } }.ToJsonString());
+        Write();
+        const string name = @"C:\code\$app (ci.json)";   // never parsed as shell code
+
+        var start = new ProcessStartInfo(bash)
+        {
+            RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false,
+            StandardInputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+        };
         start.ArgumentList.Add("-c");
-        start.ArgumentList.Add(ClaudeSettings.TagCommand + "; echo line");
-        start.Environment["SBX_SANDBOX"] = @"C:\code\$app (ci.json)";
+        start.ArgumentList.Add((string)StatusLine()["command"]!);
+        start.Environment["SBX_SANDBOX"] = name;
         using var p = Process.Start(start)!;
+        p.StandardInput.Write("{\"model\":1}\n");   // Claude Code's JSON on stdin
+        p.StandardInput.Close();
         string output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
-        Assert.Equal(@"(sbx:C:\code\$app (ci.json)) line", output.TrimEnd());
+
+        Assert.Equal(expected.Replace("NAME", name), output);
     }
 }

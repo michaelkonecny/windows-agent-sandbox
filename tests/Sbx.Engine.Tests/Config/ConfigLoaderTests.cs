@@ -184,6 +184,48 @@ public sealed class ConfigLoaderTests : IDisposable
     }
 
     [Fact]
+    public void WorkaroundsParseKnownNamesOnce()
+    {
+        WriteConfig("""{ "workarounds": ["vs-unicode-output", "wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"] }""");
+        var result = Load();
+        Assert.Equal([Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe, Workaround.FindNamedPipe, Workaround.VsCommonRegistry], result.Config.Workarounds);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void AnUnknownWorkaroundIsRejectedByName()
+    {
+        WriteConfig("""{ "workarounds": ["wait-named-pipe", "warp-drive"] }""");
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains("warp-drive", e.Message);
+    }
+
+    [Fact]
+    public void IntelZ7WorkaroundParses()
+    {
+        WriteConfig("""{ "workarounds": ["intel-z7"] }""");
+        Assert.Equal([Workaround.IntelZ7], Load().Config.Workarounds);
+    }
+
+    [Fact]
+    public void WorkaroundsOmittedAreEmpty()
+    {
+        WriteConfig("{}");
+        Assert.Empty(Load().Config.Workarounds);
+    }
+
+    [Theory]
+    [InlineData("\"wait-named-pipe\"")]
+    [InlineData("[1]")]
+    [InlineData("{}")]
+    public void WorkaroundsNotAListOfStringsAreRejected(string value)
+    {
+        WriteConfig($$"""{ "workarounds": {{value}} }""");
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains("workarounds", e.Message);
+    }
+
+    [Fact]
     public void InvalidJsonNamesThePosition()
     {
         WriteConfig("{\n  \"shell\": \"cmd\",\n  oops\n}");

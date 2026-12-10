@@ -1,0 +1,149 @@
+wxc-exec 1.2.0+d666552e; Windows build 26300.9974
+
+### pipe-win32
+### host
+mxcrepro-2ad9c500  CreateNamedPipe  OK   object=\Device\NamedPipe\mxcrepro-2ad9c500
+mxcrepro-2ad9c500  WaitNamedPipe    OK
+mxcrepro-2ad9c500  CreateFile       OK   object=\Device\NamedPipe\mxcrepro-2ad9c500
+LOCAL\mxcrepro-2ad9c500  CreateNamedPipe  OK   object=\Device\NamedPipe\LOCAL\mxcrepro-2ad9c500
+LOCAL\mxcrepro-2ad9c500  WaitNamedPipe    OK
+LOCAL\mxcrepro-2ad9c500  CreateFile       OK   object=\Device\NamedPipe\LOCAL\mxcrepro-2ad9c500
+### container (policy-min.json)
+mxcrepro-70bff990  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-410928616-772300259-4184370225-4055049807-1897896015-1199531100-3726320886\mxcrepro-70bff990
+mxcrepro-70bff990  WaitNamedPipe    FAIL err=2
+mxcrepro-70bff990  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-410928616-772300259-4184370225-4055049807-1897896015-1199531100-3726320886\mxcrepro-70bff990
+LOCAL\mxcrepro-70bff990  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-410928616-772300259-4184370225-4055049807-1897896015-1199531100-3726320886\mxcrepro-70bff990
+LOCAL\mxcrepro-70bff990  WaitNamedPipe    OK
+LOCAL\mxcrepro-70bff990  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-410928616-772300259-4184370225-4055049807-1897896015-1199531100-3726320886\mxcrepro-70bff990
+### wxc-exec exit=0
+
+### pipe-dotnet
+### host
+mxcrepro-net-11796  Connect(3000)  OK after 32 ms
+LOCAL\mxcrepro-net-11796  Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-10820  Connect(3000)  FAIL after 3077 ms: TimeoutException
+LOCAL\mxcrepro-net-10820  Connect(3000)  OK after 0 ms
+### wxc-exec exit=0
+
+### pipe-dotnet-core
+### host
+mxcrepro-net-7132  Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-7132  Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-4400  Connect(3000)  OK after 10 ms
+LOCAL\mxcrepro-net-4400  Connect(3000)  OK after 0 ms
+### wxc-exec exit=0
+
+### pipe-win32-allow
+### container (policy-min-allow.json)
+mxcrepro-47e44e52  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3244927166-3518705477-235943518-151723067-1371900960-3011916182-4073540355\mxcrepro-47e44e52
+mxcrepro-47e44e52  WaitNamedPipe    FAIL err=2
+mxcrepro-47e44e52  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3244927166-3518705477-235943518-151723067-1371900960-3011916182-4073540355\mxcrepro-47e44e52
+LOCAL\mxcrepro-47e44e52  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3244927166-3518705477-235943518-151723067-1371900960-3011916182-4073540355\mxcrepro-47e44e52
+LOCAL\mxcrepro-47e44e52  WaitNamedPipe    OK
+LOCAL\mxcrepro-47e44e52  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3244927166-3518705477-235943518-151723067-1371900960-3011916182-4073540355\mxcrepro-47e44e52
+System.Management.Automation.RemoteException
+{"warning":{"message":"*** SECURITY WARNING *** permissiveLearningMode is ENABLED: every access check is logged AND ALLOWED (audit mode); the container is not enforcing deny-by-default."}}
+{"type":"captureDenials","outputPath":"C:\\mxc-pipe-repro\\out\\denials-allow.6044_01cd69bbe9f750f77546d7fc3a02e388.json","exitCode":0,"totalDenials":66,"deniedResourcesTruncated":false}
+### wxc-exec exit=0
+
+### hostpipe
+### host: created deny, ac, busy (its one instance taken by a host client); absent not created
+### host: adds a free instance of busy 1000 ms after the container writes work\wait-dc2c471a
+### host: listing \\.\pipe\ gives 126 pipes; mxcrepro-host-* seen: 3
+### container (policy-min.json)
+--- host pipes, seen from the container
+mxcrepro-host-deny-dc2c471a  WaitNamedPipe(500 ms)  OK  after 38 ms
+mxcrepro-host-ac-dc2c471a  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-busy-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=121  after 502 ms
+mxcrepro-host-absent-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=2  after 0 ms
+mxcrepro-host-deny-dc2c471a  CreateFile  FAIL err=5
+mxcrepro-host-ac-dc2c471a  CreateFile  OK object=\Device\NamedPipe\mxcrepro-host-ac-dc2c471a
+mxcrepro-host-busy-dc2c471a  CreateFile  FAIL err=5
+mxcrepro-host-absent-dc2c471a  CreateFile  FAIL err=2
+--- waiting on the busy host pipe; the host adds a free instance 1000 ms after the marker file appears
+mxcrepro-host-busy-dc2c471a  WaitNamedPipe(10000 ms)  OK  after 1051 ms
+--- listing \\.\pipe\ from the container
+listed 127 pipes; system pipes seen: InitShutdown, lsass, ntsvcs; mxcrepro-host-* seen: 3
+--- name collision: container creates pipes with the host pipes' names
+mxcrepro-host-deny-dc2c471a  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-deny-dc2c471a
+mxcrepro-host-ac-dc2c471a  CreateNamedPipe  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-ac-dc2c471a
+mxcrepro-host-deny-dc2c471a  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-deny-dc2c471a  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-deny-dc2c471a
+mxcrepro-host-ac-dc2c471a  WaitNamedPipe(500 ms)  FAIL err=121  after 502 ms
+mxcrepro-host-ac-dc2c471a  CreateFile  OK object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-2762409227-1510374364-2942797794-3665920084-129774797-2411165704-261078641\mxcrepro-host-ac-dc2c471a
+### wxc-exec exit=0
+
+### rpc-generic
+### host
+server mxcrepro-rpc-913e2cc3 -> useprotseq=0 register=0 listen=0
+DIR \RPC Control  open=0x0
+AppContainer RPC Control folders in this session: 65, openable from here: 65
+NEW in \RPC Control
+  mxcrepro-rpc-913e2cc3
+in-process ping mxcrepro-rpc-913e2cc3 -> 0; authenticated -> 0
+child ping mxcrepro-rpc-913e2cc3 -> 0; authenticated -> 0
+absent ping mxcrepro-rpc-absent -> 1715
+### container (policy-min.json)
+server mxcrepro-rpc-3e18e54d -> useprotseq=0 register=0 listen=0
+DIR \RPC Control  open=0xc0000022
+AppContainer RPC Control folders in this session: 66, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-3104566374-3492010899-3214383123-1371142704-3911307373-2428185101-4111790570\RPC Control
+  mxcrepro-rpc-3e18e54d
+in-process ping mxcrepro-rpc-3e18e54d -> 0; authenticated -> 0
+child ping mxcrepro-rpc-3e18e54d -> 0; authenticated -> 0
+absent ping mxcrepro-rpc-absent -> 1715
+### wxc-exec exit=0
+
+### cl-fs
+### host
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+cl /Zi      exit=0
+t.cpp
+cl /Zi /FS  exit=0
+### container (policy-msvc.json)
+cl /Zi      exit=0
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+### wxc-exec exit=0
+
+### rpc-mspdbsrv
+### container (policy-msvc.json)
+mspdbsrv running=True
+DIR \RPC Control  open=0xc0000022
+AppContainer RPC Control folders in this session: 68, openable from here: 1
+NEW in \Sessions\1\AppContainerNamedObjects\S-1-15-2-2771201702-1865858870-4279541398-3958193256-254781955-2503444786-911776083\RPC Control
+  mspdb_14.31.31107.0_rtl_64_0000000000057721
+ping mspdb_14.31.31107.0_rtl_64_0000000000057721 -> 0; authenticated -> 0
+### wxc-exec exit=0
+
+### cl-fs-log
+### host
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+--- before cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
+t.cpp
+cl /Zi /FS  exit=0
+--- after cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=29
+### container (policy-msvc.json)
+--- before cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+--- after cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=2
+### wxc-exec exit=0
+
+### cl-fs-hostserver: a host mspdbsrv is running; cl-fs.cmd runs in the container under captureDenials block, then allow
+### host: server counter before: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
+### container (block): t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /FS  exit=2
+### host: server counter after the block run: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=2; mspdbsrv processes on the machine: 1
+### container (allow): cl /Zi /FS  exit=0
+### host: server counter after the allow run: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=30; mspdbsrv processes on the machine: 1
+
