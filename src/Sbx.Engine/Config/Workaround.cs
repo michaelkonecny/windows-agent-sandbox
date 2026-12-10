@@ -8,4 +8,7 @@ public enum Workaround
 
     /// <summary><c>vs-unicode-output</c>: hook DLL — <c>VS_UNICODE_OUTPUT</c> removed from children's environments.</summary>
     VsUnicodeOutput,
+
+    /// <summary><c>intel-z7</c>: <c>ifort</c> / <c>icl</c> get <c>/Z7</c> — debug info in each object, no PDB server.</summary>
+    IntelZ7,
 }

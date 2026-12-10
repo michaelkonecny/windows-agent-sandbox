@@ -7,6 +7,7 @@ internal static class Workarounds
     {
         Workaround.WaitNamedPipe => "wait-named-pipe",
         Workaround.VsUnicodeOutput => "vs-unicode-output",
+        Workaround.IntelZ7 => "intel-z7",
         _ => throw new ArgumentOutOfRangeException(nameof(workaround)),
     };
 
