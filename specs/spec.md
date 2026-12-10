@@ -113,6 +113,22 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 
 Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
 
+### Workarounds (experimental)
+
+`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
+
+Rules:
+- An unknown name → config error.
+- `workarounds` not a list of strings → config error.
+
+- [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
+- [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
+- [`vs-common-registry`](workarounds/vs-common-registry/spec.md) - a denied `HKCU\Software\Microsoft\VSCommon` reads as absent; devenv's sign-in packages load.
+- [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
+- [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
+
+The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
+
 ## Filesystem isolation
 
 A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
@@ -262,7 +278,9 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
+- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_WORKAROUND_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
+- Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 
 #### Shell prompt
 
