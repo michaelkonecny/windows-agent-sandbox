@@ -30,7 +30,7 @@ Rules:
 
 - E87. Newest already running → result "up to date"; no download, no updater call.
 - E88. A session running (any sandbox) → refused with `<n> sessions running - end them first (sbx stop, or exit the shells)`; no download.
-- E89. Newer release, no sessions → download, then `WaitExitThenApplyUpdates` silent, no restart. Source unreachable (check or download throws) → refused with `can't reach the release source: <reason>`.
+- E89. Newer release, no sessions → download, then `WaitExitThenApplyUpdates` silent, no restart. Deltas off: the Velopack source's options set `MaximumDeltasBeforeFallback` below 0. Source unreachable (check or download throws) → refused with `can't reach the release source: <reason>`.
 - E90. Not installed by Setup → refused with `this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it`.
 
 ### Hooks
@@ -79,15 +79,15 @@ GitHub and `vpk` calls go through one function each, replaced in the tests; git 
 - R1. `--publish` with uncommitted changes → refused, nothing built.
 - R2. `--publish` with `HEAD` not on `origin` (local commit not pushed) → refused.
 - R3. `--publish` with `--pack-id` other than `sbx` → refused.
-- R4. `vpk pack` command line: `--packId <id>` (default `sbx`), `--packTitle sbx`, `--packVersion <v>`, `--mainExe sbx.exe`, `--noPortable`, `--runtime win10.0.26100-x64`, `--packDir` the staged folder, `--outputDir` the `--out` folder.
-- R5. `--version` given → no version lookup, no `vpk download`; the build gets that version.
+- R4. `vpk pack` command line: `--packId <id>` (default `sbx`), `--packTitle sbx`, `--packVersion <v>`, `--mainExe sbx.exe`, `--noPortable`, `--runtime win10.0.26100-x64`, `--delta none`, `--shortcuts StartMenuRoot`, `--packDir` the staged folder, `--outputDir` the `--out` folder.
+- R5. `--version` given → no version lookup; the build gets that version. Never `vpk download` (no delta base needed).
 - R6. Without `--publish` → no `vpk upload`; with it → `vpk upload github --publish --tag v<v> --releaseName "sbx <v>" --targetCommitish <HEAD sha>`.
 
 ## Installer system tests — `Sbx.SystemTests`
 
 Harness:
 - Opt-in: skip unless `SBX_INSTALLER_TESTS=1`; the skip message and the suite's README say they add a temporary `sbx-systest` Apps entry and user `PATH` entry, removed at the end.
-- Build: `tools/release.py --pack-id sbx-systest --version 0.0.1 --out <temp>`, then `0.0.2` into the same folder (delta base). Needs the Git bundle; skip naming it when missing.
+- Build: `tools/release.py --pack-id sbx-systest --version 0.0.1 --out <temp>`, then `0.0.2` into the same folder. Needs the Git bundle; skip naming it when missing.
 - Install: `<temp>\sbx-systest-win-Setup.exe --silent` (name as `vpk` produces it); install root `%LOCALAPPDATA%\sbx-systest\`.
 - Every `sbx` run: `SBX_DATA` = `%LOCALAPPDATA%\sbxinst`, `SBX_UPDATE_SOURCE` = the temp release folder.
 - Finalizer, even after failures: `Update.exe uninstall --silent` if the root still exists, then remove any leftover `sbx-systest` `PATH` entry and Apps registry key, delete `%LOCALAPPDATA%\sbxinst`.
