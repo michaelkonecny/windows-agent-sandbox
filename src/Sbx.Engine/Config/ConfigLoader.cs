@@ -94,8 +94,9 @@ public static class ConfigLoader
             foreach (var item in list)
             {
                 if (item is not JsonValue v || !v.TryGetValue<string>(out var name)) throw new ConfigException(Where("`workarounds` must be a list of names"));
-                if (!Workarounds.TryParse(name, out var w)) warnings.Add($"unknown workaround '{name}' ignored");
-                else if (!workarounds.Contains(w)) workarounds.Add(w);
+                if (!Workarounds.TryParse(name, out var w))
+                    throw new ConfigException(Where($"unknown workaround '{name}' (known: {string.Join(", ", Enum.GetValues<Workaround>().Select(Workarounds.ConfigValue))})"));
+                if (!workarounds.Contains(w)) workarounds.Add(w);
             }
         }
 
