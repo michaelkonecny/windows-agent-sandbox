@@ -6,6 +6,9 @@ namespace Sbx.Engine;
 /// <summary>Builds a container's environment block (spec, Session environment).</summary>
 public static class EnvironmentBuilder
 {
+    /// <summary>Options <c>ifort</c> / <c>icl</c> append to every command line (spec, Workarounds: <c>intel-z7</c>).</summary>
+    static readonly string[] IntelFlagVariables = ["__INTEL_POST_FFLAGS", "__INTEL_POST_CFLAGS"];
+
     /// <summary>Reads the config's <c>environment</c> sources; throws <see cref="StartRefused"/> naming the variable and its source.</summary>
     public static ResolvedEnvironment Resolve(SandboxConfig c, ILogger? log = null) =>
         Resolve(c, Environment.GetEnvironmentVariable, ReadFileOrNull, log);
@@ -108,6 +111,10 @@ public static class EnvironmentBuilder
             foreach (var (name, value) in PipeFix.Variables(install, hooks)) e[name] = value;
 
         foreach (var (name, value) in env.Values) e[name] = value;
+
+        if (env.Workarounds.Contains(Workaround.IntelZ7))
+            foreach (string name in IntelFlagVariables)
+                e[name] = env.Values.TryGetValue(name, out var configured) ? $"{configured} /Z7" : "/Z7";
         return e;
     }
 

@@ -265,4 +265,34 @@ public class EnvironmentBuilderTests
         Assert.Equal("{mine}", env["COR_PROFILER"]);
         Assert.Equal("x", env["SBX_PIPEFIX_HOOKS"]);
     }
+
+    [Fact]
+    public void IntelZ7SetsBothIntelFlagVariablesWithoutTheHookDll()
+    {
+        var env = Build(Config(workarounds: [Workaround.IntelZ7]));
+
+        Assert.Equal("/Z7", env["__INTEL_POST_FFLAGS"]);
+        Assert.Equal("/Z7", env["__INTEL_POST_CFLAGS"]);
+        foreach (string v in HookVariables) Assert.False(env.ContainsKey(v), v);
+    }
+
+    [Fact]
+    public void IntelZ7AppendsToAFlagVariableTheConfigSets()
+    {
+        var config = Config(env: new() { ["__intel_post_fflags"] = new EnvValue.Literal("/warn:all") }, workarounds: [Workaround.IntelZ7]);
+
+        var env = Build(config);
+
+        Assert.Equal("/warn:all /Z7", env["__INTEL_POST_FFLAGS"]);
+        Assert.Equal("/Z7", env["__INTEL_POST_CFLAGS"]);
+    }
+
+    [Fact]
+    public void WithoutIntelZ7SbxSetsNoIntelFlagVariables()
+    {
+        var env = Build(Config(workarounds: [Workaround.WaitNamedPipe]));
+
+        Assert.False(env.ContainsKey("__INTEL_POST_FFLAGS"));
+        Assert.False(env.ContainsKey("__INTEL_POST_CFLAGS"));
+    }
 }

@@ -193,6 +193,13 @@ public sealed class ConfigLoaderTests : IDisposable
     }
 
     [Fact]
+    public void IntelZ7WorkaroundParses()
+    {
+        WriteConfig("""{ "workarounds": ["intel-z7"] }""");
+        Assert.Equal([Workaround.IntelZ7], Load().Config.Workarounds);
+    }
+
+    [Fact]
     public void WorkaroundsOmittedAreEmpty()
     {
         WriteConfig("{}");
