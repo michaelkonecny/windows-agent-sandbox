@@ -247,7 +247,7 @@ Through the proxy — `claude-api-only`:
 - E82. A hook workaround on and the config's `environment` sets `COR_ENABLE_PROFILING`, any `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` (case ignored) → `StartRefused` naming the variable. None on → allowed.
 - E84. Workaround `intel-z7` on → `__INTEL_POST_FFLAGS` = `__INTEL_POST_CFLAGS` = `/Z7`; the config's `environment` sets one → that value + ` /Z7`; it doesn't load the hook DLL (no `COR_*`). Off → neither set by sbx.
 - E85. Hook DLL, container pipe pattern (native test): `\\.\pipe\abc`, session 1, SID `S-1-15-2-1` → `\\.\pipe\Sessions?1?AppContainerNamedObjects?S-1-15-2-1?abc`, name `abc`; `\\?\pipe\abc` → same under `\\?\pipe\`; prefix case kept as given; a name with `*`, `?`, `<`, `>`, `"` or `\` (`LOCAL\abc`), an empty name, a non-pipe path, null → no pattern.
-- E86. Hook DLL, key under `VSCommon` (native test): `Software\Microsoft\VSCommon`, `…\VSCommon\ConnectedUser`, case ignored → yes; `Software\Microsoft\VSCommonX`, `Software\Microsoft`, `Software\Microsoft\VSCommon\` with nothing after → yes for the last (trailing `\` names the same key), no for the others; null → no.
+- E86. Hook DLL, key at or below `VSCommon` (native test): `Software\Microsoft\VSCommon`, `…\VSCommon\` (trailing `\`), `…\VSCommon\ConnectedUser`, case ignored → yes; `Software\Microsoft\VSCommonX`, `Software\Microsoft`, null → no.
 
 ### ContainerLauncher
 

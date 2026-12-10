@@ -3,7 +3,7 @@
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
 // COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer
 // process, and only those SBX_PIPEFIX_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
-// find-named-pipe: the third; vs-unicode-output: the fourth:
+// find-named-pipe: the third; vs-common-registry: the fourth; vs-unicode-output: the fifth:
 // - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
 //   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
 //   names the same object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
@@ -15,6 +15,10 @@
 //   (ServiceHub's client polls Directory.GetFiles(@"\\.\pipe\", X) before connecting to its controller). A plain search
 //   that finds nothing is retried with the process's own container path, each separator as '?'; a hit is returned
 //   under the plain name.
+// - kernelbase!RegOpenKeyExW: HKCU\Software\Microsoft lets AppContainers read the key itself, not its subkeys, so
+//   opening VSCommon is denied; .NET Framework throws SecurityException and devenv's ConnectedUserPackage and the
+//   ServiceHub identity service fail. A denied open of HKCU\Software\Microsoft\VSCommon or below returns
+//   ERROR_FILE_NOT_FOUND — both callers treat a missing key as "nothing set". Grants nothing.
 // - kernelbase!CreateProcessW: drops VS_UNICODE_OUTPUT from the child's environment. In Visual Studio builds
 //   MSBuild's C++ tasks pass cl / link an output pipe handle there; link's restart for a full link leaves its child
 //   with the variable but no usable handle. The container enforces strict handle checks, so the child's
@@ -27,7 +31,7 @@
 // Log: only with SBX_PIPEFIX_LOG=1, <GetTempPath>\sbx-pipefix\<pid>.log (in an AppContainer: the container's
 // AC\Temp): one line at start, one per rewritten wait that reached a pipe or failed otherwise, one per 1000
 // waits that fell back (the .NET connect loop spins on a pipe that doesn't exist yet), one per patched DACL, one per
-// pipe search found in the container, one per child started without VS_UNICODE_OUTPUT.
+// pipe search found in the container, one per VSCommon open answered "not found", one per child started without VS_UNICODE_OUTPUT.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -59,6 +63,7 @@ typedef struct
 #include "env_block.h"
 #include "hook_list.h"
 #include "pipe_find.h"
+#include "registry_key.h"
 
 #include <atomic>
 #include <cstdio>
@@ -89,6 +94,10 @@ FindFirstFileWFn RealFindFirstFileW = nullptr;
 std::wstring containerSidString;  // set before the hooks are attached, read-only after
 DWORD sessionId = 0;
 std::atomic<long> foundPipes{0};
+using RegOpenKeyExWFn = LSTATUS(WINAPI*)(HKEY, LPCWSTR, DWORD, REGSAM, PHKEY);
+RegOpenKeyExWFn RealRegOpenKeyExW = nullptr;
+constexpr wchar_t VsCommonKey[] = L"Software\\Microsoft\\VSCommon";
+std::atomic<long> hiddenKeys{0};
 
 BYTE containerSid[SECURITY_MAX_SID_SIZE];
 bool haveContainerSid = false;
@@ -212,6 +221,15 @@ HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOI
                            [&](LPCWSTR p) { return RealFindFirstFileExW(p, level, data, op, filter, flags); });
 }
 
+LSTATUS WINAPI HookRegOpenKeyExW(HKEY key, LPCWSTR subKey, DWORD options, REGSAM access, PHKEY result)
+{
+    LSTATUS status = RealRegOpenKeyExW(key, subKey, options, access, result);
+    if (status != ERROR_ACCESS_DENIED || key != HKEY_CURRENT_USER || !pipefix::IsAtOrBelow(subKey, VsCommonKey))
+        return status;
+    Log(L"registry #" + std::to_wstring(++hiddenKeys) + L" HKCU\\" + subKey + L" denied, answered not found");
+    return ERROR_FILE_NOT_FOUND;
+}
+
 // A copy of `sd` whose DACL also allows this process's container SID read/write; the caller frees *acl.
 // False: leave the pipe as asked (no DACL, a NULL DACL, or the copy failed).
 bool WithContainerAccess(PSECURITY_DESCRIPTOR sd, SECURITY_DESCRIPTOR* out, PACL* acl)
@@ -323,16 +341,18 @@ std::wstring InstallHook()
     const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
     const bool wantWait = pipefix::HasHook(list, L"wait-named-pipe");
     const bool wantFind = pipefix::HasHook(list, L"find-named-pipe");
+    const bool wantRegistry = pipefix::HasHook(list, L"vs-common-registry");
     const bool wantUnicode = pipefix::HasHook(list, L"vs-unicode-output");
-    if (!wantWait && !wantFind && !wantUnicode) return outcome = L"inactive (no hooks requested)";
+    if (!wantWait && !wantFind && !wantRegistry && !wantUnicode) return outcome = L"inactive (no hooks requested)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
     RealCreateNamedPipeW = kernelbase ? reinterpret_cast<CreateNamedPipeWFn>(GetProcAddress(kernelbase, "CreateNamedPipeW")) : nullptr;
     RealCreateProcessW = kernelbase ? reinterpret_cast<CreateProcessWFn>(GetProcAddress(kernelbase, "CreateProcessW")) : nullptr;
     RealFindFirstFileExW = kernelbase ? reinterpret_cast<FindFirstFileExWFn>(GetProcAddress(kernelbase, "FindFirstFileExW")) : nullptr;
     RealFindFirstFileW = kernelbase ? reinterpret_cast<FindFirstFileWFn>(GetProcAddress(kernelbase, "FindFirstFileW")) : nullptr;
+    RealRegOpenKeyExW = kernelbase ? reinterpret_cast<RegOpenKeyExWFn>(GetProcAddress(kernelbase, "RegOpenKeyExW")) : nullptr;
     if (RealWaitNamedPipeW == nullptr || RealCreateNamedPipeW == nullptr || RealCreateProcessW == nullptr ||
-        RealFindFirstFileExW == nullptr || RealFindFirstFileW == nullptr)
+        RealFindFirstFileExW == nullptr || RealFindFirstFileW == nullptr || RealRegOpenKeyExW == nullptr)
         return outcome = L"error: kernelbase functions not found";
 
     HANDLE token;
@@ -374,6 +394,11 @@ std::wstring InstallHook()
         DetourAttach(reinterpret_cast<PVOID*>(&RealFindFirstFileExW), reinterpret_cast<PVOID>(&HookFindFirstFileExW));
         DetourAttach(reinterpret_cast<PVOID*>(&RealFindFirstFileW), reinterpret_cast<PVOID>(&HookFindFirstFileW));
         hooked += L" find";
+    }
+    if (wantRegistry)
+    {
+        DetourAttach(reinterpret_cast<PVOID*>(&RealRegOpenKeyExW), reinterpret_cast<PVOID>(&HookRegOpenKeyExW));
+        hooked += L" registry";
     }
     if (wantUnicode)
     {
@@ -424,7 +449,7 @@ public:
     HRESULT STDMETHODCALLTYPE Shutdown() override
     {
         Log(L"shutdown rewritten=" + std::to_wstring(rewritten.load()) + L" fallbacks=" + std::to_wstring(fallbacks.load()) +
-            L" dacls=" + std::to_wstring(patchedDacls.load()) + L" finds=" + std::to_wstring(foundPipes.load()) + L" envs=" + std::to_wstring(strippedEnvironments.load()));
+            L" dacls=" + std::to_wstring(patchedDacls.load()) + L" finds=" + std::to_wstring(foundPipes.load()) + L" registry=" + std::to_wstring(hiddenKeys.load()) + L" envs=" + std::to_wstring(strippedEnvironments.load()));
         return S_OK;
     }
 
