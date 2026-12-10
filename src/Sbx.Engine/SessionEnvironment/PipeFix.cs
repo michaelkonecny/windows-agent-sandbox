@@ -1,6 +1,6 @@
 namespace Sbx.Engine;
 
-/// <summary>The hook DLL's session variables (spec, Workarounds: Hook DLL; Session environment).</summary>
+/// <summary>The workaround-hooks DLL's session variables (specs/workarounds/workaround-hooks-dll-spec.md; spec, Session environment).</summary>
 internal static class PipeFix
 {
     /// <summary>The hook DLL's COM class id; must match <c>src/pipefix</c>.</summary>

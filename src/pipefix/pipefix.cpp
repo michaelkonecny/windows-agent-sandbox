@@ -1,4 +1,4 @@
-// sbx pipe hook (spec, Workarounds: Hook DLL).
+// workaround-hooks DLL (specs/workarounds/workaround-hooks-dll-spec.md).
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
 // COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer

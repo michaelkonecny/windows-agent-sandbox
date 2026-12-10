@@ -1,4 +1,4 @@
-// SBX_PIPEFIX_HOOKS: the hooks sbx asks for — workaround names, comma-separated (spec, Workarounds: Hook DLL).
+// SBX_PIPEFIX_HOOKS: the hooks sbx asks for — workaround names, comma-separated (specs/workarounds/workaround-hooks-dll-spec.md).
 #pragma once
 
 #include <cwchar>

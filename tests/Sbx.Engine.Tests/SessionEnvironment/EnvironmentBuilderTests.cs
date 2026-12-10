@@ -227,8 +227,8 @@ public class EnvironmentBuilderTests
 
         Assert.Equal("1", env["COR_ENABLE_PROFILING"]);
         Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["COR_PROFILER"]);
-        Assert.Equal(@"C:\tools\sbx\pipefix\x64\sbx-pipefix.dll", env["COR_PROFILER_PATH_64"]);
-        Assert.Equal(@"C:\tools\sbx\pipefix\x86\sbx-pipefix.dll", env["COR_PROFILER_PATH_32"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\workaround-hooks.dll", env["COR_PROFILER_PATH_64"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x86\workaround-hooks.dll", env["COR_PROFILER_PATH_32"]);
         Assert.Equal(hooks, env["SBX_PIPEFIX_HOOKS"]);
     }
 
