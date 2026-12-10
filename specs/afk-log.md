@@ -1,3 +1,32 @@
+# AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
+
+Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fem\k2fem.sln` inside a sandbox. Result: it builds — see `specs/vs-cpp-build/analysis.md`, k2fem.
+
+- Kept the k2fem repo clean: sandbox config and scripts live in `poc/k2fem/` (gitignored here), passed with `sbx start --config`; `.` is still the k2fem folder. Sandbox profile `p\5c2a371558`.
+- Deleted a `logs/` folder I had created in k2fem (not gitignored there); logs now go to `%TEMP%`.
+- Host baseline was a `devenv /Rebuild` of the project and its five dependencies (rewrote their outputs in `bin\Debug64` and `Intermediate\`). All build outputs are gitignored; they're left as the last sandbox build made them.
+- To force Fortran recompiles I deleted `{k2fem,freeload,k2femmkl}\Intermediate\Debug64` and those projects' files in `bin\Debug64` (gitignored artifacts) between runs.
+- Incremental test: touched `nasread/Logger.cpp` and `k2fem/sol_101.f90` (timestamps only; `git status` clean).
+- Didn't run `Prebuild` in the sandbox: its outputs existed, and it runs `git config --local core.hooksPath` on your repo. Checked only that `py` can't find Python in a sandbox while `python.exe` runs.
+- Dropped `CL=/MP` / `_CL_=/Z7` for k2fem: they make devenv see the C++ projects as out of date (missing compiler PDB) and rebuild them on the hanging MSBuild node.
+- Noted, not fixed (sbx code): per-session `Packages\sandbox.{GUID}\AC` folders pile up (192 MB, 11 folders) and make devenv cold-start every session. Added as an open question.
+- Check (16:12, no reply): nothing safe left — next steps (recipe/preset, the AC-folder cleanup in sbx) need your call. Going idle.
+
+# AFK log — 2026-12-09, 2 h window (VS C++ solution in a sandbox)
+
+Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, analyse how to make it buildable. Result: `specs/vs-cpp-build/analysis.md`.
+
+- Sample in `poc/vs-cpp-sln/` (gitignored, local only) — lib + exe, v143, x64; VS 2022 Community as you asked. Not in a tracked folder because `poc/` is where spikes live.
+- Sample has an empty `Directory.Build.props`: the sbx repo root's .NET one would otherwise be found by MSBuild's upward search (and can't be read in the sandbox).
+- Used the installed sbx (`C:\tools\sbx`, 0.1.0), not a fresh package. Sandbox `vs-cpp-sln` exists in your data folder; `sbx rm poc\vs-cpp-sln` removes it.
+- Ran one VS 2026 Build Tools probe in the sandbox, despite VS 2022 being the target — only to rule out "newer VS fixes it". It doesn't.
+- Dropped `MSBUILDDISABLENODEREUSE` from the recipe: undocumented by Microsoft, and single-node builds start no worker nodes. Recipe re-verified without it.
+- Retracted my own early reading that a hung session didn't exit because of leftover processes: a 40 s background job doesn't keep `sbx start` open (returns in 1 s). The hang was `msbuild /m` itself.
+- Didn't touch user docs or sbx code: no behaviour changed. Which option to ship (docs, default grant, init preset) is in the analysis' open questions.
+- Didn't file anything with MXC — outward-facing, your call.
+- Renewal (12:36, no reply): measured the PDB-server cause. Ran `cl /Zi /FS` through `wxc-exec` with my own minimal 1.0.0 policy (UI on and AC temp created, as sbx does; run dir `experiments_output/mxc-spikes/pdbsrv-denials_rep1`). `captureDenials` `allow` still gives C1902, so no access denial; a new probe (`probes/rpc-namespace.ps1`) shows `mspdbsrv`'s ncalrpc endpoint created in the container's own `RPC Control`. Analysis updated.
+- Final check (12:46, no reply): nothing safe left — what to ship, the default VS-folder grant and filing with MXC need your call (analysis, Open questions). Going idle.
+
 # AFK log — 2026-12-08, 45 min window (distribution: tests, plan, implement)
 
 Branch: `installer` (worktree `.claude/worktrees/installer`, from `mxc`).

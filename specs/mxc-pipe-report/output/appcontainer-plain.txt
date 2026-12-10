@@ -1,0 +1,19 @@
+### plain AppContainer: hostpipe-client.ps1 (host pipes as in run.ps1; no wait demo)
+--- host pipes, seen from the container
+mxcrepro-host-deny-7dd5c015  WaitNamedPipe(500 ms)  OK  after 28 ms
+mxcrepro-host-ac-7dd5c015  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-busy-7dd5c015  WaitNamedPipe(500 ms)  FAIL err=121  after 506 ms
+mxcrepro-host-absent-7dd5c015  WaitNamedPipe(500 ms)  FAIL err=2  after 0 ms
+mxcrepro-host-deny-7dd5c015  CreateFile  FAIL err=5
+mxcrepro-host-ac-7dd5c015  CreateFile  OK object=\Device\NamedPipe\mxcrepro-host-ac-7dd5c015
+mxcrepro-host-busy-7dd5c015  CreateFile  FAIL err=5
+mxcrepro-host-absent-7dd5c015  CreateFile  FAIL err=2
+--- listing \\.\pipe\ from the container
+listed 133 pipes; system pipes seen: InitShutdown, lsass, ntsvcs; mxcrepro-host-* seen: 3
+--- name collision: container creates pipes with the host pipes' names
+mxcrepro-host-deny-7dd5c015  CreateNamedPipe  FAIL err=5
+mxcrepro-host-ac-7dd5c015  CreateNamedPipe  FAIL err=231
+mxcrepro-host-deny-7dd5c015  WaitNamedPipe(500 ms)  OK  after 0 ms
+mxcrepro-host-deny-7dd5c015  CreateFile  FAIL err=5
+mxcrepro-host-ac-7dd5c015  WaitNamedPipe(500 ms)  FAIL err=121  after 502 ms
+mxcrepro-host-ac-7dd5c015  CreateFile  FAIL err=231

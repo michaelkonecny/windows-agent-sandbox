@@ -22,6 +22,6 @@
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
     <PackageReference Include="Terminal.Gui" />
-    <PackageReference Include="System.Text.Json" />   <!-- overrides Terminal.Gui's vulnerable transitive version; see Directory.Packages.props -->
+    <PackageReference Include="System.Text.Json" />   <!-- pins the patched version; see Directory.Packages.props -->
   </ItemGroup>
 </Project>

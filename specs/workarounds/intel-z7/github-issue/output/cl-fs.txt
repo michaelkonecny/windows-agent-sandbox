@@ -1,0 +1,13 @@
+﻿### cl-fs
+### host
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+cl /Zi      exit=0
+t.cpp
+cl /Zi /FS  exit=0
+### container (policy-msvc.json)
+cl /Zi      exit=0
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+### wxc-exec exit=0

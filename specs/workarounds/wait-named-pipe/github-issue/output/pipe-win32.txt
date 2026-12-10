@@ -1,0 +1,20 @@
+﻿### pipe-win32
+### host
+mxcrepro-b5dba059  CreateNamedPipe  OK   object=\Device\NamedPipe\mxcrepro-b5dba059
+mxcrepro-b5dba059  WaitNamedPipe    OK
+mxcrepro-b5dba059  CreateFile       OK   object=\Device\NamedPipe\mxcrepro-b5dba059
+mxcrepro-b5dba059  GetFiles(name)   found 1
+mxcrepro-b5dba059  GetFiles(all)    listed as: mxcrepro-b5dba059
+LOCAL\mxcrepro-b5dba059  CreateNamedPipe  OK   object=\Device\NamedPipe\LOCAL\mxcrepro-b5dba059
+LOCAL\mxcrepro-b5dba059  WaitNamedPipe    OK
+LOCAL\mxcrepro-b5dba059  CreateFile       OK   object=\Device\NamedPipe\LOCAL\mxcrepro-b5dba059
+### container (policy-min.json)
+mxcrepro-97662ea6  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+mxcrepro-97662ea6  WaitNamedPipe    FAIL err=2
+mxcrepro-97662ea6  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+mxcrepro-97662ea6  GetFiles(name)   found 0
+mxcrepro-97662ea6  GetFiles(all)    listed as: Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+LOCAL\mxcrepro-97662ea6  CreateNamedPipe  OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+LOCAL\mxcrepro-97662ea6  WaitNamedPipe    OK
+LOCAL\mxcrepro-97662ea6  CreateFile       OK   object=\Device\NamedPipe\Sessions\1\AppContainerNamedObjects\S-1-15-2-3891340472-517366518-3814225915-2521489525-3370387466-3004792485-3902319288\mxcrepro-97662ea6
+### wxc-exec exit=0

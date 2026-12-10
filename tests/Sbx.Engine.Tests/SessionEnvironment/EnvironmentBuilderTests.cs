@@ -27,8 +27,9 @@ public class EnvironmentBuilderTests
         Enumerate: [@"C:\"],
         network ?? new NetworkSpec.None(), Project, "cmd", new Dictionary<string, string>());
 
-    static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null) =>
-        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []);
+    static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null,
+        Workaround[]? workarounds = null) =>
+        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []) { Workarounds = workarounds ?? [] };
 
     static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
         IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null) =>
@@ -209,5 +210,114 @@ public class EnvironmentBuilderTests
         Assert.Contains("TOKEN", resolved.ToString());
         Assert.NotEmpty(log.Lines);
         Assert.DoesNotContain(secret, log.All);
+    }
+
+    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32", "SBX_WORKAROUND_HOOKS"];
+
+    [Theory]
+    [InlineData(new[] { Workaround.WaitNamedPipe }, "wait-named-pipe")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput }, "vs-unicode-output")]
+    [InlineData(new[] { Workaround.FindNamedPipe }, "find-named-pipe")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe }, "wait-named-pipe,vs-unicode-output")]
+    [InlineData(new[] { Workaround.VsCommonRegistry }, "vs-common-registry")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.VsCommonRegistry, Workaround.FindNamedPipe, Workaround.WaitNamedPipe }, "wait-named-pipe,find-named-pipe,vs-common-registry,vs-unicode-output")]
+    public void HookWorkaroundsLoadTheHookDllAndNameTheirHooks(Workaround[] on, string hooks)
+    {
+        var env = Build(Config(workarounds: on));
+
+        Assert.Equal("1", env["COR_ENABLE_PROFILING"]);
+        Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["COR_PROFILER"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\workaround-hooks.dll", env["COR_PROFILER_PATH_64"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x86\workaround-hooks.dll", env["COR_PROFILER_PATH_32"]);
+        Assert.Equal(hooks, env["SBX_WORKAROUND_HOOKS"]);
+    }
+
+    [Fact]
+    public void WithoutHookWorkaroundsSbxSetsNoHookVariables()
+    {
+        var logon = new Dictionary<string, string>(Logon, StringComparer.OrdinalIgnoreCase) { ["COR_PROFILER"] = "{from-logon}" };
+
+        var env = Build(Config(), logon: logon);
+
+        Assert.Equal("{from-logon}", env["COR_PROFILER"]);
+        foreach (string v in HookVariables.Where(v => v != "COR_PROFILER")) Assert.False(env.ContainsKey(v), v);
+    }
+
+    [Theory]
+    [InlineData("COR_ENABLE_PROFILING", Workaround.WaitNamedPipe)]
+    [InlineData("cor_profiler", Workaround.WaitNamedPipe)]
+    [InlineData("COR_PROFILER_PATH", Workaround.VsUnicodeOutput)]
+    [InlineData("COR_PROFILER_PATH_64", Workaround.VsUnicodeOutput)]
+    [InlineData("sbx_workaround_hooks", Workaround.WaitNamedPipe)]
+    public void HookWorkaroundsRefuseHookVariablesInTheConfig(string name, Workaround on)
+    {
+        var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [on]);
+
+        var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, _ => null, _ => null));
+
+        Assert.Contains(name, e.Message);
+    }
+
+    [Fact]
+    public void HookVariablesInTheConfigAreAllowedWithoutHookWorkarounds()
+    {
+        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}"), ["SBX_WORKAROUND_HOOKS"] = new EnvValue.Literal("x") });
+
+        var env = Build(config);
+
+        Assert.Equal("{mine}", env["COR_PROFILER"]);
+        Assert.Equal("x", env["SBX_WORKAROUND_HOOKS"]);
+    }
+
+    [Fact]
+    public void IntelZ7SetsBothIntelFlagVariablesWithoutTheHookDll()
+    {
+        var env = Build(Config(workarounds: [Workaround.IntelZ7]));
+
+        Assert.Equal("/Z7", env["__INTEL_POST_FFLAGS"]);
+        Assert.Equal("/Z7", env["__INTEL_POST_CFLAGS"]);
+        Assert.Equal(@"C:\tools\sbx\msbuild\sbx-intel-z7.targets", env["ForceImportAfterCppTargets"]);
+        foreach (string v in HookVariables) Assert.False(env.ContainsKey(v), v);
+    }
+
+    [Fact]
+    public void IntelZ7AppendsToAFlagVariableTheConfigSets()
+    {
+        var config = Config(env: new() { ["__intel_post_fflags"] = new EnvValue.Literal("/warn:all") }, workarounds: [Workaround.IntelZ7]);
+
+        var env = Build(config);
+
+        Assert.Equal("/warn:all /Z7", env["__INTEL_POST_FFLAGS"]);
+        Assert.Equal("/Z7", env["__INTEL_POST_CFLAGS"]);
+    }
+
+    [Fact]
+    public void WithoutIntelZ7SbxSetsNoIntelFlagVariables()
+    {
+        var env = Build(Config(workarounds: [Workaround.WaitNamedPipe]));
+
+        Assert.False(env.ContainsKey("__INTEL_POST_FFLAGS"));
+        Assert.False(env.ContainsKey("__INTEL_POST_CFLAGS"));
+        Assert.False(env.ContainsKey("ForceImportAfterCppTargets"));
+    }
+
+    [Theory]
+    [InlineData("ForceImportAfterCppTargets")]
+    [InlineData("forceimportaftercpptargets")]
+    public void IntelZ7RefusesAForcedImportInTheConfig(string name)
+    {
+        var config = Config(env: new() { [name] = new EnvValue.Literal(@"C:\mine.targets") }, workarounds: [Workaround.IntelZ7]);
+
+        var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, _ => null, _ => null));
+
+        Assert.Contains(name, e.Message);
+    }
+
+    [Fact]
+    public void AForcedImportInTheConfigIsAllowedWithoutIntelZ7()
+    {
+        var config = Config(env: new() { ["ForceImportAfterCppTargets"] = new EnvValue.Literal(@"C:\mine.targets") });
+
+        Assert.Equal(@"C:\mine.targets", Build(config)["ForceImportAfterCppTargets"]);
     }
 }

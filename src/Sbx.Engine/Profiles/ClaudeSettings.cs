@@ -4,13 +4,30 @@ using System.Text.Json.Nodes;
 namespace Sbx.Engine;
 
 /// <summary>
-/// The settings file each shell's <c>claude</c> passes with <c>--settings</c>: the sandbox tag in front of the user's own status
-/// line (spec, Claude Code status line). Claude Code's own <c>settings.json</c> is only read — it may be a host file.
+/// The settings file each shell's <c>claude</c> passes with <c>--settings</c>: the user's own status line with the sandbox tag
+/// at its end (spec, Claude Code status line). Claude Code's own <c>settings.json</c> is only read — it may be a host file.
 /// </summary>
 internal static class ClaudeSettings
 {
     /// <summary>Run by Claude Code through bash; reads the name at run time, so it's never parsed as shell code.</summary>
-    public const string TagCommand = "printf '(sbx:%s) ' \"$SBX_SANDBOX\"";
+    public const string TagCommand = "printf '[sbx:%s]' \"$SBX_SANDBOX\"";
+
+    /// <summary>The tag an sbx before the <c>[sbx:…]</c> format wrote into the user's own <c>settings.json</c>, in front of their command.</summary>
+    const string OldTagCommand = "printf '(sbx:%s) ' \"$SBX_SANDBOX\"";
+
+    /// <summary>
+    /// The user's command, then the tag, on its last line: <c>$( )</c> drops trailing line breaks, and the line breaks around
+    /// the command keep a trailing <c>#</c> comment in it from swallowing the <c>)</c>.
+    /// </summary>
+    static string Wrap(string command) => $"printf '%s [sbx:%s]' \"$(\n{command}\n)\" \"$SBX_SANDBOX\"";
+
+    /// <summary>The command without an old tag and the <c>;</c> after it; empty when nothing else is left.</summary>
+    static string WithoutOldTag(string command)
+    {
+        if (!command.StartsWith(OldTagCommand, StringComparison.Ordinal)) return command;
+        string rest = command[OldTagCommand.Length..].TrimStart();
+        return (rest.StartsWith(';') ? rest[1..] : rest).Trim();
+    }
 
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, IndentSize = 2 };
 
@@ -69,8 +86,10 @@ internal static class ClaudeSettings
             case null:
                 return TagAlone();
             case JsonObject user when user["command"] is JsonValue v && v.TryGetValue(out string? command):
+                string own = WithoutOldTag(command);
+                if (own.Length == 0) return TagAlone();
                 var line = (JsonObject)user.DeepClone();
-                if (!command.StartsWith(TagCommand, StringComparison.Ordinal)) line["command"] = $"{TagCommand}; {command}";
+                line["command"] = Wrap(own);
                 return line;
             default:
                 warn($"Claude status line: statusLine in {userSettings} has no string command; the tag alone");
