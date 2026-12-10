@@ -9,7 +9,7 @@ public interface IReleaseSource
     string? CurrentVersion { get; }
     /// <summary>The newest stable release when newer than <see cref="CurrentVersion"/>, else null.</summary>
     string? Latest(TimeSpan timeout);
-    /// <summary>Downloads the newest release (delta when possible), reporting percent; returns its version.</summary>
+    /// <summary>Downloads the newest release's full package, reporting percent; returns its version.</summary>
     string Download(Action<int> progress);
     /// <summary>Hands over to Velopack's updater: it waits for this process to exit, then swaps <c>current\</c>. Silent, no restart.</summary>
     void ApplyAfterExit();
