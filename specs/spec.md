@@ -172,7 +172,9 @@ Goal: Intel compilers keep their debug info in the sandbox — Debug builds of I
 
 - Gap: the PDB server (`mspdbsrv`, reached over local RPC) registers its endpoint in the container's namespace, and its clients don't find it ([analysis](vs-cpp-build/analysis.md), PDB server). `ifort` and `icl` write their compiler PDB through it: each file prints `error code 23 (returned by OpenValidateX) opening pdb`, waits out a timeout and loses its debug info; the build still reports success.
 - Does: sets `__INTEL_POST_FFLAGS=/Z7` and `__INTEL_POST_CFLAGS=/Z7` — options `ifort` / `icl` append to every command line ([Intel, Fortran](https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2024-2/supported-environment-variables.html); `icl` 2022.1 reads `__INTEL_POST_CFLAGS`, seen in the binary, not found documented). `/Z7` puts debug info in each `.obj`, which needs no PDB server; the linker still writes the program's PDB. When the config's `environment` sets either variable, sbx appends ` /Z7` to that value.
-- Notes: MSVC `cl` isn't covered — it writes its PDB itself unless `/FS` or `/MP` routes it through the server; `_CL_=/Z7` would drop `vc143.pdb`, which devenv's up-to-date check then misses (analysis, k2fem). Measured on k2fem's `k2fem2D` (`icl`, 93 files, rebuild): 91 errors → 0, 5.6 → 2.7 min.
+- Does, for MSBuild: sets `ForceImportAfterCppTargets` to `msbuild\sbx-intel-z7.targets` in the install folder, which every C++ project imports. Before compiling an Intel C++ project it switches a `ProgramDatabase` / `EditAndContinue` debug format to `OldStyle` (`/Z7`). Without it Intel's task still records the compiler PDB as an output of every file, finds it missing, and recompiles every file on every build.
+- Must not: run with another forced import — `ForceImportAfterCppTargets` in `environment` while `intel-z7` is on → start refused, naming the variable.
+- Notes: MSVC `cl` isn't covered — it writes its PDB itself unless `/FS` or `/MP` routes it through the server; `_CL_=/Z7` would drop `vc143.pdb`, which devenv's up-to-date check then misses (analysis, k2fem). Measured on k2fem's `k2fem2D` (`icl`, 93 files): rebuild 91 errors → 0, 5.6 → 2.2 min; no-change build 91 files recompiled (2.3 min) → 0 (2.4 s). The command line differs from the host's (`/Z7` vs the project's `/ZI`), so the first build after switching between host and sandbox recompiles. devenv still hands such a project to MSBuild on a no-change build, which compiles nothing.
 - Remove when: compilers reach the container's own `mspdbsrv`.
 
 ## Filesystem isolation
@@ -326,7 +328,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Prompt variables (see Shell prompt).
 - Hook workarounds on (`wait-named-pipe`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the hook DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
-- Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`.
+- Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 
 #### Shell prompt
 
