@@ -35,7 +35,7 @@ The TUI hands your terminal to the session, exactly like `sbx start`. When the s
 `+ New sandbox` walks three steps:
 
 1. Folder — the project folder; prefilled with the current folder.
-2. Config — use the folder's `.sandbox/config.json`, create a default one (as `sbx init`), or pick a config file elsewhere.
+2. Config — use the folder's `.sbx/config.json`, create a default one (as `sbx init`), or pick a config file elsewhere.
 3. Ready — shows shell, network, mount and env var counts. Start it now, or Edit settings first.
 
 The sandbox joins the list at its first start.
