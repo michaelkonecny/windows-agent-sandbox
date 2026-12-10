@@ -1,6 +1,6 @@
-"""Build the pipe hook DLL (src/pipefix) for x64 and x86 → artifacts/pipefix/{x64,x86}/sbx-pipefix.dll.
+"""Build the workaround-hooks DLL (src/pipefix) for x64 and x86 → artifacts/workaround-hooks/{x64,x86}/workaround-hooks.dll.
 
-Usage: python tools/build_pipefix.py [--out artifacts/pipefix]
+Usage: python tools/build_pipefix.py [--out artifacts/workaround-hooks]
 
 Phases: fetch (Detours and corprof.h at pinned versions, into artifacts/pipefix-src), stubs (profiler callback
 stubs generated from corprof.h), test (tests/pipefix/*_test.cpp, x64, must pass), detours (nmake, per architecture),
@@ -99,7 +99,7 @@ def compile_dll(arch: str, env: dict, lib: Path, out: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/W4", "/WX", "/std:c++17", "/LD", "/DUNICODE", "/D_UNICODE",
          f"/I{WORK}", f"/I{WORK / 'detours' / 'include'}", f"/Fo{obj}\\", str(SRC / "pipefix.cpp"),
-         "/link", f"/DEF:{SRC / 'pipefix.def'}", f"/OUT:{dest / 'sbx-pipefix.dll'}", f"/IMPLIB:{obj / 'sbx-pipefix.lib'}",
+         "/link", f"/DEF:{SRC / 'pipefix.def'}", f"/OUT:{dest / 'workaround-hooks.dll'}", f"/IMPLIB:{obj / 'workaround-hooks.lib'}",
          str(lib), "advapi32.lib"], env=env)
 
 
@@ -117,13 +117,13 @@ def notices(out: Path) -> None:
     detours_license = (WORK / "detours" / "LICENSE.md").read_text(encoding="utf-8")
     runtime_license = (WORK / "dotnet-runtime-LICENSE.TXT").read_text(encoding="utf-8")
     (out / "THIRD-PARTY-NOTICES.txt").write_text(
-        f"sbx-pipefix.dll includes Microsoft Detours ({DETOURS_REPO}, commit {DETOURS_COMMIT}):\n\n{detours_license}\n\n"
+        f"workaround-hooks.dll includes Microsoft Detours ({DETOURS_REPO}, commit {DETOURS_COMMIT}):\n\n{detours_license}\n\n"
         f"and is built against corprof.h from .NET Runtime (v8.0.0):\n\n{runtime_license}\n", encoding="utf-8")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", default=str(REPO / "artifacts" / "pipefix"))
+    ap.add_argument("--out", default=str(REPO / "artifacts" / "workaround-hooks"))
     out = Path(ap.parse_args().out).resolve()
     WORK.mkdir(parents=True, exist_ok=True)
 

@@ -1,4 +1,4 @@
-LIBRARY sbx-pipefix
+LIBRARY workaround-hooks
 EXPORTS
     DllGetClassObject PRIVATE
     DllCanUnloadNow PRIVATE
