@@ -28,7 +28,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 A sandbox is a project folder plus its config file. Each `sbx start` opens a session — a container running the configured shell. Every sandbox has a sandbox profile: a folder sbx creates, laid out like a Windows user profile and used as the sandbox's `USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA` and `TEMP`. It holds tool settings, logins made inside the sandbox, `git config --global` and package caches, persists across sessions, and isn't shared with other sandboxes or the host.
 
 1. Install (one-time, unprivileged) — `sbx-win-Setup.exe`; its install hook runs the install step: the Git bundle's post-install step (see Shell), platform check (see Platform requirements), shell check. `sbx start` and the TUI run the step when it's pending ([distribution](distribution/spec.md), Install step on first use).
-2. Init — `sbx init` scaffolds `.sandbox/config.json`: the project folder mounted `rw`, shell `git-bash`, network `none`. The user edits it.
+2. Init — `sbx init` scaffolds `.sbx/config.json`: the project folder mounted `rw`, shell `git-bash`, network `none`. The user edits it.
 3. Start — `sbx start` in a project folder: on a sandbox's first start, add it to sbx's history (folder, config path, profile, last start) and create its sandbox profile; then run the start checks (see Start checks) and launch a session on the caller's console. The user runs agents and tools from that shell.
 4. Stop — `sbx stop` ends every session of the sandbox.
 5. Remove — `sbx rm` stops the sandbox's sessions, deletes its sandbox profile and history entry.
@@ -49,7 +49,7 @@ A session keeps the name it started with; adding or removing other sandboxes cha
 
 ## Configuration
 
-Project-local JSON file, `.sandbox/config.json` in the project folder, or any file passed as `--config`. Devcontainer-inspired.
+Project-local JSON file, `.sbx/config.json` in the project folder, or any file passed as `--config`. Devcontainer-inspired.
 
 ```json
 {
@@ -134,7 +134,7 @@ The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL]
 A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
 - Its mounts, at their real paths, per `mode`.
 - Its sandbox profile, read-write.
-- `<project>\.sandbox\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
+- `<project>\.sbx\`, read-only, even inside a `rw` mount — the sandbox can't edit, replace or rename its own config.
 - Read-only defaults: `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` — the trees Windows' own ACLs open to every AppContainer (full list of what Windows opens: [appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 - sbx's install folder (sbx itself, the Git bundle), read-only — each session's first step runs sbx inside the container (see Session start sequence).
 - Listing: the names directly inside each folder on the path to a grant (`C:\`, `C:\Users`, `~`, …), but nothing below folders off that path. Needed so `cmd` runs programs by absolute path, Tab completion works, and MSBuild can resolve short paths (S2, S3).
@@ -174,7 +174,7 @@ Never granted: the host's `~\.claude` (hooks and settings there run outside the 
 ### CLI (engine)
 
 ```
-sbx init [path]                      # scaffolds .sandbox/config.json in [path] (default: current dir)
+sbx init [path]                      # scaffolds .sbx/config.json in [path] (default: current dir)
 sbx start [path] [--config file]     # opens a session; creates the sandbox on its first start
 sbx stop [path] [--config file]      # ends every session of the sandbox
 sbx status [path] [--config file]    # sandbox details; when running, per session: sbx start PID, container PID, proxy port
@@ -186,7 +186,7 @@ sbx update                           # installs the newest release (see distribu
 
 Hidden — not in `--help` or the docs, for dev builds and the test zip ([distribution](distribution/spec.md), Hidden commands): `sbx install` (the install step), `sbx uninstall` (`sbx rm --all` + sbx's data folder).
 
-Addressing: a sandbox is its project folder (`[path]`, default the current dir) plus its config file (`--config`, default `<path>\.sandbox\config.json`). The CLI never addresses sandboxes by name.
+Addressing: a sandbox is its project folder (`[path]`, default the current dir) plus its config file (`--config`, default `<path>\.sbx\config.json`). The CLI never addresses sandboxes by name.
 
 `sbx start` with non-console stdin (pipe or file) gives it to the shell and exits with the shell's exit code — scriptable and system-testable.
 
@@ -263,7 +263,7 @@ How the engine builds each session. Module boundaries and contracts: `specs/arch
 
 One MXC `ContainerRequest` per session, tier `BaseContainer` required (refuse anything else):
 - UI enabled (`UiPolicy.Disable = false`) — else console programs fail with 0xC0000142 (S1).
-- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip ancestors inside another grant (the project folder holds the `.sandbox\` grant; denying its other subfolders would cut the project mount). Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`), folders inside the read-only default trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell), and `C:\ProgramData` (left listable in every tested run). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
+- Filesystem: grants per Filesystem isolation. Listing: `EnumeratePaths = [C:\]` plus `DeniedPaths` for every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant — computed at each start. Skip ancestors inside another grant (the project folder holds the `.sbx\` grant; denying its other subfolders would cut the project mount). Skip junctions (denying `C:\Documents and Settings` denies `C:\Users`), folders inside the read-only default trees (denying `C:\Program Files\WindowsPowerShell` breaks Windows PowerShell), and `C:\ProgramData` (left listable in every tested run). Costs ~1.3 ms per deny at launch (spikes, Narrower list grant).
 - Network per Network isolation. Proxied presets also need `Ingress.Default = Allow` and `Ingress.HostLoopback = Allow` (SDK requirement for an identity-less proxy) and no egress allow rules.
 - Working directory: the project folder.
 - No timeout.

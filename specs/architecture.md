@@ -155,7 +155,7 @@ Role: compute the sibling denies that narrow folder listing.
 
 Role: turn a resolved config into a container spec.
 
-- Holds: grants (mounts, sandbox profile rw, `.sandbox\` ro, read-only defaults, install folder ro), listing (`C:\` + ListingDenies' result), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
+- Holds: grants (mounts, sandbox profile rw, `.sbx\` ro, read-only defaults, install folder ro), listing (`C:\` + ListingDenies' result), network (none / proxy at a port / all), UI enabled, working directory, the container init command line wrapping the shell's.
 - Notes: also answers "is this path readable in the container" for SessionEnvironment's `PATH` filter. No MXC types.
 - Depends on: Config, ListingDenies, Shells, Bundle.
 
@@ -260,7 +260,7 @@ Goal: a Git for Windows that runs inside the container, for every shell — git-
 Shared types (`Sbx.Engine`):
 
 ```csharp
-public sealed record SandboxRef(string ProjectFolder, string? ConfigPath);   // ConfigPath null = <folder>\.sandbox\config.json
+public sealed record SandboxRef(string ProjectFolder, string? ConfigPath);   // ConfigPath null = <folder>\.sbx\config.json
 public enum MountMode { ReadOnly, ReadWrite }
 public sealed record Mount(string Source, MountMode Mode, string? ProfileTarget); // ProfileTarget relative to the profile
 public enum ShellKind { GitBash, Cmd, PowerShell, Pwsh }

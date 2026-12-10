@@ -117,15 +117,15 @@ Three steps: folder, config, ready. Nothing joins the list until the first start
 └────────────────────────────────────────────────────────────────┘
 ```
 
-#### 2a. Config — folder has no `.sandbox/config.json`
+#### 2a. Config — folder has no `.sbx/config.json`
 
-Initialize writes `.sandbox/config.json` with `sbx init`'s defaults right away; going back later leaves it in place, as `sbx init` would.
+Initialize writes `.sbx/config.json` with `sbx init`'s defaults right away; going back later leaves it in place, as `sbx init` would.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  New sandbox — Config                                      2/3 │
 │                                                                │
-│  No .sandbox/config.json in C:\code\my-project                 │
+│  No .sbx/config.json in C:\code\my-project                     │
 │                                                                │
 │   [ Initialize a new config ]                                  │
 │   [ Use a config from another path ]                           │
@@ -134,13 +134,13 @@ Initialize writes `.sandbox/config.json` with `sbx init`'s defaults right away; 
 └────────────────────────────────────────────────────────────────┘
 ```
 
-#### 2b. Config — folder has `.sandbox/config.json`
+#### 2b. Config — folder has `.sbx/config.json`
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
 │  New sandbox — Config                                      2/3 │
 │                                                                │
-│  Found C:\code\my-project\.sandbox\config.json                 │
+│  Found C:\code\my-project\.sbx\config.json                     │
 │                                                                │
 │   [ Use this one ]                                             │
 │   [ Choose a different path ]                                  │
@@ -176,7 +176,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 │  New sandbox — Ready                                       3/3 │
 │                                                                │
 │  Folder  C:\code\my-project                                    │
-│  Config  C:\code\my-project\.sandbox\config.json               │
+│  Config  C:\code\my-project\.sbx\config.json                   │
 │          git-bash — Git Bash · none · 1 mount · 2 env vars     │
 │                                                                │
 │   [ Start ]          start it now; adds it to the list         │
@@ -204,7 +204,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 │                                                                │
 │  Sandbox                                                       │
 │    Folder   C:\code\my-project                                 │
-│    Config   C:\code\my-project\.sandbox\config.json            │
+│    Config   C:\code\my-project\.sbx\config.json                │
 │    Profile  240 MB                                             │
 │                                                                │
 │  Sessions                                                      │
