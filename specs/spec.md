@@ -148,6 +148,15 @@ Goal: Visual Studio C++ builds in the sandbox don't crash `link.exe` when an inc
 - Notes: needs a .NET Framework parent — devenv's MSBuild; only MSBuild's C++ tasks set the variable in VS 2022. Tool messages reach the IDE in the console code page instead of UTF-16.
 - Remove when: `link` restarts with a valid output handle, or MXC stops enforcing strict handle checks.
 
+#### `intel-z7`
+
+Goal: Intel compilers keep their debug info in the sandbox — Debug builds of Intel Fortran (`ifort`) and Intel C++ Classic (`icl`) projects.
+
+- Gap: the PDB server (`mspdbsrv`, reached over local RPC) registers its endpoint in the container's namespace, and its clients don't find it ([analysis](vs-cpp-build/analysis.md), PDB server). `ifort` and `icl` write their compiler PDB through it: each file prints `error code 23 (returned by OpenValidateX) opening pdb`, waits out a timeout and loses its debug info; the build still reports success.
+- Does: sets `__INTEL_POST_FFLAGS=/Z7` and `__INTEL_POST_CFLAGS=/Z7` — options `ifort` / `icl` append to every command line ([Intel, Fortran](https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2024-2/supported-environment-variables.html); `icl` 2022.1 reads `__INTEL_POST_CFLAGS`, seen in the binary, not found documented). `/Z7` puts debug info in each `.obj`, which needs no PDB server; the linker still writes the program's PDB. When the config's `environment` sets either variable, sbx appends ` /Z7` to that value.
+- Notes: MSVC `cl` isn't covered — it writes its PDB itself unless `/FS` or `/MP` routes it through the server; `_CL_=/Z7` would drop `vc143.pdb`, which devenv's up-to-date check then misses (analysis, k2fem). Measured on k2fem's `k2fem2D` (`icl`, 93 files, rebuild): 91 errors → 0, 5.6 → 2.7 min.
+- Remove when: compilers reach the container's own `mspdbsrv`.
+
 ## Filesystem isolation
 
 A grant is a path the container may read (`ro`) or read and write (`rw`). A session's container can access:
@@ -299,6 +308,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Prompt variables (see Shell prompt).
 - Hook workarounds on (`wait-named-pipe`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the hook DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
+- Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`.
 
 #### Shell prompt
 
