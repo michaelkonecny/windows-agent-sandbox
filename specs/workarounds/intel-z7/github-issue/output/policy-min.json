@@ -2,7 +2,7 @@
     "version":  "1.0.0",
     "containment":  "process",
     "process":  {
-                    "timeout":  120000,
+                    "timeout":  600000,
                     "inheritDefaultEnv":  true,
                     "env":  [
 

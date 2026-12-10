@@ -2,7 +2,7 @@
     "version":  "1.0.0",
     "containment":  "process",
     "process":  {
-                    "timeout":  120000,
+                    "timeout":  600000,
                     "inheritDefaultEnv":  true,
                     "env":  [
                                 "VCVARS=C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat"
@@ -24,14 +24,9 @@
                       "enabled":  false
                   },
     "processContainer":  {
-                             "filesystem":  {
-                                                "enumeratePaths":  [
-                                                                       "C:\\"
-                                                                   ]
-                                            },
                              "captureDenials":  {
-                                                    "outputPath":  "C:\\mxc-pipe-repro\\out\\denials-msvc-block.json",
-                                                    "mode":  "block"
+                                                    "outputPath":  "C:\\mxc-pipe-repro\\out\\denials-allow-hostserver.json",
+                                                    "mode":  "allow"
                                                 }
                          }
 }

@@ -5,9 +5,21 @@ operable program or batch file.
 cl /Zi      exit=0
 t.cpp
 cl /Zi /FS  exit=0
+t.cpp
+u.cpp
+cl /Zi /MP2 exit=0
+cl /Z7 /MP2 exit=0
+cl /Z7 /FS  exit=0
 ### container (policy-msvc.json)
 cl /Zi      exit=0
 t.cpp
 t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
 cl /Zi /FS  exit=2
+t.cpp
+u.cpp
+u.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /MP2 exit=2
+cl /Z7 /MP2 exit=0
+cl /Z7 /FS  exit=0
 ### wxc-exec exit=0
