@@ -20,18 +20,18 @@ Measured on one machine: Windows 11 Pro N 26H2, build 26300.10248; MXC v1.2.0 (`
 | same under `captureDenials` `allow` → not an access denial | measured | `output/pipe-win32-allow.txt` |
 | plain AppContainer refuses plain-name `CreateNamedPipe` (err 5) → the redirect is MXC's | measured | `output/appcontainer-plain.txt` |
 | in container, `Directory.GetFiles(@"\\.\pipe\", name)` finds 0 for the container's own pipe; the full listing shows it as `Sessions\1\AppContainerNamedObjects\<SID>\<name>` | measured | `output/pipe-win32.txt` |
-| VS ServiceHub's client searches for its controller pipe that way, so devenv's ServiceHub packages fail | measured through our own launcher, not bare `wxc-exec` | [`find-named-pipe`](../../find-named-pipe/spec.md), [results](../../vs-cpp-build/experiment-pipe-hook/results.md) |
+| VS ServiceHub's client searches for its controller pipe that way, so devenv's ServiceHub packages fail | measured through our own launcher, not bare `wxc-exec` | [`find-named-pipe`](../../find-named-pipe/spec.md), [results](../../evidence/vs-cpp-build/experiment-pipe-hook/results.md) |
 | .NET Framework `NamedPipeClientStream.Connect` calls `WaitNamedPipe` before `CreateFile`, loops on file-not-found | read in source | [referencesource Pipe.cs](https://github.com/microsoft/referencesource/blob/b31308b03e8bd5bf779fb80fda71f31eb959fe0b/System.Core/System/IO/Pipes/Pipe.cs#L1187-L1192) |
 | .NET Framework client times out in container; .NET 10 client connects (it calls `CreateFile` first) | measured | `output/pipe-dotnet.txt`, `output/pipe-dotnet-core.txt`, [runtime source](https://github.com/dotnet/runtime/blob/ddbb71229ce0fac35d2bc4b2ce519b99d52c53fa/src/libraries/System.IO.Pipes/src/System/IO/Pipes/NamedPipeClientStream.Windows.cs#L113-L136) |
 | MSBuild's node client calls `NamedPipeClientStream.Connect(timeout)` | read in source (MSBuild `main`, not the 17.1 tag) | [NodeProviderOutOfProcBase.cs](https://github.com/dotnet/msbuild/blob/a0a69c872f71bf40bfc2018f140d59de2edb672d/src/Build/BackEnd/Components/Communications/NodeProviderOutOfProcBase.cs#L958-L960) |
 | MSBuild's node server grants only the token owner | read in source (MSBuild `main`) | [NodeEndpointOutOfProcBase.cs](https://github.com/dotnet/msbuild/blob/d6f18e4cf3fcd24aa70b59d4d5782ff6fbdb17d3/src/Framework/BackEnd/NodeEndpointOutOfProcBase.cs#L236-L246) |
 | with MSBuild's node DACL, a same-process client gets `UnauthorizedAccessException` in the container — .NET Framework with `LOCAL\`, .NET 10 with either name; host connects | measured | `output/pipe-dotnet.txt`, `output/pipe-dotnet-core.txt` |
 | same denial in a plain AppContainer → Windows' AppContainer access check, not MXC | measured | `output/appcontainer-plain.txt` |
-| `MSBuild.exe /m` and `devenv.com` C++ builds hang | measured through our own launcher, not bare `wxc-exec`; MXC SDK 1.1.0 or 1.2.0 | [analysis](../../vs-cpp-build/analysis.md) |
-| with the wait fixed (hook), `msbuild /m` is denied at the node DACL | measured through our own launcher | [results](../../vs-cpp-build/experiment-pipe-hook/results.md) |
+| `MSBuild.exe /m` and `devenv.com` C++ builds hang | measured through our own launcher, not bare `wxc-exec`; MXC SDK 1.1.0 or 1.2.0 | [analysis](../../evidence/vs-cpp-build/analysis.md) |
+| with the wait fixed (hook), `msbuild /m` is denied at the node DACL | measured through our own launcher | [results](../../evidence/vs-cpp-build/experiment-pipe-hook/results.md) |
 | #1706's `dotnet build` failure and dotnet/msbuild#15044 (`Access to the path is denied`) are the node-DACL denial | inferred: matching message, .NET client passes the wait; `dotnet build` not run | — |
 
-Corrections to the [source analysis](../../vs-cpp-build/analysis.md):
+Corrections to the [source analysis](../../evidence/vs-cpp-build/analysis.md):
 - Its ".NET Framework calls `WaitNamedPipe` first" is now read in source. Modern .NET doesn't.
 
 ## Files

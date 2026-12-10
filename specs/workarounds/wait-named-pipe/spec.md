@@ -2,11 +2,11 @@
 
 Goal: .NET Framework named-pipe connects work in the sandbox — `msbuild /m`, devenv's MSBuild nodes.
 
-Listed in [spec](../../spec.md), Workarounds. Evidence: [experiment-pipe-hook results](../../vs-cpp-build/experiment-pipe-hook/results.md).
+Listed in [spec](../../spec.md), Workarounds. Evidence: [experiment-pipe-hook results](../evidence/vs-cpp-build/experiment-pipe-hook/results.md).
 
 ## What it fixes
 
-- Gap 1: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](../../vs-cpp-build/analysis.md), Named pipes). A .NET Framework client (`NamedPipeClientStream.Connect`) waits first and never gets to open the pipe — `msbuild /m` hangs waiting for its nodes.
+- Gap 1: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](../evidence/vs-cpp-build/analysis.md), Named pipes). A .NET Framework client (`NamedPipeClientStream.Connect`) waits first and never gets to open the pipe — `msbuild /m` hangs waiting for its nodes.
 - Gap 2: MSBuild's node pipes carry a DACL (the pipe's access list) granting only the user. An AppContainer client's access check also needs its container SID (the security ID every process of one sandbox shares), so the open is denied.
 - Remove when: `WaitNamedPipe` resolves names in process containers as `CreateNamedPipe` does, and the container SID is granted with the user.
 

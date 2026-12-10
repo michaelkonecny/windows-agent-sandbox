@@ -2,7 +2,7 @@
 
 Goal: Visual Studio C++ builds in the sandbox don't crash `link.exe` when an incremental link falls back to a full link.
 
-Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: `link.exe` crash.
+Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../evidence/vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: `link.exe` crash.
 
 ## What it fixes
 

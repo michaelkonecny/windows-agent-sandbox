@@ -2,11 +2,11 @@
 
 Goal: Intel compilers keep their debug info in the sandbox, and their projects build incrementally — Debug builds of Intel Fortran (`ifort`) and Intel C++ Classic (`icl`) projects.
 
-Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
+Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../evidence/vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
 
 ## What it fixes
 
-- Gap: the PDB server (`mspdbsrv`, which writes compiler PDBs for several compiler processes, reached over local RPC) registers its endpoint in the container's namespace, and its clients don't find it ([analysis](../../vs-cpp-build/analysis.md), PDB server).
+- Gap: the PDB server (`mspdbsrv`, which writes compiler PDBs for several compiler processes, reached over local RPC) registers its endpoint in the container's namespace, and its clients don't find it ([analysis](../evidence/vs-cpp-build/analysis.md), PDB server).
 - Symptom 1: `ifort` and `icl` write their compiler PDB through it — each file prints `error code 23 (returned by OpenValidateX) opening pdb`, waits out a timeout and loses its debug info; the build still reports success.
 - Symptom 2: the compiler PDB (`vc143.pdb`) is never written, but Intel's MSBuild task records it as an output of every file, finds it missing and recompiles every file on every build.
 - Remove when: compilers reach the container's own `mspdbsrv`.

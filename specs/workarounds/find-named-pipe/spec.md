@@ -2,7 +2,7 @@
 
 Goal: a .NET Framework process that checks for a pipe by searching the pipe file system finds its own container's pipes — devenv's ServiceHub, and the packages that need it.
 
-Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
+Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../evidence/vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
 
 ## What it fixes
 

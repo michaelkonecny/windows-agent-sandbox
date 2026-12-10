@@ -32,9 +32,9 @@ Measured on one machine: Windows 11 Pro N 26H2, build 26300.10248; MXC v1.2.0 (`
 | `enumeratePaths` isn't needed for `cmd` / `vcvars64.bat` / `cl` | measured ad hoc; repro policy now omits it | `output/policy-msvc.json` |
 | same C1902 in a plain AppContainer | not tested | — |
 | MSBuild `UseMultiToolTask=true` adds `/FS` for `/Zi` / `/ZI` | read in VS 17.1's `Microsoft.CppCommon.targets` (`ForceSynchronousPDBWrites`) | — |
-| MSBuild `UseMultiToolTask=true`, `CL=/MP` + `_CL_=/Z7` | measured through our own launcher, not bare `wxc-exec` | [analysis](../../vs-cpp-build/analysis.md) |
+| MSBuild `UseMultiToolTask=true`, `CL=/MP` + `_CL_=/Z7` | measured through our own launcher, not bare `wxc-exec` | [analysis](../../evidence/vs-cpp-build/analysis.md) |
 
-Corrections to the [source analysis](../../vs-cpp-build/analysis.md) (section "PDB server"):
+Corrections to the [source analysis](../../evidence/vs-cpp-build/analysis.md) (section "PDB server"):
 - Its "`cl`'s client looks elsewhere (inferred)" is wrong as stated. With both servers up, `cl` calls neither. The lookup most likely finds the container's endpoint, and the exchange with that server fails.
 - Its "same shape as the pipes" holds only in outcome. A generic `ncalrpc` client in the container does find the container's endpoint, so the miss is specific to `mspdb140.dll` / `mspdbsrv.exe`, not to RPC in general.
 

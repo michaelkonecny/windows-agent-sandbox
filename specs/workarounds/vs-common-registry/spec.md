@@ -2,7 +2,7 @@
 
 Goal: devenv's sign-in packages load in the sandbox without registry access to the user's Visual Studio account state.
 
-Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
+Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../evidence/vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: k2fem.sln.
 
 ## What it fixes
 

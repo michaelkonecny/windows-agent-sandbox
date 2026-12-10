@@ -1,6 +1,6 @@
 # AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
 
-Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fem\k2fem.sln` inside a sandbox. Result: it builds — see `specs/vs-cpp-build/analysis.md`, k2fem.
+Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fem\k2fem.sln` inside a sandbox. Result: it builds — see `specs/workarounds/evidence/vs-cpp-build/analysis.md`, k2fem.
 
 - Kept the k2fem repo clean: sandbox config and scripts live in `poc/k2fem/` (gitignored here), passed with `sbx start --config`; `.` is still the k2fem folder. Sandbox profile `p\5c2a371558`.
 - Deleted a `logs/` folder I had created in k2fem (not gitignored there); logs now go to `%TEMP%`.
@@ -14,7 +14,7 @@ Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fe
 
 # AFK log — 2026-12-09, 2 h window (VS C++ solution in a sandbox)
 
-Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, analyse how to make it buildable. Result: `specs/vs-cpp-build/analysis.md`.
+Branch: `mxc`. Task: sample VS C++ `.sln` + sandbox config, build it inside, analyse how to make it buildable. Result: `specs/workarounds/evidence/vs-cpp-build/analysis.md`.
 
 - Sample in `poc/vs-cpp-sln/` (gitignored, local only) — lib + exe, v143, x64; VS 2022 Community as you asked. Not in a tracked folder because `poc/` is where spikes live.
 - Sample has an empty `Directory.Build.props`: the sbx repo root's .NET one would otherwise be found by MSBuild's upward search (and can't be read in the sandbox).
