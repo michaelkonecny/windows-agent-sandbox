@@ -164,7 +164,7 @@ Through the proxy — `claude-api-only`:
 - E9. Invalid JSON → `ConfigException` with the position.
 - E10. Unknown keys → ignored.
 - E11. `ConfigDocument`: change shell and network, add and remove a mount and a variable, save → 2-space indent, unknown keys kept, reload equals the edited values.
-- E80. `workarounds`: `["wait-named-pipe"]` → parsed; omitted → empty; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
+- E80. `workarounds`: `["wait-named-pipe", "vs-unicode-output"]` → both parsed; omitted → empty; duplicates → once; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
 
 ### Profiles
 
@@ -242,8 +242,8 @@ Through the proxy — `claude-api-only`:
 - E74. `SBX_SANDBOX` = the given sandbox name, every shell. cmd: `PROMPT` = tag + logon `PROMPT`, or + `$P$G` when unset; a `$` in the name doubled. git-bash: `PROMPT_COMMAND` set, referencing `SBX_SANDBOX`, not the name itself. powershell, pwsh: no prompt variable. The config's `environment` overrides each.
 - E47. `environment`: string as is; `file` content trimmed; `env` from the session host's environment; missing file, unset variable or empty value → `StartRefused` naming the variable and its source.
 - E48. `ResolvedEnvironment.ToString()` and every log line name variables only — a known secret value never appears in captured log output.
-- E81. Workaround `wait-named-pipe` on → `COR_ENABLE_PROFILING=1`, `COR_PROFILER` = the DLL's CLSID, `COR_PROFILER_PATH_64` / `_32` = the install folder's `pipefix\x64` / `pipefix\x86\sbx-pipefix.dll`. Off → none of them set by sbx (a logon value passes through).
-- E82. Workaround `wait-named-pipe` on and the config's `environment` sets `COR_ENABLE_PROFILING` or any `COR_PROFILER*` (case ignored) → `StartRefused` naming the variable. Off → allowed.
+- E81. A hook workaround on → `COR_ENABLE_PROFILING=1`, `COR_PROFILER` = the DLL's CLSID, `COR_PROFILER_PATH_64` / `_32` = the install folder's `pipefix\x64` / `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the ones on, in the listed order (`wait-named-pipe`, `vs-unicode-output`, `wait-named-pipe,vs-unicode-output`). None on → none of them set by sbx (a logon value passes through).
+- E82. A hook workaround on and the config's `environment` sets `COR_ENABLE_PROFILING`, any `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` (case ignored) → `StartRefused` naming the variable. None on → allowed.
 
 ### ContainerLauncher
 

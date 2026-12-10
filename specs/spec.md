@@ -115,17 +115,38 @@ Give tokens through a source, never as a string — the config file is readable 
 
 ### Workarounds (experimental)
 
-`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes the gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
+`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
 
-- `wait-named-pipe` — makes `.NET Framework` named-pipe connects work in the sandbox (`msbuild /m`, devenv's MSBuild nodes). Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). sbx loads its pipe hook DLL (`pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder) into every .NET Framework process as a CLR profiler. Only in AppContainer processes, the DLL:
-  - retries such waits as `\\.\pipe\LOCAL\<name>`;
-  - adds an allow entry (read/write) for the process's own AppContainer SID to the DACL of every pipe it creates with an explicit DACL. Second gap: MSBuild's node pipes grant only the user, and an AppContainer client must also be granted through its container SID. Only the same container gains access — other sandboxes have other SIDs, host processes are checked against the user entries as before.
-  - removes `VS_UNICODE_OUTPUT` from the environment of every process it starts. Third gap: MXC turns on strict handle checking in the container (using an invalid handle raises `STATUS_INVALID_HANDLE` instead of returning an error). Inside Visual Studio, MSBuild's C++ tasks hand `cl` / `link` an output pipe handle in `VS_UNICODE_OUTPUT`; when an incremental link falls back to a full link, `link` restarts itself and the child gets the variable but not a usable handle. On the host that is ignored; in the container it raises, `link`'s exception filter prints through the same handle, recurses and dies with `0xC0000005` (`MSB6006`). Without the variable, the tools write to stdout, which MSBuild captures as in a command-line build. Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: `link.exe` crash.
-
-  Session variables: see Session environment.
 - An unknown name → one-line warning, ignored.
 - `workarounds` not a list of strings → config error.
-- `wait-named-pipe` with any `COR_ENABLE_PROFILING` or `COR_PROFILER*` variable in `environment` → start refused, naming the variable: a process loads only one profiler.
+
+#### Hook DLL
+
+Role: carries the API hooks of the workarounds below; one DLL, each hook switched on by its own workaround.
+
+- Holds: `pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder, built from `src/pipefix` (Detours, MIT; notice in `pipefix\THIRD-PARTY-NOTICES.txt`).
+- Loading: as a CLR profiler, into every .NET Framework process of the session, when any hook workaround is on. Session variables: see Session environment.
+- Hooks: only those `SBX_PIPEFIX_HOOKS` names, and only in AppContainer processes; elsewhere the DLL loads and does nothing.
+- Must not: run with another profiler — any `COR_ENABLE_PROFILING`, `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` in `environment` while a hook workaround is on → start refused, naming the variable.
+- Notes: loading a DLL through `COR_PROFILER` is MITRE ATT&CK T1574.012; the CLR logs event 1022 per profiled process. Only .NET Framework processes load it — native tools are reached only through what the hooks change in their parents.
+
+#### `wait-named-pipe`
+
+Goal: .NET Framework named-pipe connects work in the sandbox — `msbuild /m`, devenv's MSBuild nodes.
+
+- Gap: `WaitNamedPipe` looks for `\\.\pipe\<name>` outside the container's namespace, where `CreateNamedPipe` put it ([analysis](vs-cpp-build/analysis.md), Named pipes). Second gap behind it: MSBuild's node pipes grant only the user; an AppContainer client also needs its container SID.
+- Hooks: `kernelbase!WaitNamedPipeW` — retries a plain `\\.\pipe\<name>` as `\\.\pipe\LOCAL\<name>`, the original name when that isn't found. `kernelbase!CreateNamedPipeW` — adds a read/write allow entry for the creating process's own container SID to an explicit DACL.
+- Notes: only the same container gains access — other sandboxes have other SIDs; host processes are checked against the user entries as before.
+- Remove when: `WaitNamedPipe` resolves names in process containers as `CreateNamedPipe` does, and the container SID is granted with the user.
+
+#### `vs-unicode-output`
+
+Goal: Visual Studio C++ builds in the sandbox don't crash `link.exe` when an incremental link falls back to a full link.
+
+- Gap: MXC turns on strict handle checking in the container — using an invalid handle raises `STATUS_INVALID_HANDLE` instead of returning an error. Inside Visual Studio, MSBuild's C++ tasks hand `cl` / `link` an output pipe handle in `VS_UNICODE_OUTPUT`; `link`'s restart for a full link leaves the child with the variable but not a usable handle. On the host that's ignored; in the container it raises, `link`'s exception filter prints through the same handle, recurses and dies with `0xC0000005` (`MSB6006`). Evidence: [results](vs-cpp-build/experiment-pipe-hook/results.md), Follow-up: `link.exe` crash.
+- Hooks: `kernelbase!CreateProcessW` — removes `VS_UNICODE_OUTPUT` from the child's environment (the given Unicode block, or the process's own when none is given). The tools then write to stdout, which MSBuild captures as in a command-line build.
+- Notes: needs a .NET Framework parent — devenv's MSBuild; only MSBuild's C++ tasks set the variable in VS 2022. Tool messages reach the IDE in the console code page instead of UTF-16.
+- Remove when: `link` restarts with a valid output handle, or MXC stops enforcing strict handle checks.
 
 ## Filesystem isolation
 
@@ -276,7 +297,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
-- Workaround `wait-named-pipe` (see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`. Off: sbx sets none of them.
+- Hook workarounds on (`wait-named-pipe`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the hook DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
 
 #### Shell prompt
