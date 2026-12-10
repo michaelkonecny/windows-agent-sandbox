@@ -28,6 +28,7 @@ Measured on one machine: Windows 11 Pro N 26H2, build 26300.10248; MXC v1.2.0 (`
 | `cl`'s lookup prefers the container's endpoint, falls back to the global one | inferred from the two rows above | — |
 | `captureDenials` doesn't record ALPC/RPC port access | measured: `allow` vs `block` flips the outcome, no log names an RPC/ALPC/pipe/`mspdb` object | `output/cl-fs-hostserver.txt` (log summaries; logs not committed: they hold the user SID) |
 | why `cl` and a container `mspdbsrv` don't talk | unknown; candidates from imports only (`mspdbsrv`: `RpcImpersonateClient`, `EqualSid`, …; `mspdb140`: `LookupAccountSidW`, …) | `dumpbin /imports` |
+| `ui.disable: false` needed by `cl` itself, not only by PowerShell | measured | `output/manual-steps.txt` |
 | `enumeratePaths` isn't needed for `cmd` / `vcvars64.bat` / `cl` | measured ad hoc; repro policy now omits it | `output/policy-msvc.json` |
 | same C1902 in a plain AppContainer | not tested | — |
 | MSBuild `UseMultiToolTask=true` adds `/FS` for `/Zi` / `/ZI` | read in VS 17.1's `Microsoft.CppCommon.targets` (`ForceSynchronousPDBWrites`) | — |
@@ -40,7 +41,7 @@ Corrections to the [source analysis](../../vs-cpp-build/analysis.md) (section "P
 Corrections to earlier drafts of the comment:
 - `mspdb140.dll` imports no event APIs (only `CreateMutexW`); our probe doesn't call `RpcStringBindingComposeW`.
 - "`cl` resolves the endpoint in the global `\RPC Control`" was an inference that `cl-fs-both` contradicts.
-- `enumeratePaths` isn't needed.
+- `enumeratePaths` isn't needed; `ui.disable: false` is, for `cl` too.
 
 ## Files
 
@@ -56,6 +57,6 @@ powershell -ExecutionPolicy Bypass -File run.ps1 -WxcExec <path>\wxc-exec.exe -V
 - `cl-fs.cmd` — Role: `cl /Zi`, `/Zi /FS`, `/Zi /MP2`, `/Z7 /MP2`, `/Z7 /FS`.
 - `cl-fs-log.cmd` — Role: `/Zi /FS` against a running server, calls-in counter before and after.
 
-The policy needs `ui.disable: false` for the PowerShell probes (else `powershell.exe` fails with `STATUS_DLL_INIT_FAILED`). MXC 1.2.0 creates the AppContainer temp folder itself; the scripts no longer do.
+The policy needs `ui.disable: false`: with `true`, `cl` and `powershell.exe` exit with `0xC0000142` (`STATUS_DLL_INIT_FAILED`; `manual-steps.txt`). MXC 1.2.0 creates the AppContainer temp folder itself; the scripts no longer do.
 
 `output/` — results of one run of `run.ps1` from a fresh copy, VS 2022; `run-all.txt` is its console log. `run-all-vs2026.txt` is the console log of a second fresh copy run with `-VsRoot` = VS 2026 Build Tools. `manual-steps.txt` is the comment's manual steps run literally. Run folders renamed to `C:\mxc-pipe-repro`. Container SIDs (`S-1-15-2-…`, random per launch) are left in.
