@@ -117,9 +117,9 @@ Give tokens through a source, never as a string — the config file is readable 
 
 `"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
 
+Rules:
 - An unknown name → config error.
 - `workarounds` not a list of strings → config error.
-- A workaround on and the config's `environment` sets a variable that workaround sets itself and can't share → start refused, naming the variable — one value would silently override the other. Which ones: the profiler variables ([workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md)), `ForceImportAfterCppTargets` (`intel-z7`). Off → yours to set.
 
 - [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
 - [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
