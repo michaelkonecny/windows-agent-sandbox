@@ -44,7 +44,7 @@ Rules:
 
 - S1. [system] `sbx install` from an unprivileged shell → exit 0; a second run → exit 0, nothing duplicated.
 - S2. [system] `sbx start` before `sbx install` → stderr starts with `finishing sbx setup...`; the install step runs (marker written); the session works, exit 0.
-- S3. [system] `sbx init` → `.sandbox\config.json` with the project `rw`, shell `git-bash`, network `none`; `sbx init` again → refused, file byte-identical.
+- S3. [system] `sbx init` → `.sbx\config.json` with the project `rw`, shell `git-bash`, network `none`; `sbx init` again → refused, file byte-identical.
 - S4. [system] `sbx start` on a folder without a config → one-line `error:` naming `sbx init` and `--config`, exit 1; `sbx list` empty; no profile folder.
 - S5. [system] `sbx start` on a path that doesn't exist → one-line `error:`, exit 1.
 - S6. [system] First `sbx start` with a piped session ending `exit 3` → exit code 3; `sbx list` shows the sandbox `stopped` with a last start; its profile folder holds the standard profile folders.
@@ -82,7 +82,7 @@ Rules:
 
 - S27. [system] Own `rw` mount: read `secret.txt` → OK; write a file → OK, and it appears in the host project with the written content.
 - S28. [system] `ro` mount (the default mode): read → OK; write → DENIED.
-- S29. [system] `.sandbox\config.json` inside a `rw` project mount: read → OK; write, rename, delete → DENIED.
+- S29. [system] `.sbx\config.json` inside a `rw` project mount: read → OK; write, rename, delete → DENIED.
 - S30. [system] Read `C:\Windows\win.ini` → OK.
 - S31. [system] Read the host secret by its real path → DENIED.
 - S32. [system] With A and B both started once: from A, read and write B's project folder and B's profile → DENIED.
@@ -153,7 +153,7 @@ Through the proxy — `claude-api-only`:
 
 ### Config
 
-- E1. Scaffold writes `.sandbox\config.json` (creating `.sandbox\`) with `sbx init`'s defaults; loading it gives those defaults.
+- E1. Scaffold writes `.sbx\config.json` (creating `.sbx\`) with `sbx init`'s defaults; loading it gives those defaults.
 - E2. Scaffold over an existing file → `ConfigException`; file byte-identical.
 - E3. Full config — mounts, shell, network, environment → every field resolved, paths absolute.
 - E4. `.` → the project folder, also when the config file lives elsewhere; `~` → the host user's profile.
@@ -226,11 +226,11 @@ Through the proxy — `claude-api-only`:
 - E37. One deep grant → every sibling at every ancestor level denied; ancestors and the grant not.
 - E38. Two grants sharing ancestors → neither ancestor chain denied; no duplicates.
 - E39. A junction among the siblings → skipped. Folders inside the read-only default trees and `C:\ProgramData` → skipped.
-- E39b. A grant nested in another (`app\.sandbox` in `app`) → no subfolder of the outer grant denied.
+- E39b. A grant nested in another (`app\.sbx` in `app`) → no subfolder of the outer grant denied.
 
 ### ContainerSpecBuilder
 
-- E40. Grants: mounts per mode; profile `rw`; `.sandbox\` `ro` even inside a `rw` project mount; default trees `ro`; install folder `ro`; a `@profile/` folder mount granted with its mode; a hardlinked file mount not granted on its own.
+- E40. Grants: mounts per mode; profile `rw`; `.sbx\` `ro` even inside a `rw` project mount; default trees `ro`; install folder `ro`; a `@profile/` folder mount granted with its mode; a hardlinked file mount not granted on its own.
 - E41. Network: `none` / proxy at the given port / `all`; working directory = project folder; command line = `sbx.exe _container-init -- <shell command line>`.
 - E42. `IsReadable`: under a grant → true; under a deny or outside every grant → false.
 
