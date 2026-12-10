@@ -119,7 +119,7 @@ Give tokens through a source, never as a string — the config file is readable 
 
 - An unknown name → config error.
 - `workarounds` not a list of strings → config error.
-- A workaround on and the config's `environment` sets a variable that workaround sets itself and can't share → start refused, naming the variable — one value would silently override the other. Which ones: the profiler variables (Hook DLL below), `ForceImportAfterCppTargets` (`intel-z7`). Off → yours to set.
+- A workaround on and the config's `environment` sets a variable that workaround sets itself and can't share → start refused, naming the variable — one value would silently override the other. Which ones: the profiler variables ([workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md)), `ForceImportAfterCppTargets` (`intel-z7`). Off → yours to set.
 
 - [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
 - [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
@@ -127,15 +127,7 @@ Give tokens through a source, never as a string — the config file is readable 
 - [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
 - [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
 
-#### Hook DLL
-
-Role: carries the API hooks of the workarounds above; one DLL, each hook switched on by its own workaround.
-
-- Holds: `pipefix\x64\sbx-pipefix.dll`, `pipefix\x86\sbx-pipefix.dll` in the install folder, built from `src/pipefix` (Detours, MIT; notice in `pipefix\THIRD-PARTY-NOTICES.txt`).
-- Loading: as a CLR profiler, into every .NET Framework process of the session, when any hook workaround is on. Session variables: see Session environment.
-- Hooks: only those `SBX_PIPEFIX_HOOKS` names, and only in AppContainer processes; elsewhere the DLL loads and does nothing.
-- Must not: run with another profiler — any `COR_ENABLE_PROFILING`, `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` in `environment` while a hook workaround is on → start refused, naming the variable.
-- Notes: loading a DLL through `COR_PROFILER` is MITRE ATT&CK T1574.012; the CLR logs event 1022 per profiled process. Only .NET Framework processes load it — native tools are reached only through what the hooks change in their parents.
+The four hook workarounds share one DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
 
 ## Filesystem isolation
 
@@ -286,7 +278,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
-- Hook workarounds on (`wait-named-pipe`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the hook DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `pipefix\x64\sbx-pipefix.dll` and `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
+- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
 - Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 

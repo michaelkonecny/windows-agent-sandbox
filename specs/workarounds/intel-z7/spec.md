@@ -28,5 +28,5 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
   - `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets` — an MSBuild property (MSBuild reads environment variables as properties) that `Microsoft.Cpp.Current.targets` imports into every C++ project.
 - Must not: run with another forced import — `ForceImportAfterCppTargets` in `environment` while `intel-z7` is on → start refused, naming the variable.
 - `src/msbuild/sbx-intel-z7.targets`: target `SbxIntelZ7`, before `ClCompile`, for `PlatformToolset` starting `Intel C++`. Shipped by `tools/package.py`; path in `InstallLayout.IntelZ7Targets`.
-- Engine: `Workaround.IntelZ7`; `EnvironmentBuilder` sets the variables and refuses the clash. Not a hook workaround — no hook DLL.
+- Engine: `Workaround.IntelZ7`; `EnvironmentBuilder` sets the variables and refuses the clash. Not a hook workaround — no [workaround-hooks DLL](../workaround-hooks-dll-spec.md).
 - Tests: E83, E84.

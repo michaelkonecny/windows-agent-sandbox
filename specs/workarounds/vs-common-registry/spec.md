@@ -17,7 +17,7 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
 
 ## How it is implemented
 
-- Hook DLL (spec, Workarounds: Hook DLL), switched on by `vs-common-registry` in `SBX_PIPEFIX_HOOKS`.
+- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `vs-common-registry` in `SBX_PIPEFIX_HOOKS`.
 - `src/pipefix/pipefix.cpp`: `HookRegOpenKeyExW` on `kernelbase!RegOpenKeyExW` — only `ERROR_ACCESS_DENIED`, only the predefined `HKEY_CURRENT_USER` handle.
 - `src/pipefix/registry_key.h`: `IsAtOrBelow` matches the key path.
 - Engine: `Workaround.VsCommonRegistry`.
