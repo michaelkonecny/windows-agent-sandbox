@@ -1,0 +1,12 @@
+﻿### pipe-dotnet
+### host
+mxcrepro-net-default-2560          DACL default   Connect(3000)  OK after 11 ms
+LOCAL\mxcrepro-net-default-2560    DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-2560          DACL msbuild   Connect(3000)  OK after 0 ms
+LOCAL\mxcrepro-net-msbuild-2560    DACL msbuild   Connect(3000)  OK after 0 ms
+### container (policy-min.json)
+mxcrepro-net-default-15628         DACL default   Connect(3000)  FAIL after 3085 ms: TimeoutException
+LOCAL\mxcrepro-net-default-15628   DACL default   Connect(3000)  OK after 0 ms
+mxcrepro-net-msbuild-15628         DACL msbuild   Connect(3000)  FAIL after 2997 ms: TimeoutException
+LOCAL\mxcrepro-net-msbuild-15628   DACL msbuild   Connect(3000)  FAIL after 10 ms: UnauthorizedAccessException
+### wxc-exec exit=0

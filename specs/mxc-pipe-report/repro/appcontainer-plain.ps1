@@ -1,4 +1,4 @@
-# Control without MXC: run pipe-win32.ps1 and hostpipe-client.ps1 in a plain AppContainer (CreateAppContainerProfile + CreateProcess
+# Control without MXC: run hostpipe-client.ps1 in a plain AppContainer (CreateAppContainerProfile + CreateProcess
 # with SECURITY_CAPABILITIES, no capabilities). Shows whether the WaitNamedPipe behaviour is MXC's or Windows'.
 # The child gets the script as -EncodedCommand (it can't read this folder) and writes its output to its own
 # AppContainer temp folder, which this script reads back. Deletes the profile at the end.
@@ -74,9 +74,6 @@ function Invoke-InAppContainer([string]$script, [string]$argText) {
     if (Test-Path $outFile) { Get-Content $outFile } else { "no output at <AC folder>\Temp\out.txt" }
   } finally { [void][Ac]::DeleteAppContainerProfile($name) }
 }
-
-"### plain AppContainer: pipe-win32.ps1"
-Invoke-InAppContainer 'pipe-win32.ps1' ''
 
 "### plain AppContainer: hostpipe-client.ps1 (host pipes as in run.ps1; no wait demo)"
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
