@@ -2,7 +2,7 @@
 
 Draft comment for [microsoft/mxc#1732](https://github.com/microsoft/mxc/issues/1732) (`cl /Zi /FS` → C1902), plus a repro that needs only MXC's `wxc-exec.exe` and an MSVC install. The bug it reports is the gap the [`intel-z7`](../spec.md) workaround routes around. Not posted yet.
 
-Moved here from [mxc-pipe-report](../../../mxc-pipe-report/README.md), which keeps the channel decision (no MSRC report) and the host-pipe probe.
+Channel decision: not MSRC (low severity); post on the existing issue. Keep host-pipe material out.
 
 Terms:
 - Process container: MXC's `containment: process` backend, an AppContainer (Windows' per-app sandbox with its own object namespace) plus MXC policy.
