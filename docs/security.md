@@ -17,7 +17,7 @@ Each session runs in an AppContainer — Windows' own low-privilege sandbox for 
 A session can:
 - read and write its `rw` mounts, and read its `ro` mounts — at their real paths.
 - read and write its sandbox profile (its home folder).
-- read `<project>\.sandbox\` only — even inside a `rw` project mount, so it can't change its own config.
+- read `<project>\.sbx\` only — even inside a `rw` project mount, so it can't change its own config.
 - read `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` and sbx's install folder.
 - list the names of folders next to the path of each mount (e.g. other folders in `C:\Users\<you>`), but not their contents.
 
