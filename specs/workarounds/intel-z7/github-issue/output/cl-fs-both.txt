@@ -1,0 +1,13 @@
+﻿### cl-fs-both
+### host mspdbsrv started; cl-fs-log.cmd runs in the container under captureDenials allow
+### host: server counter before: stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=1
+### container (allow)
+--- before cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=1
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+--- after cl
+stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=2
+### host: server counter after: stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=2
+### denial log allow-both: 88 entries, 0 naming RPC/ALPC/pipe/mspdb

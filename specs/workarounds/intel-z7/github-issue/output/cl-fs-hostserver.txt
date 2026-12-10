@@ -1,9 +1,11 @@
 ﻿### cl-fs-hostserver
-### no host mspdbsrv running; container (allow): 
-t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /FS  exit=2
+### no host mspdbsrv running; container (allow): t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /FS  exit=2 / t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / u.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /MP2 exit=2
+### denial log allow-noserver: 82 entries, 0 naming RPC/ALPC/pipe/mspdb
 ### host mspdbsrv started; cl-fs.cmd runs in the container under captureDenials block, then allow
-### host: server counter before: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=1
-### container (block): t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /FS  exit=2
-### host: server counter after the block run: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=2; mspdbsrv processes on the machine: 1
-### container (allow): cl /Zi /FS  exit=0
-### host: server counter after the allow run: stats mspdb_14.31.31107.0_rtl_64_0000000000057721 calls-in=30; mspdbsrv processes on the machine: 1
+### host: server counter before: stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=1
+### container (block): t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /FS  exit=2 / t.cpp: fatal error C1902: Program database manager mismatch; please check your installation / u.cpp: fatal error C1902: Program database manager mismatch; please check your installation / cl /Zi /MP2 exit=2
+### host: server counter after the block run: stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=2; mspdbsrv processes on the machine: 1
+### denial log block-hostserver: 40 entries, 0 naming RPC/ALPC/pipe/mspdb
+### container (allow): cl /Zi /FS  exit=0 / cl /Zi /MP2 exit=0
+### host: server counter after the allow run: stats mspdb_14.31.31107.0_rtl_64_0000000000066CAA calls-in=84; mspdbsrv processes on the machine: 1
+### denial log allow-hostserver: 81 entries, 0 naming RPC/ALPC/pipe/mspdb

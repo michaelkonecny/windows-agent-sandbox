@@ -2,7 +2,7 @@
     "version":  "1.0.0",
     "containment":  "process",
     "process":  {
-                    "timeout":  120000,
+                    "timeout":  600000,
                     "inheritDefaultEnv":  true,
                     "env":  [
                                 "VCVARS=C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat"
@@ -22,12 +22,5 @@
            },
     "telemetry":  {
                       "enabled":  false
-                  },
-    "processContainer":  {
-                             "filesystem":  {
-                                                "enumeratePaths":  [
-                                                                       "C:\\"
-                                                                   ]
-                                            }
-                         }
+                  }
 }

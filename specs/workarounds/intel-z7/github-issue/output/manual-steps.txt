@@ -1,0 +1,36 @@
+### the comment's manual steps, run literally from cmd.exe (container run took 64 s: 23:41:52 → 23:42:56)
+C:\mxc-pipe-repro>cd /d C:\mxc-pipe-repro 
+
+C:\mxc-pipe-repro><path>\wxc-exec.exe policy.json -- C:\Windows\System32\cmd.exe /c C:\mxc-pipe-repro\cl-fs.cmd 
+cl /Zi      exit=0
+t.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /FS  exit=2
+t.cpp
+u.cpp
+t.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+u.cpp: fatal error C1902: Program database manager mismatch; please check your installation
+cl /Zi /MP2 exit=2
+cl /Z7 /MP2 exit=0
+cl /Z7 /FS  exit=0
+
+C:\mxc-pipe-repro>set "VCVARS=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" 
+
+C:\mxc-pipe-repro>cmd /c C:\mxc-pipe-repro\cl-fs.cmd 
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+cl /Zi      exit=0
+t.cpp
+cl /Zi /FS  exit=0
+t.cpp
+u.cpp
+cl /Zi /MP2 exit=0
+cl /Z7 /MP2 exit=0
+cl /Z7 /FS  exit=0
+
+### same container run with "ui": { "disable": true }
+cl /Zi      exit=-1073741502
+cl /Zi /FS  exit=-1073741502
+cl /Zi /MP2 exit=-1073741502
+cl /Z7 /MP2 exit=-1073741502
+cl /Z7 /FS  exit=-1073741502

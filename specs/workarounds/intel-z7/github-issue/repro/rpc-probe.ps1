@@ -10,8 +10,6 @@
 # or not listening (the call returns this when no server answers; see the absent-endpoint control).
 param([ValidateSet('generic', 'mspdbsrv', 'client', 'stats')][string]$Mode = 'generic', [string]$Endpoint, [string]$Mspdbsrv)
 
-[void][IO.Directory]::CreateDirectory([IO.Path]::GetTempPath())  # AppContainer temp dir, for Add-Type
-
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Collections.Generic;
 public static class Rpc {
