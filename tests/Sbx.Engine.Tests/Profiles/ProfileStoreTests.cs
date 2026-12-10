@@ -25,7 +25,7 @@ public sealed class ProfileStoreTests : IDisposable
     {
         string a = ProfileStore.IdFor(new SandboxRef(@"C:\Code\App", null));
         Assert.Equal(a, ProfileStore.IdFor(new SandboxRef(@"c:\code\app\", null)));
-        Assert.Equal(a, ProfileStore.IdFor(new SandboxRef(@"C:\code\APP", @"C:\code\app\.sandbox\config.json")));
+        Assert.Equal(a, ProfileStore.IdFor(new SandboxRef(@"C:\code\APP", @"C:\code\app\.sbx\config.json")));
         Assert.NotEqual(a, ProfileStore.IdFor(new SandboxRef(@"C:\code\app", @"C:\code\app\ci.json")));
         Assert.NotEqual(a, ProfileStore.IdFor(new SandboxRef(@"C:\code\app2", null)));
         Assert.InRange(a.Length, 1, 11);
@@ -66,7 +66,7 @@ public sealed class ProfileStoreTests : IDisposable
         string id = ProfileStore.IdFor(sandbox);
         Directory.CreateDirectory(data.Profiles);
         string entryFile = Path.Combine(data.Profiles, id + ".json");
-        File.WriteAllText(entryFile, """{"projectFolder":"C:\\other","configPath":"C:\\other\\.sandbox\\config.json","lastStart":null}""");
+        File.WriteAllText(entryFile, """{"projectFolder":"C:\\other","configPath":"C:\\other\\.sbx\\config.json","lastStart":null}""");
         byte[] before = File.ReadAllBytes(entryFile);
 
         var e = Assert.Throws<ProfileException>(() => store.Ensure(sandbox));

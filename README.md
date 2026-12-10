@@ -33,8 +33,8 @@ To remove sbx: Settings → Apps → sbx → Uninstall. That also removes every 
 
 ```
 cd C:\code\my-project
-sbx init                      # creates .sandbox\config.json
-notepad .sandbox\config.json  # optional: adjust mounts, shell, network
+sbx init                      # creates .sbx\config.json
+notepad .sbx\config.json      # optional: adjust mounts, shell, network
 sbx start                     # opens a sandboxed shell in this terminal
 exit                          # ends the session
 ```

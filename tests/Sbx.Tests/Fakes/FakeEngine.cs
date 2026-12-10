@@ -44,7 +44,7 @@ internal sealed class FakeEngine : IEngine
 
     public string Init(string projectFolder) => Call($"init {projectFolder}", () =>
     {
-        string path = Path.Combine(projectFolder, @".sandbox\config.json");
+        string path = Path.Combine(projectFolder, @".sbx\config.json");
         if (Directory.Exists(projectFolder))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

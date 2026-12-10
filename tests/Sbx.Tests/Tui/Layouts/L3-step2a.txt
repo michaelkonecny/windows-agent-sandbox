@@ -1,7 +1,7 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ New sandbox — Config                                                     2/3 │
 │                                                                              │
-│ No .sandbox/config.json in C:\sbxtui\bare                                    │
+│ No .sbx/config.json in C:\sbxtui\bare                                        │
 │                                                                              │
 │  ⟦ Initialize a new config ⟧                                                 │
 │  ⟦ Use a config from another path ⟧                                          │

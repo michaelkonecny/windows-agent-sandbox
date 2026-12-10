@@ -3,11 +3,11 @@
 │                                                                              │
 │ Sandbox                                                                      │
 │   Folder   C:\sbxtui\my-project                                              │
-│   Config   C:\sbxtui\my-project\.sandbox\config.json                         │
+│   Config   C:\sbxtui\my-project\.sbx\config.json                             │
 │   Profile  240 MB                                                            │
 │                                                                              │
-│ ! Config invalid: invalid JSON in C:\sbxtui\my-project\.sandbox\config.json  │
-│                   : line 1, column 3                                         │
+│ ! Config invalid: invalid JSON in C:\sbxtui\my-project\.sbx\config.json: li  │
+│                   ne 1, column 3                                             │
 │                                                                              │
 │                                                                              │
 │                                                                              │

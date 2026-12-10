@@ -82,10 +82,10 @@ public class ListingDeniesTests
     [Fact]
     public void AGrantNestedInAnotherDeniesNothingInsideTheOuterGrant()
     {
-        view.Add(@"C:\Users\u\code\app\.sandbox");
+        view.Add(@"C:\Users\u\code\app\.sbx");
         view.Add(@"C:\Users\u\code\app\repo\deep");
 
-        var denies = ListingDenies.Compute([@"C:\Users\u\code\app\.sandbox", @"C:\Users\u\code\app"], Skip, view);
+        var denies = ListingDenies.Compute([@"C:\Users\u\code\app\.sbx", @"C:\Users\u\code\app"], Skip, view);
 
         Assert.DoesNotContain(denies, d => Paths.IsUnder(d, @"C:\Users\u\code\app"));
         Assert.Contains(@"C:\Users\u\code\other", denies);

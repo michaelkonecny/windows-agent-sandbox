@@ -2,9 +2,9 @@
 │ New sandbox — Ready                                                      3/3 │
 │                                                                              │
 │ Folder  C:\sbxtui\broken                                                     │
-│ Config  C:\sbxtui\broken\.sandbox\config.json                                │
+│ Config  C:\sbxtui\broken\.sbx\config.json                                    │
 │         ! Config invalid: invalid JSON in                                    │
-│         C:\sbxtui\broken\.sandbox\config.json: line 1, column 3              │
+│         C:\sbxtui\broken\.sbx\config.json: line 1, column 3                  │
 │                                                                              │
 │  ⟦ Start ⟧           start it now; adds it to the list                       │
 │  ⟦ Edit settings ⟧   edit the config first                                   │
