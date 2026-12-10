@@ -11,7 +11,7 @@ Users install sbx with one download and no admin rights, get `sbx` on `PATH`, an
 
 Velopack — Role: open-source installer and update framework for .NET apps ([docs](https://docs.velopack.io)); `vpk` (its CLI) packs a release, the `Velopack` NuGet package does the in-app update check and hooks.
 
-- Holds: per-user `Setup.exe` (no elevation), self-updates from GitHub Releases, delta packages (only the files that changed since the previous release — the ~460 MB Git bundle rarely changes).
+- Holds: per-user `Setup.exe` (no elevation), self-updates from GitHub Releases — each update downloads the full package (~235 MB). Deltas: see Follow-ups.
 - Notes: install root `%LOCALAPPDATA%\<packId>\`: the app in `current\` (replaced whole on every update), `Update.exe`, downloaded packages. Hooks — sbx run with `--veloapp-install|updated|obsolete|uninstall` — must exit within 30 s (install, uninstall) or 15 s (update), no UI.
 - Versions: `vpk` and `Velopack` pinned to the same version at implementation time (1.2.161 on nuget.org, checked 2026-12-08).
 
@@ -52,7 +52,7 @@ Function: checks GitHub now and installs the newest stable release.
 
 - Newest already running → `sbx <version> is up to date`, exit 0.
 - Any session running → refuses: `error: <n> sessions running - end them first (sbx stop, or exit the shells)`, exit 1. Velopack replaces `current\` whole and would kill running sessions.
-- Otherwise prints `updating sbx <current> -> <new>`, downloads with progress (delta when available, else full), hands over to Velopack's updater (`WaitExitThenApplyUpdates`, silent, no restart), prints `sbx <new> is installed - run sbx again to use it`, exits 0. The swap completes within seconds of the exit.
+- Otherwise prints `updating sbx <current> -> <new>`, downloads the full package with progress, hands over to Velopack's updater (`WaitExitThenApplyUpdates`, silent, no restart), prints `sbx <new> is installed - run sbx again to use it`, exits 0. The swap completes within seconds of the exit.
 - Not installed by Setup → `error: this sbx wasn't installed by sbx-win-Setup.exe - update it the way you installed it`, exit 1.
 - Updates are applied only by `sbx update` — Velopack's apply-on-next-start is off.
 - TUI: no Update action; the footer notice names `sbx update`.
@@ -97,12 +97,12 @@ python tools/release.py --publish  # ... and upload as GitHub Release v<version>
 
 `tools/release.py` — Function: builds the next version and turns it into a Velopack release, optionally published.
 
-- Phases: version (see Versions), build (`tools/package.py` with that version), download (latest release from GitHub as the delta base, `vpk download github`), pack (`vpk pack --noPortable --runtime win10.0.26100-x64`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>" --targetCommitish <HEAD>`).
+- Phases: version (see Versions), build (`tools/package.py` with that version), pack (`vpk pack --noPortable --runtime win10.0.26100-x64 --delta none`, main exe `sbx.exe`), upload (`--publish` only: `vpk upload github --publish --tag v<version> --releaseName "sbx <version>" --targetCommitish <HEAD>`).
 - Token: `GH_TOKEN`, else `gh auth token`.
 - Refuse to publish when the working tree is dirty — the tag must name exactly what was built.
 - Refuse to publish when `HEAD` isn't on `origin` — GitHub can't tag an unpushed commit.
 - Needs: `vpk` from the repo's local dotnet tool manifest (`dotnet tool restore`); the Git bundle (`tools/build_bundle.py`).
-- Test options (see Testing): `--pack-id <id>` (default `sbx`) — a release installing under another name; `--version <v>` — skip the version and download phases, take `<v>`; `--out <dir>` (default `artifacts/releases/`) — the previous package there is the delta base.
+- Test options (see Testing): `--pack-id <id>` (default `sbx`) — a release installing under another name; `--version <v>` — skip the version phase, take `<v>`; `--out <dir>` (default `artifacts/releases/`) — Velopack's output folder.
 - Refuse `--publish` with a `--pack-id` other than `sbx` — test releases never reach GitHub.
 - Prints progress per phase (build, pack and upload of ~220 MB take minutes).
 
@@ -140,6 +140,7 @@ Goal: check every behaviour above without touching the maintainer's own sbx inst
 
 - Per-user MSI (`vpk pack --msi --instLocation PerUser`) — if IT wants to deploy via Intune/Group Policy; updates then work as with Setup.
 - Code signing (company cert or Azure Artifact Signing) — removes the SmartScreen warning.
+- Delta updates — only the files that changed since the previous release. Measured 2026-12-10 (local folder, 0.0.1 → 0.0.2): `sbx update` took 152 s, almost all of it Velopack rebuilding the ~240 MB package from the delta; the swap after exit took 1 s. Revisit when the download, not the rebuild, is what users wait for: `release.py` downloads the previous release as the delta base and packs without `--delta none`; the client drops `MaximumDeltasBeforeFallback = -1`.
 - TUI Update action.
 - Remove `sbx install` and `sbx uninstall` (see Hidden commands) once a release has proven reliable.
 - Release notes in the GitHub Release body.
