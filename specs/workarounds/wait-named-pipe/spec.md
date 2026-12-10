@@ -18,8 +18,8 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [experiment-pipe-hook re
 
 ## How it is implemented
 
-- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `wait-named-pipe` in `SBX_PIPEFIX_HOOKS`.
-- `src/pipefix/pipefix.cpp`: `HookWaitNamedPipeW` on `kernelbase!WaitNamedPipeW`; `HookCreateNamedPipeW` on `kernelbase!CreateNamedPipeW`, using `WithContainerAccess` (copies the DACL, adds the ACE with `SetEntriesInAclW`). The DACL hook is attached only when the process has a container SID.
-- Engine: `Workaround.WaitNamedPipe`; `PipeFix` sets the DLL's session variables.
-- Log (`SBX_PIPEFIX_LOG=1`): `wait #n <name> local=…`, `dacl #n <name>`.
+- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `wait-named-pipe` in `SBX_WORKAROUND_HOOKS`.
+- `src/workaround-hooks/workaround-hooks.cpp`: `HookWaitNamedPipeW` on `kernelbase!WaitNamedPipeW`; `HookCreateNamedPipeW` on `kernelbase!CreateNamedPipeW`, using `WithContainerAccess` (copies the DACL, adds the ACE with `SetEntriesInAclW`). The DACL hook is attached only when the process has a container SID.
+- Engine: `Workaround.WaitNamedPipe`; `WorkaroundHooks` sets the DLL's session variables.
+- Log (`SBX_WORKAROUND_HOOKS_LOG=1`): `wait #n <name> local=…`, `dacl #n <name>`.
 - Tests: E80, E81 (`tests/Sbx.Engine.Tests`); in-sandbox runs in the experiment.
