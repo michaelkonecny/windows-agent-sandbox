@@ -8,5 +8,7 @@
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Transitive via Terminal.Gui → Microsoft.Extensions.Configuration.Json; 11.0.0 is flagged GHSA-jhxf-6qff-p2jg (high). -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 </Project>
