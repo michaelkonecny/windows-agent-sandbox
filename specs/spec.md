@@ -127,7 +127,7 @@ Give tokens through a source, never as a string — the config file is readable 
 - [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
 - [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
 
-The four hook workarounds share one DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
+The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
 
 ## Filesystem isolation
 
