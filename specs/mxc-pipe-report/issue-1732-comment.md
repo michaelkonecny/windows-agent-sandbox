@@ -2,7 +2,7 @@
 
 Target: https://github.com/microsoft/mxc/issues/1732 ("MSVC cl.exe /Zi /FS fails under MXC with C1902: Program database manager mismatch").
 
-Public; can be posted now. Nothing here touches the material sent to MSRC. It answers the issue's "Details still needed" list and adds a diagnosis.
+Public; can be posted now. Nothing here touches the host-pipe finding. It answers the issue's "Details still needed" list and adds a diagnosis.
 
 Attach, or paste from: `repro/cl-fs.cmd`, `repro/cl-fs-log.cmd`, `repro/rpc-probe.ps1`, `output/cl-fs.txt`, `output/cl-fs-log.txt`, `output/cl-fs-hostserver.txt`, `output/rpc-mspdbsrv.txt`, `output/policy-msvc.json`.
 

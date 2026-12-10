@@ -2,7 +2,7 @@
 
 Target: https://github.com/microsoft/mxc/issues/1706 ("ProcessContainer: a named pipe with an ordinary name can be created but never opened (only LOCAL\ names work) — breaks MSBuild parallel builds").
 
-Post after MSRC has answered the report in `msrc-report.md`; see README, Channel. Keep host-pipe material (pipes created outside the container) out of this comment: that part went to MSRC.
+Public; can be posted now (see README, Channel). Keep host-pipe material (pipes created outside the container) out of this comment.
 
 Attach, or paste from: `repro/pipe-win32.ps1`, `repro/pipe-dotnet.ps1`, `output/pipe-win32.txt`, `output/pipe-dotnet.txt`, `output/pipe-dotnet-core.txt`, `output/appcontainer-plain.txt` (first section only).
 

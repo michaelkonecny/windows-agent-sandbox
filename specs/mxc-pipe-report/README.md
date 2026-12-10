@@ -2,7 +2,7 @@
 
 Drafts for Microsoft, plus a repro that needs only MXC's `wxc-exec.exe`. Nothing here has been filed or posted.
 
-Source analysis: [VS C++ build analysis](../vs-cpp-build/analysis.md) (sections "Named pipes", "PDB server", "devenv.com").
+Source analysis: [VS C++ build analysis](../workarounds/vs-cpp-build/analysis.md) (sections "Named pipes", "PDB server", "devenv.com").
 
 Terms:
 - Process container: MXC's `containment: process` backend, an AppContainer (Windows' per-app sandbox with its own object namespace) plus MXC policy.
@@ -12,26 +12,19 @@ Terms:
 
 ## Channel
 
-⚠️ Security-relevant part goes to MSRC, not a public issue (microsoft/mxc [SECURITY.md](https://github.com/microsoft/mxc/blob/main/SECURITY.md) → [Microsoft SECURITY.md](https://github.com/microsoft/.github/blob/main/SECURITY.md): "Please do not report security vulnerabilities through public GitHub issues"; report at https://msrc.microsoft.com/create-report).
-
 The check asked for came out yes: from inside a container, `WaitNamedPipe` on a plain name reaches host pipes whose DACL denies the container. It reports free / busy / absent and blocks until a host instance frees up (`output/hostpipe.txt`).
 
 | finding | channel | why |
 | --- | --- | --- |
-| host-pipe probe and wait via `WaitNamedPipe` | MSRC (`msrc-report.md`) | crosses the AppContainer boundary; SECURITY.md rule |
+| host-pipe probe and wait via `WaitNamedPipe` | none — not reported | low value: names already listable, only free/busy state and a wake-up signal are new, no access to data; same in a plain AppContainer |
 | `WaitNamedPipe` misses the container's own pipes → .NET Framework clients, MSBuild `/m`, devenv hang | comment on [mxc#1706](https://github.com/microsoft/mxc/issues/1706) (`issue-1706-comment.md`) | already reported publicly; we add root cause, .NET Framework vs .NET split, impact |
 | `cl /FS` C1902: `cl` never reaches the container's `mspdbsrv` | comment on [mxc#1732](https://github.com/microsoft/mxc/issues/1732) (`issue-1732-comment.md`) | already reported publicly with no diagnosis; issue asks for exactly these details |
 
 Not Feedback Hub: low triage visibility. The functional bugs are in MXC's redirect layer (a plain AppContainer refuses plain-name pipes outright), and the MXC team triages its GitHub issues. New issues aren't needed: both are duplicates of open ones.
 
-Expected MSRC outcome (inference, not known): low severity, maybe "by design". The same probe works from a plain AppContainer, and host pipe names are already listable from inside (`\\.\pipe\` listing returns all host pipes). The new information is only free/busy state and a wake-up signal.
+Decided not to file the host-pipe finding with MSRC. Known cost: microsoft/mxc [SECURITY.md](https://github.com/microsoft/mxc/blob/main/SECURITY.md) → [Microsoft SECURITY.md](https://github.com/microsoft/.github/blob/main/SECURITY.md) asks that security issues go to MSRC, not public GitHub issues. The #1706 comment's root cause ("`WaitNamedPipe` isn't redirected") implies the global lookup, so posting it discloses the host-pipe probe implicitly. Accepted for a finding we judge low severity.
 
-Posting order:
-1. Submit `msrc-report.md` with `repro/` and the named outputs attached.
-2. Post `issue-1732-comment.md` any time; it contains no MSRC material.
-3. Post `issue-1706-comment.md` after MSRC has answered (SECURITY.md promises a first response within 24 h). The report asks them to object if they'd rather we wait. The comment omits host-pipe material, but its root cause ("`WaitNamedPipe` isn't redirected") implies the global lookup.
-
-Tradeoff in step 3: waiting costs maintainers the root cause for a day or so, while the symptom is public already. Posting at once risks pre-empting MSRC on a finding that is probably low severity. Waiting follows the rule you set.
+Posting order: none needed. Post both comments any time. Keep host-pipe material (pipes created outside the container, `output/hostpipe.txt`, `hostpipe-client.ps1`) out of both.
 
 ## Findings — status
 
