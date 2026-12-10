@@ -140,7 +140,7 @@ Goal: check every behaviour above without touching the maintainer's own sbx inst
 
 - Per-user MSI (`vpk pack --msi --instLocation PerUser`) — if IT wants to deploy via Intune/Group Policy; updates then work as with Setup.
 - Code signing (company cert or Azure Artifact Signing) — removes the SmartScreen warning.
-- Delta updates — only the files that changed since the previous release. Measured 2026-12-10 (local folder, 0.0.1 → 0.0.2): `sbx update` took 152 s, almost all of it Velopack rebuilding the ~240 MB package from the delta; the swap after exit took 1 s. Revisit when the download, not the rebuild, is what users wait for: `release.py` downloads the previous release as the delta base and packs without `--delta none`; the client drops `MaximumDeltasBeforeFallback = -1`.
+- Delta updates — only the files that changed since the previous release. Measured 2026-12-10 (local folder, 0.0.1 → 0.0.2): `sbx update` took 152 s, almost all of it Velopack rebuilding the ~240 MB package from the delta; the swap after exit took 1 s. The full package, same setup: 43 s. Revisit when the download, not the rebuild, is what users wait for: `release.py` downloads the previous release as the delta base and packs without `--delta none`; the client drops `MaximumDeltasBeforeFallback = -1`.
 - TUI Update action.
 - Remove `sbx install` and `sbx uninstall` (see Hidden commands) once a release has proven reliable.
 - Release notes in the GitHub Release body.
