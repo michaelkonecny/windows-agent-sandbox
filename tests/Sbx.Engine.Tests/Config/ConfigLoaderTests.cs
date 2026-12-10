@@ -184,11 +184,11 @@ public sealed class ConfigLoaderTests : IDisposable
     }
 
     [Fact]
-    public void WorkaroundsParseKnownNamesAndWarnOnUnknownOnes()
+    public void WorkaroundsParseKnownNamesOnceAndWarnOnUnknownOnes()
     {
-        WriteConfig("""{ "workarounds": ["wait-named-pipe", "warp-drive"] }""");
+        WriteConfig("""{ "workarounds": ["vs-unicode-output", "wait-named-pipe", "warp-drive", "vs-unicode-output"] }""");
         var result = Load();
-        Assert.Equal([Workaround.WaitNamedPipe], result.Config.Workarounds);
+        Assert.Equal([Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe], result.Config.Workarounds);
         Assert.Contains(result.Warnings, w => w.Contains("warp-drive"));
     }
 

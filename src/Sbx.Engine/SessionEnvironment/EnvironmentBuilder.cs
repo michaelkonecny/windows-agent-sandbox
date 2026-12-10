@@ -13,9 +13,9 @@ public static class EnvironmentBuilder
     internal static ResolvedEnvironment Resolve(SandboxConfig c, Func<string, string?> hostVariable, Func<string, string?> readFile, ILogger? log = null)
     {
         log ??= NullLogger.Instance;
-        if (c.Workarounds.Contains(Workaround.WaitNamedPipe)
-            && c.Environment.Keys.FirstOrDefault(PipeFix.IsProfilerVariable) is { } clash)
-            throw new StartRefused($"environment variable {clash}: conflicts with workaround wait-named-pipe — a process loads only one CLR profiler");
+        if (PipeFix.Hooks(c.Workarounds) is [var first, ..]
+            && c.Environment.Keys.FirstOrDefault(PipeFix.IsReservedVariable) is { } clash)
+            throw new StartRefused($"environment variable {clash}: conflicts with workaround {Workarounds.ConfigValue(first)} — sbx loads its hook DLL as the CLR profiler, and a process loads only one");
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in c.Environment)
         {
@@ -104,8 +104,8 @@ public static class EnvironmentBuilder
         e["SBX_SANDBOX"] = sandboxName;
         foreach (var (name, value) in ShellCatalog.Variables(shell, sandboxName, logon.GetValueOrDefault("PROMPT"))) e[name] = value;
 
-        if (env.Workarounds.Contains(Workaround.WaitNamedPipe))
-            foreach (var (name, value) in PipeFix.Variables(install)) e[name] = value;
+        if (PipeFix.Hooks(env.Workarounds) is { Count: > 0 } hooks)
+            foreach (var (name, value) in PipeFix.Variables(install, hooks)) e[name] = value;
 
         foreach (var (name, value) in env.Values) e[name] = value;
         return e;
