@@ -3,18 +3,18 @@
 │                                                                              │
 │ Sandbox                                                                      │
 │   Folder   C:\sbxtui\other                                                   │
-│   Config   C:\sbxtui\other\.sandbox\config.json                              │
+│   Config   C:\sbxtui\other\.sbx\config.json                                  │
 │   Profile  240 MB                                                            │
 │            ┌────────────────────────────────────────────────────┐            │
 │ Config [mod│ Unsaved changes                                    │            │
 │   Shell    │                                                    │            │
-│   Network  │ Save changes to                                    │            │
-│   Mounts   │ C:\sbxtui\other\.sandbox\config.json?              │            │
-│     source │                                                    │            │
-│     .      │ ⟦ Cancel ⟧   ⟦ Discard ⟧   ⟦ Save ⟧                │            │
-│     ~/.ssh │                                                    │            │
-│    ⟦ + Add │ Enter to choose  Esc to cancel                     │            │
-│   Environme└────────────────────────────────────────────────────┘            │
+│   Network  │ Save changes to C:\sbxtui\other\.sbx\config.json?  │            │
+│   Mounts   │                                                    │            │
+│     source │ ⟦ Cancel ⟧   ⟦ Discard ⟧   ⟦ Save ⟧                │            │
+│     .      │                                                    │            │
+│     ~/.ssh │ Enter to choose  Esc to cancel                     │            │
+│    ⟦ + Add └────────────────────────────────────────────────────┘            │
+│   Environment                                                                │
 │     CLAUDE_CODE_OAUTH_TOKEN         file: ~/.sbx/claude-token                │
 │     DOTNET_CLI_TELEMETRY_OPTOUT     1                                        │
 │                                                                              │

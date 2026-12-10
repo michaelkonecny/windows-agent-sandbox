@@ -38,7 +38,7 @@ Remove
 
 New sandbox
 - T20. Step 1 prefilled with the current folder; a folder that doesn't exist → `! Folder not found`, no step 2.
-- T21. No `.sandbox\config.json` → 2a; Initialize → `Init(folder)` called at once → step 3; Esc from step 3 leaves the file (no delete call).
+- T21. No `.sbx\config.json` → 2a; Initialize → `Init(folder)` called at once → step 3; Esc from step 3 leaves the file (no delete call).
 - T22. Existing config → 2b; Use this one → step 3; Choose a different path → 2c.
 - T23. 2c with a file that doesn't exist → `! Config not found`.
 - T24. Folder and config already in the list → `! Already in the list`; Enter → main screen with that row selected.

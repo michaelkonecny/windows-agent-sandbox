@@ -15,7 +15,7 @@ Sections below this one are from the earlier Python implementation; kept for his
 - Platform check: build.UBR from MXC's os-version table *and* MXC reporting ProcessContainer (spec Platform requirements, researched 2026-12-07).
 - Git bundle: PortableGit 2.56.1 uses the `ucrt64` layout (not `mingw64`); shell folders and PATH follow it.
 - Bundle install: `post-install.bat` always ends with errorlevel 1 ("The batch file cannot be found" — it deletes itself), so success = the file is gone. It runs with PATH limited to the bundle's folders — otherwise `copy-dlls` finds the host's Git and targets `C:\Program Files\Git`. `IsInstalled` also requires the file gone.
-- `<project>\.sandbox` is granted read-only only when it exists — MXC refuses grants of missing paths (0x80070003).
+- `<project>\.sbx` is granted read-only only when it exists — MXC refuses grants of missing paths (0x80070003).
 - System test probes speak TLS (`curl -k`), not plain HTTP — the proxy requires a ClientHello whose SNI names the CONNECT host, so plain HTTP to :443 is refused. tests.md Harness updated.
 - S48 split: Windows PowerShell 5.1's `Invoke-WebRequest` reads WinINet's per-user proxy, not MXC's per-container WinHTTP proxy nor `HTTPS_PROXY`, so it goes direct and is blocked. Spec now says WinHTTP (not "WinHTTP/WinINet") and lists it as a known limitation; S48 expects pwsh to work bare and Windows PowerShell to need `-Proxy`. Needs your review.
 

@@ -3,7 +3,7 @@
 │                                                                              │
 │ Sandbox                                                                      │
 │   Folder   C:\sbxtui\my-project                                              │
-│   Config   C:\sbxtui\my-project\.sandbox\config.json                         │
+│   Config   C:\sbxtui\my-project\.sbx\config.json                             │
 │   Profile  240 MB                                                            │
 │                                                                              │
 │ Config                                                                       │

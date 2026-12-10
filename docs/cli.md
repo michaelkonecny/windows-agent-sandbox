@@ -1,7 +1,7 @@
 # CLI
 
 ```
-sbx init [path]                      create .sandbox/config.json
+sbx init [path]                      create .sbx/config.json
 sbx start [path] [--config file]     open a session; creates the sandbox on its first start
 sbx stop [path] [--config file]      end every session of the sandbox
 sbx status [path] [--config file]    sandbox details and its sessions
@@ -18,7 +18,7 @@ sbx update                           install the newest release
 A sandbox is defined by a project folder plus its config file.
 
 - `[path]` — the project folder. Default: the current folder.
-- `--config <file>` — the config file. Default: `<path>\.sandbox\config.json`.
+- `--config <file>` — the config file. Default: `<path>\.sbx\config.json`.
 
 The same folder with another `--config` is another sandbox. Moving or renaming the project folder makes a new sandbox on its next start; the old one shows `folder missing` until you `sbx rm` it.
 
@@ -34,7 +34,7 @@ sbx keeps its sandboxes, their profiles, session records and logs in its data fo
 
 ## `sbx init [path]`
 
-Creates a default `.sandbox\config.json` in `path`.
+Creates a default `.sbx\config.json` in `path`.
 
 - Default config: project folder mounted `rw`, shell `git-bash`, network `none` (see [configuration](configuration.md)).
 - Refuses when the file already exists.

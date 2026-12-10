@@ -1,6 +1,6 @@
 # Configuration
 
-Each sandbox is configured by one JSON file: `.sandbox/config.json` in the project folder, or any file you pass as `--config <file>`. `sbx init` creates the default one:
+Each sandbox is configured by one JSON file: `.sbx/config.json` in the project folder, or any file you pass as `--config <file>`. `sbx init` creates the default one:
 
 ```json
 {
@@ -15,7 +15,7 @@ Each sandbox is configured by one JSON file: `.sandbox/config.json` in the proje
 That gives you the project folder read-write, a Git Bash shell, and no network.
 
 - sbx reads the file at every `sbx start`. Changes apply to sessions started afterwards; running sessions keep what they started with.
-- Inside the sandbox, `<project>\.sandbox\` is read-only — an agent can't change its own config.
+- Inside the sandbox, `<project>\.sbx\` is read-only — an agent can't change its own config.
 - Unknown keys are ignored.
 
 ## A fuller example

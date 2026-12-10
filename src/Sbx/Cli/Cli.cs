@@ -29,7 +29,7 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         root.Add(verbose);
 
         Argument<string> PathArg() => new("path") { Description = "Project folder (default: current folder)", DefaultValueFactory = _ => "." };
-        Option<string?> ConfigOpt() => new("--config") { Description = @"Config file (default: <path>\.sandbox\config.json)" };
+        Option<string?> ConfigOpt() => new("--config") { Description = @"Config file (default: <path>\.sbx\config.json)" };
 
         // install and uninstall: hidden — Setup's hooks do their job for users; kept for dev builds and the test zip (distribution spec, Hidden commands).
         var install = new Command("install", "One-time setup (unprivileged)") { Hidden = true };
@@ -37,7 +37,7 @@ internal sealed class Cli(IEngine engine, TextWriter output, TextWriter error, C
         root.Add(install);
 
         var initPath = PathArg();
-        var init = new Command("init", @"Scaffold .sandbox\config.json") { initPath };
+        var init = new Command("init", @"Scaffold .sbx\config.json") { initPath };
         init.SetAction(r => Guard(() => Init(r.GetValue(initPath)!)));
         root.Add(init);
 
