@@ -11,7 +11,7 @@ public static class ConfigLoader
     public static LoadResult Load(SandboxRef sandbox) =>
         Load(sandbox, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    /// <summary>Writes <c>.sandbox\config.json</c> with <c>sbx init</c>'s defaults; refuses an existing file. Returns its path.</summary>
+    /// <summary>Writes <c>.sbx\config.json</c> with <c>sbx init</c>'s defaults; refuses an existing file. Returns its path.</summary>
     public static string Scaffold(string projectFolder)
     {
         string path = SandboxRef.DefaultConfigPath(projectFolder);

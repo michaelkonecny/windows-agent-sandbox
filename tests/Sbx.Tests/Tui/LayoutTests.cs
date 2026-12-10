@@ -48,8 +48,8 @@ public sealed class LayoutTests : IDisposable
         string dir = Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
         if (config is not null)
         {
-            Directory.CreateDirectory(Path.Combine(dir, ".sandbox"));
-            File.WriteAllText(Path.Combine(dir, ".sandbox", "config.json"), config);
+            Directory.CreateDirectory(Path.Combine(dir, ".sbx"));
+            File.WriteAllText(Path.Combine(dir, ".sbx", "config.json"), config);
         }
         return dir;
     }
@@ -154,7 +154,7 @@ public sealed class LayoutTests : IDisposable
         stopped.Press(Key.A, Key.Enter);
         Snapshot("L4-add-variable-error", stopped.Screen);
 
-        string gone = Path.Combine(app, ".sandbox", "config.json");
+        string gone = Path.Combine(app, ".sbx", "config.json");
         File.Move(gone, gone + ".bak");
         stopped.Press(Key.Esc);
         stopped.Tick();

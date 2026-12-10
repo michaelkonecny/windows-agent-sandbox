@@ -26,10 +26,10 @@ public sealed class TuiTests(SystemSuite suite) : SystemTest(suite)
             tui.Type(ConPtySession.Enter);   // + New sandbox
             tui.ExpectText("New sandbox — Project folder");
             tui.Type(ConPtySession.Enter);   // the prefilled folder
-            tui.ExpectText("No .sandbox/config.json");
+            tui.ExpectText("No .sbx/config.json");
             tui.Type(ConPtySession.Enter);   // Initialize a new config
             tui.ExpectText("New sandbox — Ready");
-            Assert.True(File.Exists(Path.Combine(project, ".sandbox", "config.json")));
+            Assert.True(File.Exists(Path.Combine(project, ".sbx", "config.json")));
             tui.Type(ConPtySession.Enter);   // Start
 
             Thread.Sleep(2000);   // the shell takes the terminal

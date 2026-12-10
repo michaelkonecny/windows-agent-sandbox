@@ -31,8 +31,8 @@ public static class ContainerSpecBuilder
             (m.Mode == MountMode.ReadWrite ? readWrite : readOnly).Add(m.Source);
         }
         readWrite.Add(p.Root);
-        string sandboxFolder = Path.Combine(c.ProjectFolder, ".sandbox");
-        if (isDirectory(sandboxFolder)) readOnly.Add(sandboxFolder);   // MXC refuses grants on paths that don't exist
+        string configFolder = Path.Combine(c.ProjectFolder, ".sbx");
+        if (isDirectory(configFolder)) readOnly.Add(configFolder);   // MXC refuses grants on paths that don't exist
         readOnly.AddRange(DefaultReadOnlyTrees);
         readOnly.Add(install.Folder);
 

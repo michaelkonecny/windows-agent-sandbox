@@ -36,14 +36,14 @@ public sealed class NewSandboxTests : TuiTest
         string bare = Project("bare", config: null);
         var tui = OpenNewSandbox(bare);
         tui.Press(Key.Enter);
-        AssertShows(tui.Screen, $"No .sandbox/config.json in {bare}", 75);
+        AssertShows(tui.Screen, $"No .sbx/config.json in {bare}", 75);
 
         tui.Press(Key.Enter);   // Initialize a new config
 
         Assert.Contains($"init {bare}", Engine.Calls);
         Assert.Contains("New sandbox — Ready", tui.Screen);
         tui.Press(Key.Esc);
-        Assert.True(File.Exists(Path.Combine(bare, ".sandbox", "config.json")));
+        Assert.True(File.Exists(Path.Combine(bare, ".sbx", "config.json")));
         Assert.DoesNotContain(Engine.Calls, c => c.StartsWith("rm"));
     }
 
@@ -53,7 +53,7 @@ public sealed class NewSandboxTests : TuiTest
         string app = Project("app");
         var tui = OpenNewSandbox(app);
         tui.Press(Key.Enter);
-        AssertShows(tui.Screen, $"Found {Path.Combine(app, ".sandbox", "config.json")}", 75);
+        AssertShows(tui.Screen, $"Found {Path.Combine(app, ".sbx", "config.json")}", 75);
 
         tui.Press(Key.Enter);   // Use this one
         Assert.Contains("New sandbox — Ready", tui.Screen);
