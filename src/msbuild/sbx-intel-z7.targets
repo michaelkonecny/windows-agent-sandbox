@@ -1,0 +1,13 @@
+<Project>
+  <!-- sbx workaround intel-z7 (spec, Workarounds), forced into every C++ project through ForceImportAfterCppTargets.
+       In the sandbox Intel compilers can't reach the PDB server, so sbx has them compile with /Z7 (debug info in each
+       .obj). Intel's ICL task still records the compiler PDB as an output of every file while the project asks for a
+       PDB format, finds it missing and recompiles every file on every build. Ask for /Z7 here too. -->
+  <Target Name="SbxIntelZ7" BeforeTargets="ClCompile" Condition="$(PlatformToolset.StartsWith('Intel C++'))">
+    <ItemGroup>
+      <ClCompile Condition="'%(ClCompile.DebugInformationFormat)' == 'ProgramDatabase' or '%(ClCompile.DebugInformationFormat)' == 'EditAndContinue'">
+        <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+</Project>
