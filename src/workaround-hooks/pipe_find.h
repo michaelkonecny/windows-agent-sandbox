@@ -4,7 +4,7 @@
 #include <cwchar>
 #include <string>
 
-namespace pipefix {
+namespace workaround_hooks {
 
 // For a search of one plain pipe, `\\.\pipe\<name>` or `\\?\pipe\<name>` (no wildcard, no backslash in <name>): true,
 // with `pattern` = the same prefix + `Sessions?<session>?AppContainerNamedObjects?<sid>?<name>` — how the pipe file
@@ -27,4 +27,4 @@ inline bool ContainerPipePattern(const wchar_t* path, unsigned long session, con
     return true;
 }
 
-}  // namespace pipefix
+}  // namespace workaround_hooks

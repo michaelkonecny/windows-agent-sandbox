@@ -1,10 +1,10 @@
-// SBX_PIPEFIX_HOOKS: the hooks sbx asks for — workaround names, comma-separated (specs/workarounds/workaround-hooks-dll-spec.md).
+// SBX_WORKAROUND_HOOKS: the hooks sbx asks for — workaround names, comma-separated (specs/workarounds/workaround-hooks-dll-spec.md).
 #pragma once
 
 #include <cwchar>
 #include <cwctype>
 
-namespace pipefix {
+namespace workaround_hooks {
 
 // True when `list` names `hook` as one whole item; case and surrounding spaces ignored. A null list names nothing.
 inline bool HasHook(const wchar_t* list, const wchar_t* hook)
@@ -23,4 +23,4 @@ inline bool HasHook(const wchar_t* list, const wchar_t* hook)
     return false;
 }
 
-}  // namespace pipefix
+}  // namespace workaround_hooks

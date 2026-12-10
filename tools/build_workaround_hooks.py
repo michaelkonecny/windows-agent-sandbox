@@ -1,9 +1,9 @@
-"""Build the workaround-hooks DLL (src/pipefix) for x64 and x86 → artifacts/workaround-hooks/{x64,x86}/workaround-hooks.dll.
+"""Build the workaround-hooks DLL (src/workaround-hooks) for x64 and x86 → artifacts/workaround-hooks/{x64,x86}/workaround-hooks.dll.
 
-Usage: python tools/build_pipefix.py [--out artifacts/workaround-hooks]
+Usage: python tools/build_workaround_hooks.py [--out artifacts/workaround-hooks]
 
-Phases: fetch (Detours and corprof.h at pinned versions, into artifacts/pipefix-src), stubs (profiler callback
-stubs generated from corprof.h), test (tests/pipefix/*_test.cpp, x64, must pass), detours (nmake, per architecture),
+Phases: fetch (Detours and corprof.h at pinned versions, into artifacts/workaround-hooks-src), stubs (profiler callback
+stubs generated from corprof.h), test (tests/workaround-hooks/*_test.cpp, x64, must pass), detours (nmake, per architecture),
 compile (cl + link, per architecture), notices.
 Needs Visual Studio with the C++ x64/x86 tools; found with vswhere.
 """
@@ -18,9 +18,9 @@ import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SRC = REPO / "src" / "pipefix"
-TESTS = REPO / "tests" / "pipefix"
-WORK = REPO / "artifacts" / "pipefix-src"
+SRC = REPO / "src" / "workaround-hooks"
+TESTS = REPO / "tests" / "workaround-hooks"
+WORK = REPO / "artifacts" / "workaround-hooks-src"
 
 DETOURS_REPO = "https://github.com/microsoft/Detours"
 DETOURS_COMMIT = "8ec477064c39a260fb6d9916c3e602168e63c0a4"
@@ -98,8 +98,8 @@ def compile_dll(arch: str, env: dict, lib: Path, out: Path) -> None:
     dest = out / arch
     dest.mkdir(parents=True, exist_ok=True)
     run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/W4", "/WX", "/std:c++17", "/LD", "/DUNICODE", "/D_UNICODE",
-         f"/I{WORK}", f"/I{WORK / 'detours' / 'include'}", f"/Fo{obj}\\", str(SRC / "pipefix.cpp"),
-         "/link", f"/DEF:{SRC / 'pipefix.def'}", f"/OUT:{dest / 'workaround-hooks.dll'}", f"/IMPLIB:{obj / 'workaround-hooks.lib'}",
+         f"/I{WORK}", f"/I{WORK / 'detours' / 'include'}", f"/Fo{obj}\\", str(SRC / "workaround-hooks.cpp"),
+         "/link", f"/DEF:{SRC / 'workaround-hooks.def'}", f"/OUT:{dest / 'workaround-hooks.dll'}", f"/IMPLIB:{obj / 'workaround-hooks.lib'}",
          str(lib), "advapi32.lib"], env=env)
 
 

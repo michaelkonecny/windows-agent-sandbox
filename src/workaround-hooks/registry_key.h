@@ -3,7 +3,7 @@
 
 #include <cwchar>
 
-namespace pipefix {
+namespace workaround_hooks {
 
 // True when `subKey` names `key` itself (a trailing backslash allowed) or a key below it; case ignored. Null: false.
 inline bool IsAtOrBelow(const wchar_t* subKey, const wchar_t* key)
@@ -13,4 +13,4 @@ inline bool IsAtOrBelow(const wchar_t* subKey, const wchar_t* key)
     return _wcsnicmp(subKey, key, length) == 0 && (subKey[length] == L'\0' || subKey[length] == L'\\');
 }
 
-}  // namespace pipefix
+}  // namespace workaround_hooks

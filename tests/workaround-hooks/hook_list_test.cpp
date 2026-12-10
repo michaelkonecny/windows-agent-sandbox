@@ -1,4 +1,4 @@
-// Tests for hook_list.h: does SBX_PIPEFIX_HOOKS name a hook. Built and run by tools/build_pipefix.py; exit 0 = pass.
+// Tests for hook_list.h: does SBX_WORKAROUND_HOOKS name a hook. Built and run by tools/build_workaround_hooks.py; exit 0 = pass.
 #include "hook_list.h"
 
 #include <cstdio>
@@ -9,7 +9,7 @@ int failures = 0;
 
 void Expect(const char* name, const wchar_t* list, const wchar_t* hook, bool expected)
 {
-    bool ok = pipefix::HasHook(list, hook) == expected;
+    bool ok = workaround_hooks::HasHook(list, hook) == expected;
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", name);
     if (!ok) ++failures;
 }
