@@ -1,5 +1,5 @@
 // Tests for env_block.h: removing one variable from a Windows environment block (UTF-16, entries "NAME=value\0",
-// ending with an extra "\0"). Built and run by tools/build_pipefix.py; exit code 0 = all pass.
+// ending with an extra "\0"). Built and run by tools/build_workaround_hooks.py; exit code 0 = all pass.
 #include "env_block.h"
 
 #include <cstdio>
@@ -30,7 +30,7 @@ void Expect(const char* name, std::initializer_list<const wchar_t*> in, std::ini
 {
     std::wstring block = Block(in);
     std::wstring result;
-    bool did = pipefix::WithoutVariable(block.c_str(), L"VS_UNICODE_OUTPUT", result);
+    bool did = workaround_hooks::WithoutVariable(block.c_str(), L"VS_UNICODE_OUTPUT", result);
     Check(name, did == removed && (!removed || result == Block(out)));
 }
 

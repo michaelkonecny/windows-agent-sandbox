@@ -1,5 +1,5 @@
 // Tests for pipe_find.h: the search pattern that finds a pipe in the process's own container. Built and run by
-// tools/build_pipefix.py; exit 0 = pass.
+// tools/build_workaround_hooks.py; exit 0 = pass.
 #include "pipe_find.h"
 
 #include <cstdio>
@@ -18,14 +18,14 @@ void Report(const char* name, bool ok)
 void ExpectPattern(const char* name, const wchar_t* path, const wchar_t* pattern, const wchar_t* pipe)
 {
     std::wstring gotPattern, gotPipe;
-    bool made = pipefix::ContainerPipePattern(path, 1, L"S-1-15-2-1", gotPattern, gotPipe);
+    bool made = workaround_hooks::ContainerPipePattern(path, 1, L"S-1-15-2-1", gotPattern, gotPipe);
     Report(name, made && gotPattern == pattern && gotPipe == pipe);
 }
 
 void ExpectNone(const char* name, const wchar_t* path)
 {
     std::wstring gotPattern, gotPipe;
-    Report(name, !pipefix::ContainerPipePattern(path, 1, L"S-1-15-2-1", gotPattern, gotPipe));
+    Report(name, !workaround_hooks::ContainerPipePattern(path, 1, L"S-1-15-2-1", gotPattern, gotPipe));
 }
 
 }  // namespace

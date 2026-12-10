@@ -2,7 +2,7 @@
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
 // COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer
-// process, and only those SBX_PIPEFIX_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
+// process, and only those SBX_WORKAROUND_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
 // find-named-pipe: the third; vs-common-registry: the fourth; vs-unicode-output: the fifth:
 // - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
 //   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
@@ -28,7 +28,7 @@
 // kernel32's W functions are a jmp through kernel32's import of the kernelbase ones, and its A functions call
 // through those same imports, so hooks on kernelbase cover every caller.
 //
-// Log: only with SBX_PIPEFIX_LOG=1, <GetTempPath>\sbx-pipefix\<pid>.log (in an AppContainer: the container's
+// Log: only with SBX_WORKAROUND_HOOKS_LOG=1, <GetTempPath>\sbx-workaround-hooks\<pid>.log (in an AppContainer: the container's
 // AC\Temp): one line at start, one per rewritten wait that reached a pipe or failed otherwise, one per 1000
 // waits that fell back (the .NET connect loop spins on a pipe that doesn't exist yet), one per patched DACL, one per
 // pipe search found in the container, one per VSCommon open answered "not found", one per child started without VS_UNICODE_OUTPUT.
@@ -71,8 +71,8 @@ typedef struct
 
 namespace {
 
-// {2D2CAFA2-B237-4218-85EB-8743A6EC34AE} — must match PipeFix.Clsid in Sbx.Engine.
-constexpr CLSID ClsidPipeFix = {0x2d2cafa2, 0xb237, 0x4218, {0x85, 0xeb, 0x87, 0x43, 0xa6, 0xec, 0x34, 0xae}};
+// {2D2CAFA2-B237-4218-85EB-8743A6EC34AE} — must match WorkaroundHooks.Clsid in Sbx.Engine.
+constexpr CLSID ClsidWorkaroundHooks = {0x2d2cafa2, 0xb237, 0x4218, {0x85, 0xeb, 0x87, 0x43, 0xa6, 0xec, 0x34, 0xae}};
 
 constexpr wchar_t PipePrefix[] = L"\\\\.\\pipe\\";
 constexpr size_t PipePrefixLength = 9;
@@ -129,11 +129,11 @@ void Log(const std::wstring& line)
 void OpenLog()
 {
     wchar_t flag[8];
-    if (GetEnvironmentVariableW(L"SBX_PIPEFIX_LOG", flag, 8) == 0 || wcscmp(flag, L"1") != 0) return;
+    if (GetEnvironmentVariableW(L"SBX_WORKAROUND_HOOKS_LOG", flag, 8) == 0 || wcscmp(flag, L"1") != 0) return;
     wchar_t temp[MAX_PATH];
     DWORD n = GetTempPathW(MAX_PATH, temp);
     if (n == 0 || n >= MAX_PATH) return;
-    std::wstring dir = std::wstring(temp) + L"sbx-pipefix";
+    std::wstring dir = std::wstring(temp) + L"sbx-workaround-hooks";
     CreateDirectoryW(dir.c_str(), nullptr);
     std::wstring path = dir + L"\\" + std::to_wstring(GetCurrentProcessId()) + L".log";
     logFile = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
@@ -190,7 +190,7 @@ HANDLE FindInContainer(LPCWSTR path, WIN32_FIND_DATAW* entry, Find find)
     std::wstring pattern, pipe;
     // Nothing found: the pipe file system answers a search with no match ERROR_NO_MORE_FILES, others ERROR_FILE_NOT_FOUND.
     if ((error != ERROR_NO_MORE_FILES && error != ERROR_FILE_NOT_FOUND) || entry == nullptr ||
-        !pipefix::ContainerPipePattern(path, sessionId, containerSidString.c_str(), pattern, pipe))
+        !workaround_hooks::ContainerPipePattern(path, sessionId, containerSidString.c_str(), pattern, pipe))
     {
         SetLastError(error);
         return found;
@@ -224,7 +224,7 @@ HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOI
 LSTATUS WINAPI HookRegOpenKeyExW(HKEY key, LPCWSTR subKey, DWORD options, REGSAM access, PHKEY result)
 {
     LSTATUS status = RealRegOpenKeyExW(key, subKey, options, access, result);
-    if (status != ERROR_ACCESS_DENIED || key != HKEY_CURRENT_USER || !pipefix::IsAtOrBelow(subKey, VsCommonKey))
+    if (status != ERROR_ACCESS_DENIED || key != HKEY_CURRENT_USER || !workaround_hooks::IsAtOrBelow(subKey, VsCommonKey))
         return status;
     Log(L"registry #" + std::to_wstring(++hiddenKeys) + L" HKCU\\" + subKey + L" denied, answered not found");
     return ERROR_FILE_NOT_FOUND;
@@ -296,14 +296,14 @@ BOOL WINAPI HookCreateProcessW(LPCWSTR application, LPWSTR commandLine, LPSECURI
     if (environment != nullptr)
     {
         if (flags & CREATE_UNICODE_ENVIRONMENT)
-            changed = pipefix::WithoutVariable(static_cast<const wchar_t*>(environment), UnicodeOutputVariable, stripped);
+            changed = workaround_hooks::WithoutVariable(static_cast<const wchar_t*>(environment), UnicodeOutputVariable, stripped);
     }
     else if (GetEnvironmentVariableW(UnicodeOutputVariable, nullptr, 0) != 0)
     {
         wchar_t* own = GetEnvironmentStringsW();
         if (own != nullptr)
         {
-            changed = pipefix::WithoutVariable(own, UnicodeOutputVariable, stripped);
+            changed = workaround_hooks::WithoutVariable(own, UnicodeOutputVariable, stripped);
             FreeEnvironmentStringsW(own);
         }
     }
@@ -337,12 +337,12 @@ std::wstring InstallHook()
     if (!IsAppContainer()) return outcome = L"inactive (not AppContainer)";
 
     wchar_t requested[256] = L"";
-    DWORD n = GetEnvironmentVariableW(L"SBX_PIPEFIX_HOOKS", requested, 256);
+    DWORD n = GetEnvironmentVariableW(L"SBX_WORKAROUND_HOOKS", requested, 256);
     const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
-    const bool wantWait = pipefix::HasHook(list, L"wait-named-pipe");
-    const bool wantFind = pipefix::HasHook(list, L"find-named-pipe");
-    const bool wantRegistry = pipefix::HasHook(list, L"vs-common-registry");
-    const bool wantUnicode = pipefix::HasHook(list, L"vs-unicode-output");
+    const bool wantWait = workaround_hooks::HasHook(list, L"wait-named-pipe");
+    const bool wantFind = workaround_hooks::HasHook(list, L"find-named-pipe");
+    const bool wantRegistry = workaround_hooks::HasHook(list, L"vs-common-registry");
+    const bool wantUnicode = workaround_hooks::HasHook(list, L"vs-unicode-output");
     if (!wantWait && !wantFind && !wantRegistry && !wantUnicode) return outcome = L"inactive (no hooks requested)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
@@ -495,7 +495,7 @@ extern "C" HRESULT STDAPICALLTYPE DllGetClassObject(REFCLSID rclsid, REFIID riid
 {
     if (ppv == nullptr) return E_POINTER;
     *ppv = nullptr;
-    if (rclsid != ClsidPipeFix) return CLASS_E_CLASSNOTAVAILABLE;
+    if (rclsid != ClsidWorkaroundHooks) return CLASS_E_CLASSNOTAVAILABLE;
     return factory.QueryInterface(riid, ppv);
 }
 

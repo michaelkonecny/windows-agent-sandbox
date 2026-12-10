@@ -2,7 +2,7 @@
 
 Usage: python tools/package.py [--bundle artifacts/bundle/git] [--hooks artifacts/workaround-hooks] [--out artifacts]
 
-Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py and the DLLs from tools/build_pipefix.py.
+Phases: publish, assemble, zip. Needs the bundle from tools/build_bundle.py and the DLLs from tools/build_workaround_hooks.py.
 """
 
 import argparse
@@ -39,7 +39,7 @@ def main() -> int:
         return 1
     hooks = Path(args.hooks)
     if not all((hooks / arch / "workaround-hooks.dll").exists() for arch in ("x64", "x86")):
-        print(f"error: no workaround-hooks DLLs in {hooks} — run tools/build_pipefix.py first", file=sys.stderr)
+        print(f"error: no workaround-hooks DLLs in {hooks} — run tools/build_workaround_hooks.py first", file=sys.stderr)
         return 1
     out = Path(args.out).resolve()
     v = version()

@@ -212,7 +212,7 @@ public class EnvironmentBuilderTests
         Assert.DoesNotContain(secret, log.All);
     }
 
-    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32", "SBX_PIPEFIX_HOOKS"];
+    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32", "SBX_WORKAROUND_HOOKS"];
 
     [Theory]
     [InlineData(new[] { Workaround.WaitNamedPipe }, "wait-named-pipe")]
@@ -229,7 +229,7 @@ public class EnvironmentBuilderTests
         Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["COR_PROFILER"]);
         Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\workaround-hooks.dll", env["COR_PROFILER_PATH_64"]);
         Assert.Equal(@"C:\tools\sbx\workaround-hooks\x86\workaround-hooks.dll", env["COR_PROFILER_PATH_32"]);
-        Assert.Equal(hooks, env["SBX_PIPEFIX_HOOKS"]);
+        Assert.Equal(hooks, env["SBX_WORKAROUND_HOOKS"]);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class EnvironmentBuilderTests
     [InlineData("cor_profiler", Workaround.WaitNamedPipe)]
     [InlineData("COR_PROFILER_PATH", Workaround.VsUnicodeOutput)]
     [InlineData("COR_PROFILER_PATH_64", Workaround.VsUnicodeOutput)]
-    [InlineData("sbx_pipefix_hooks", Workaround.WaitNamedPipe)]
+    [InlineData("sbx_workaround_hooks", Workaround.WaitNamedPipe)]
     public void HookWorkaroundsRefuseHookVariablesInTheConfig(string name, Workaround on)
     {
         var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [on]);
@@ -261,12 +261,12 @@ public class EnvironmentBuilderTests
     [Fact]
     public void HookVariablesInTheConfigAreAllowedWithoutHookWorkarounds()
     {
-        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}"), ["SBX_PIPEFIX_HOOKS"] = new EnvValue.Literal("x") });
+        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}"), ["SBX_WORKAROUND_HOOKS"] = new EnvValue.Literal("x") });
 
         var env = Build(config);
 
         Assert.Equal("{mine}", env["COR_PROFILER"]);
-        Assert.Equal("x", env["SBX_PIPEFIX_HOOKS"]);
+        Assert.Equal("x", env["SBX_WORKAROUND_HOOKS"]);
     }
 
     [Fact]

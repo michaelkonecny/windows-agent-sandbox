@@ -4,7 +4,7 @@
 #include <cwchar>
 #include <string>
 
-namespace pipefix {
+namespace workaround_hooks {
 
 // True when the block holds `name` (case ignored, any number of times); `out` then gets the block without those
 // entries, in the same order, ending with the block's terminating null (an empty block: two nulls). False: `out`
@@ -29,4 +29,4 @@ inline bool WithoutVariable(const wchar_t* block, const wchar_t* name, std::wstr
     return true;
 }
 
-}  // namespace pipefix
+}  // namespace workaround_hooks

@@ -1,4 +1,4 @@
-// Tests for registry_key.h: is a subkey path at or below a given key. Built and run by tools/build_pipefix.py;
+// Tests for registry_key.h: is a subkey path at or below a given key. Built and run by tools/build_workaround_hooks.py;
 // exit 0 = pass.
 #include "registry_key.h"
 
@@ -10,7 +10,7 @@ int failures = 0;
 
 void Expect(const char* name, const wchar_t* subKey, bool expected)
 {
-    bool ok = pipefix::IsAtOrBelow(subKey, L"Software\\Microsoft\\VSCommon") == expected;
+    bool ok = workaround_hooks::IsAtOrBelow(subKey, L"Software\\Microsoft\\VSCommon") == expected;
     std::printf("%s %s\n", ok ? "PASS" : "FAIL", name);
     if (!ok) ++failures;
 }
