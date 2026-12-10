@@ -26,7 +26,7 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
 - Session variables (spec, Session environment):
   - `__INTEL_POST_FFLAGS` / `__INTEL_POST_CFLAGS` = `/Z7` — options `ifort` / `icl` append to every command line ([Intel, Fortran](https://www.intel.com/content/www/us/en/docs/fortran-compiler/developer-guide-reference/2024-2/supported-environment-variables.html); `icl` 2022.1 reads `__INTEL_POST_CFLAGS`, seen in the binary, not found documented). The config's `environment` sets one → sbx appends ` /Z7` to that value.
   - `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets` — an MSBuild property (MSBuild reads environment variables as properties) that `Microsoft.Cpp.Current.targets` imports into every C++ project.
-- Must not: run with another forced import — `ForceImportAfterCppTargets` in `environment` while `intel-z7` is on → start refused, naming the variable.
+- Must not: share `ForceImportAfterCppTargets` — `intel-z7` on and the config's `environment` sets it → start refused, naming the variable. One value would silently override the other; MSBuild takes only one forced import. `intel-z7` off → yours to set. The flag variables are shared: sbx appends ` /Z7` to the config's value.
 - `src/msbuild/sbx-intel-z7.targets`: target `SbxIntelZ7`, before `ClCompile`, for `PlatformToolset` starting `Intel C++`. Shipped by `tools/package.py`; path in `InstallLayout.IntelZ7Targets`.
 - Engine: `Workaround.IntelZ7`; `EnvironmentBuilder` sets the variables and refuses the clash. Not a hook workaround — no [workaround-hooks DLL](../workaround-hooks-dll-spec.md).
 - Tests: E83, E84.
