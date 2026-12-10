@@ -119,7 +119,7 @@ Give tokens through a source, never as a string — the config file is readable 
 
 - An unknown name → config error.
 - `workarounds` not a list of strings → config error.
-- A workaround on and the config's `environment` sets a variable it needs → start refused, naming the variable (which ones: Hook DLL below, and each workaround's spec).
+- A workaround on and the config's `environment` sets a variable that workaround sets itself and can't share → start refused, naming the variable — one value would silently override the other. Which ones: the profiler variables (Hook DLL below), `ForceImportAfterCppTargets` (`intel-z7`). Off → yours to set.
 
 - [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
 - [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
