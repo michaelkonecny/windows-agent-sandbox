@@ -104,7 +104,7 @@ Tests (in order, one fixture):
 
 ## Manual — on a VM
 
-Checked by hand before announcing a release to colleagues; not automated.
+Checked by hand before announcing a release; not automated.
 
 - M1. Setup downloaded through a browser (Mark of the Web) → SmartScreen "Windows protected your PC"; More info → Run anyway installs.
 - M2. Setup on Windows below build 26100 (Windows 10 or 11 23H2) → "not supported" message; nothing under `%LOCALAPPDATA%\sbx`.
