@@ -176,7 +176,8 @@ HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOI
     if (found != INVALID_HANDLE_VALUE) return found;
     DWORD error = GetLastError();
     std::wstring pattern, pipe;
-    if (error != ERROR_FILE_NOT_FOUND || data == nullptr ||
+    // Nothing found: the pipe file system answers a search with no match ERROR_NO_MORE_FILES, others ERROR_FILE_NOT_FOUND.
+    if ((error != ERROR_NO_MORE_FILES && error != ERROR_FILE_NOT_FOUND) || data == nullptr ||
         !pipefix::ContainerPipePattern(path, sessionId, containerSidString.c_str(), pattern, pipe))
     {
         SetLastError(error);
