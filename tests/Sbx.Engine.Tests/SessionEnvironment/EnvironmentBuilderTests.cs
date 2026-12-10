@@ -217,7 +217,9 @@ public class EnvironmentBuilderTests
     [Theory]
     [InlineData(new[] { Workaround.WaitNamedPipe }, "wait-named-pipe")]
     [InlineData(new[] { Workaround.VsUnicodeOutput }, "vs-unicode-output")]
+    [InlineData(new[] { Workaround.FindNamedPipe }, "find-named-pipe")]
     [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe }, "wait-named-pipe,vs-unicode-output")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.FindNamedPipe, Workaround.WaitNamedPipe }, "wait-named-pipe,find-named-pipe,vs-unicode-output")]
     public void HookWorkaroundsLoadTheHookDllAndNameTheirHooks(Workaround[] on, string hooks)
     {
         var env = Build(Config(workarounds: on));

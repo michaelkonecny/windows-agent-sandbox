@@ -10,7 +10,7 @@ internal static class PipeFix
     public const string HooksVariable = "SBX_PIPEFIX_HOOKS";
 
     /// <summary>Workarounds implemented by the hook DLL.</summary>
-    public static bool IsHookWorkaround(Workaround w) => w is Workaround.WaitNamedPipe or Workaround.VsUnicodeOutput;
+    public static bool IsHookWorkaround(Workaround w) => w is Workaround.WaitNamedPipe or Workaround.FindNamedPipe or Workaround.VsUnicodeOutput;
 
     /// <summary>The hook workarounds among <paramref name="on"/>, in listed order; empty when none.</summary>
     public static IReadOnlyList<Workaround> Hooks(IEnumerable<Workaround> on) =>

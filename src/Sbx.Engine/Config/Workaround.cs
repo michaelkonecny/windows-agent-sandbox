@@ -6,6 +6,9 @@ public enum Workaround
     /// <summary><c>wait-named-pipe</c>: hook DLL — pipe waits retried with <c>LOCAL\</c>, container SID on pipe DACLs.</summary>
     WaitNamedPipe,
 
+    /// <summary><c>find-named-pipe</c>: hook DLL — pipe searches retried with the container's pipe path.</summary>
+    FindNamedPipe,
+
     /// <summary><c>vs-unicode-output</c>: hook DLL — <c>VS_UNICODE_OUTPUT</c> removed from children's environments.</summary>
     VsUnicodeOutput,
 
