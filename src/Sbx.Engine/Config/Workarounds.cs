@@ -6,6 +6,7 @@ internal static class Workarounds
     public static string ConfigValue(Workaround workaround) => workaround switch
     {
         Workaround.WaitNamedPipe => "wait-named-pipe",
+        Workaround.VsUnicodeOutput => "vs-unicode-output",
         _ => throw new ArgumentOutOfRangeException(nameof(workaround)),
     };
 

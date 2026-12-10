@@ -1,8 +1,9 @@
 // sbx pipe hook (spec, Workarounds: wait-named-pipe).
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
-// COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install three hooks, and only in an
-// AppContainer process:
+// COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer
+// process, and only those SBX_PIPEFIX_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
+// vs-unicode-output: the third:
 // - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
 //   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
 //   names the same object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
@@ -50,6 +51,7 @@ typedef struct
 #include <aclapi.h>
 
 #include "env_block.h"
+#include "hook_list.h"
 
 #include <atomic>
 #include <cstdio>
@@ -260,6 +262,13 @@ std::wstring InstallHook()
                        reinterpret_cast<LPCWSTR>(&HookWaitNamedPipeW), &self);
 
     if (!IsAppContainer()) return outcome = L"inactive (not AppContainer)";
+
+    wchar_t requested[256] = L"";
+    DWORD n = GetEnvironmentVariableW(L"SBX_PIPEFIX_HOOKS", requested, 256);
+    const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
+    const bool wantWait = pipefix::HasHook(list, L"wait-named-pipe");
+    const bool wantUnicode = pipefix::HasHook(list, L"vs-unicode-output");
+    if (!wantWait && !wantUnicode) return outcome = L"inactive (no hooks requested)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
     RealCreateNamedPipeW = kernelbase ? reinterpret_cast<CreateNamedPipeWFn>(GetProcAddress(kernelbase, "CreateNamedPipeW")) : nullptr;
@@ -283,13 +292,25 @@ std::wstring InstallHook()
 
     DetourTransactionBegin();
     DetourUpdateThread(GetCurrentThread());
-    DetourAttach(reinterpret_cast<PVOID*>(&RealWaitNamedPipeW), reinterpret_cast<PVOID>(&HookWaitNamedPipeW));
-    if (haveContainerSid)
-        DetourAttach(reinterpret_cast<PVOID*>(&RealCreateNamedPipeW), reinterpret_cast<PVOID>(&HookCreateNamedPipeW));
-    DetourAttach(reinterpret_cast<PVOID*>(&RealCreateProcessW), reinterpret_cast<PVOID>(&HookCreateProcessW));
+    std::wstring hooked;
+    if (wantWait)
+    {
+        DetourAttach(reinterpret_cast<PVOID*>(&RealWaitNamedPipeW), reinterpret_cast<PVOID>(&HookWaitNamedPipeW));
+        hooked += L" wait";
+        if (haveContainerSid)
+        {
+            DetourAttach(reinterpret_cast<PVOID*>(&RealCreateNamedPipeW), reinterpret_cast<PVOID>(&HookCreateNamedPipeW));
+            hooked += L" dacl";
+        }
+    }
+    if (wantUnicode)
+    {
+        DetourAttach(reinterpret_cast<PVOID*>(&RealCreateProcessW), reinterpret_cast<PVOID>(&HookCreateProcessW));
+        hooked += L" env";
+    }
     LONG error = DetourTransactionCommit();
     if (error != NO_ERROR) return outcome = L"error: DetourTransactionCommit " + std::to_wstring(error);
-    return outcome = haveContainerSid ? L"hooked" : L"hooked wait only (no container SID)";
+    return outcome = L"hooked" + hooked;
 }
 
 class Profiler final : public ICorProfilerCallback3

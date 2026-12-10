@@ -212,38 +212,43 @@ public class EnvironmentBuilderTests
         Assert.DoesNotContain(secret, log.All);
     }
 
-    static readonly string[] ProfilerVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32"];
+    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32", "SBX_PIPEFIX_HOOKS"];
 
-    [Fact]
-    public void WaitNamedPipeWorkaroundSetsTheProfilerVariables()
+    [Theory]
+    [InlineData(new[] { Workaround.WaitNamedPipe }, "wait-named-pipe")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput }, "vs-unicode-output")]
+    [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe }, "wait-named-pipe,vs-unicode-output")]
+    public void HookWorkaroundsLoadTheHookDllAndNameTheirHooks(Workaround[] on, string hooks)
     {
-        var env = Build(Config(workarounds: [Workaround.WaitNamedPipe]));
+        var env = Build(Config(workarounds: on));
 
         Assert.Equal("1", env["COR_ENABLE_PROFILING"]);
         Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["COR_PROFILER"]);
         Assert.Equal(@"C:\tools\sbx\pipefix\x64\sbx-pipefix.dll", env["COR_PROFILER_PATH_64"]);
         Assert.Equal(@"C:\tools\sbx\pipefix\x86\sbx-pipefix.dll", env["COR_PROFILER_PATH_32"]);
+        Assert.Equal(hooks, env["SBX_PIPEFIX_HOOKS"]);
     }
 
     [Fact]
-    public void WithoutTheWorkaroundSbxSetsNoProfilerVariables()
+    public void WithoutHookWorkaroundsSbxSetsNoHookVariables()
     {
         var logon = new Dictionary<string, string>(Logon, StringComparer.OrdinalIgnoreCase) { ["COR_PROFILER"] = "{from-logon}" };
 
         var env = Build(Config(), logon: logon);
 
         Assert.Equal("{from-logon}", env["COR_PROFILER"]);
-        foreach (string v in ProfilerVariables.Where(v => v != "COR_PROFILER")) Assert.False(env.ContainsKey(v), v);
+        foreach (string v in HookVariables.Where(v => v != "COR_PROFILER")) Assert.False(env.ContainsKey(v), v);
     }
 
     [Theory]
-    [InlineData("COR_ENABLE_PROFILING")]
-    [InlineData("cor_profiler")]
-    [InlineData("COR_PROFILER_PATH")]
-    [InlineData("COR_PROFILER_PATH_64")]
-    public void WaitNamedPipeWorkaroundRefusesAProfilerVariableInTheConfig(string name)
+    [InlineData("COR_ENABLE_PROFILING", Workaround.WaitNamedPipe)]
+    [InlineData("cor_profiler", Workaround.WaitNamedPipe)]
+    [InlineData("COR_PROFILER_PATH", Workaround.VsUnicodeOutput)]
+    [InlineData("COR_PROFILER_PATH_64", Workaround.VsUnicodeOutput)]
+    [InlineData("sbx_pipefix_hooks", Workaround.WaitNamedPipe)]
+    public void HookWorkaroundsRefuseHookVariablesInTheConfig(string name, Workaround on)
     {
-        var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [Workaround.WaitNamedPipe]);
+        var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [on]);
 
         var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, _ => null, _ => null));
 
@@ -251,10 +256,13 @@ public class EnvironmentBuilderTests
     }
 
     [Fact]
-    public void ProfilerVariablesInTheConfigAreAllowedWithoutTheWorkaround()
+    public void HookVariablesInTheConfigAreAllowedWithoutHookWorkarounds()
     {
-        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}") });
+        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}"), ["SBX_PIPEFIX_HOOKS"] = new EnvValue.Literal("x") });
 
-        Assert.Equal("{mine}", Build(config)["COR_PROFILER"]);
+        var env = Build(config);
+
+        Assert.Equal("{mine}", env["COR_PROFILER"]);
+        Assert.Equal("x", env["SBX_PIPEFIX_HOOKS"]);
     }
 }
