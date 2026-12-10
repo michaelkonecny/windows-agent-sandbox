@@ -17,9 +17,9 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
 
 ## How it is implemented
 
-- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `vs-common-registry` in `SBX_PIPEFIX_HOOKS`.
-- `src/pipefix/pipefix.cpp`: `HookRegOpenKeyExW` on `kernelbase!RegOpenKeyExW` — only `ERROR_ACCESS_DENIED`, only the predefined `HKEY_CURRENT_USER` handle.
-- `src/pipefix/registry_key.h`: `IsAtOrBelow` matches the key path.
+- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `vs-common-registry` in `SBX_WORKAROUND_HOOKS`.
+- `src/workaround-hooks/workaround-hooks.cpp`: `HookRegOpenKeyExW` on `kernelbase!RegOpenKeyExW` — only `ERROR_ACCESS_DENIED`, only the predefined `HKEY_CURRENT_USER` handle.
+- `src/workaround-hooks/registry_key.h`: `IsAtOrBelow` matches the key path.
 - Engine: `Workaround.VsCommonRegistry`.
 - Log: `registry #n HKCU\<key> denied, answered not found`.
-- Tests: E86 (`tests/pipefix/registry_key_test.cpp`); E80, E81.
+- Tests: E86 (`tests/workaround-hooks/registry_key_test.cpp`); E80, E81.

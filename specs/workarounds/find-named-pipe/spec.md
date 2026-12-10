@@ -19,9 +19,9 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
 
 ## How it is implemented
 
-- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `find-named-pipe` in `SBX_PIPEFIX_HOOKS`.
-- `src/pipefix/pipefix.cpp`: `HookFindFirstFileW` and `HookFindFirstFileExW` on `kernelbase!FindFirstFileW` / `FindFirstFileExW` — both, since kernelbase's `FindFirstFileW` doesn't call the exported `FindFirstFileExW`. Shared retry: `FindInContainer`; retried on `ERROR_NO_MORE_FILES` or `ERROR_FILE_NOT_FOUND`. Attached only when the process has a container SID; session id from `ProcessIdToSessionId`, SID text from `ConvertSidToStringSidW`.
-- `src/pipefix/pipe_find.h`: `ContainerPipePattern` builds the pattern.
+- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `find-named-pipe` in `SBX_WORKAROUND_HOOKS`.
+- `src/workaround-hooks/workaround-hooks.cpp`: `HookFindFirstFileW` and `HookFindFirstFileExW` on `kernelbase!FindFirstFileW` / `FindFirstFileExW` — both, since kernelbase's `FindFirstFileW` doesn't call the exported `FindFirstFileExW`. Shared retry: `FindInContainer`; retried on `ERROR_NO_MORE_FILES` or `ERROR_FILE_NOT_FOUND`. Attached only when the process has a container SID; session id from `ProcessIdToSessionId`, SID text from `ConvertSidToStringSidW`.
+- `src/workaround-hooks/pipe_find.h`: `ContainerPipePattern` builds the pattern.
 - Engine: `Workaround.FindNamedPipe`.
 - Log: `find #n <name> in container`.
-- Tests: E85 (`tests/pipefix/pipe_find_test.cpp`); E80, E81.
+- Tests: E85 (`tests/workaround-hooks/pipe_find_test.cpp`); E80, E81.

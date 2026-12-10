@@ -278,7 +278,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
-- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_PIPEFIX_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
+- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_WORKAROUND_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
 - Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 

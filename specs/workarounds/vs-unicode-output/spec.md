@@ -18,9 +18,9 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: [results](../../vs-cpp-b
 
 ## How it is implemented
 
-- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `vs-unicode-output` in `SBX_PIPEFIX_HOOKS`.
-- `src/pipefix/pipefix.cpp`: `HookCreateProcessW` on `kernelbase!CreateProcessW` — filters the given Unicode block, or a copy of the process's own environment when none is given, and adds `CREATE_UNICODE_ENVIRONMENT`.
-- `src/pipefix/env_block.h`: `WithoutVariable` filters a block (case ignored, every match).
+- [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `vs-unicode-output` in `SBX_WORKAROUND_HOOKS`.
+- `src/workaround-hooks/workaround-hooks.cpp`: `HookCreateProcessW` on `kernelbase!CreateProcessW` — filters the given Unicode block, or a copy of the process's own environment when none is given, and adds `CREATE_UNICODE_ENVIRONMENT`.
+- `src/workaround-hooks/env_block.h`: `WithoutVariable` filters a block (case ignored, every match).
 - Engine: `Workaround.VsUnicodeOutput`.
 - Log: `env #n without VS_UNICODE_OUTPUT: …`.
-- Tests: `tests/pipefix/env_block_test.cpp`; E80, E81.
+- Tests: `tests/workaround-hooks/env_block_test.cpp`; E80, E81.
