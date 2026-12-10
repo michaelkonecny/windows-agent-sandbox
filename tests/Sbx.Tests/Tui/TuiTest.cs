@@ -25,8 +25,8 @@ public abstract class TuiTest : IDisposable
         string dir = Directory.CreateDirectory(Path.Combine(Temp, name)).FullName;
         if (config is not null)
         {
-            Directory.CreateDirectory(Path.Combine(dir, ".sandbox"));
-            File.WriteAllText(Path.Combine(dir, ".sandbox", "config.json"), config);
+            Directory.CreateDirectory(Path.Combine(dir, ".sbx"));
+            File.WriteAllText(Path.Combine(dir, ".sbx", "config.json"), config);
         }
         return dir;
     }

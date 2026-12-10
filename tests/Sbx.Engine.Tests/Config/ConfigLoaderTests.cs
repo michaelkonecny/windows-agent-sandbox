@@ -31,7 +31,7 @@ public sealed class ConfigLoaderTests : IDisposable
     {
         string path = ConfigLoader.Scaffold(project);
 
-        Assert.Equal(Path.Combine(project, ".sandbox", "config.json"), path);
+        Assert.Equal(Path.Combine(project, ".sbx", "config.json"), path);
         var config = Load().Config;
         Assert.Equal([new Mount(project, MountMode.ReadWrite, null)], config.Mounts);
         Assert.Equal(ShellKind.GitBash, config.Shell);

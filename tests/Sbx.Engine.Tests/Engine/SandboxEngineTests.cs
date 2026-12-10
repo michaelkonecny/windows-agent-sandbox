@@ -265,7 +265,7 @@ public sealed class SandboxEngineTests : IDisposable
         Assert.False(Directory.Exists(f.Data.Root));
         Assert.Equal(f.Install.Folder, uninstall.InstallFolder);
         Assert.True(Directory.Exists(f.Install.Folder));
-        Assert.True(File.Exists(Path.Combine(f.Project, ".sandbox", "config.json")));
+        Assert.True(File.Exists(Path.Combine(f.Project, ".sbx", "config.json")));
     }
 
     [Fact]

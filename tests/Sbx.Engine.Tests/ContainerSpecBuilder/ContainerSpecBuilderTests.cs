@@ -13,7 +13,7 @@ public class ContainerSpecBuilderTests
         @"C:\Users\u\AppData\Local\sbx\p\def456", @"C:\Users\u\AppData\Roaming", @"C:\tools\sbx\git", @"C:\tools\other");
 
     static SandboxConfig Config(NetworkPreset network = NetworkPreset.None, params Mount[] mounts) =>
-        new(Project, Path.Combine(Project, @".sandbox\config.json"), mounts, ShellKind.Cmd, network, new Dictionary<string, EnvValue>());
+        new(Project, Path.Combine(Project, @".sbx\config.json"), mounts, ShellKind.Cmd, network, new Dictionary<string, EnvValue>());
 
     ContainerSpec Build(SandboxConfig config, ushort? port = null) =>
         ContainerSpecBuilder.Build(config, Profile, Install, @"C:\Windows\System32\cmd.exe", port, view, f => Files.Contains(f), d => sandboxFolderExists);
@@ -25,7 +25,7 @@ public class ContainerSpecBuilderTests
     {
         sandboxFolderExists = false;
         var spec = Build(Config(NetworkPreset.None, new Mount(Project, MountMode.ReadWrite, null)));
-        Assert.DoesNotContain(Path.Combine(Project, ".sandbox"), spec.ReadOnly);
+        Assert.DoesNotContain(Path.Combine(Project, ".sbx"), spec.ReadOnly);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class ContainerSpecBuilderTests
         Assert.Equal(
             [
                 @"C:\Users\u\code\other", @"C:\Users\u\.ssh", @"C:\Users\u\notes.txt",
-                Path.Combine(Project, ".sandbox"),
+                Path.Combine(Project, ".sbx"),
                 @"C:\Windows", @"C:\Program Files", @"C:\Program Files (x86)",
                 Install.Folder,
             ],

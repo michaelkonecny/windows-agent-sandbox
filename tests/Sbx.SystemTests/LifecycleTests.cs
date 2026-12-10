@@ -45,7 +45,7 @@ public sealed class LifecycleTests(SystemSuite suite) : SystemTest(suite)
         Suite.Require();
         string project = NewProject();
         Sbx.Run(project, "init").ExpectCode(0);
-        string path = Path.Combine(project, ".sandbox", "config.json");
+        string path = Path.Combine(project, ".sbx", "config.json");
         var config = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.Equal(".", config["mounts"]![0]!["source"]!.GetValue<string>());
         Assert.Equal("rw", config["mounts"]![0]!["mode"]!.GetValue<string>());
@@ -99,7 +99,7 @@ public sealed class LifecycleTests(SystemSuite suite) : SystemTest(suite)
         string project = NewProject();
         SystemSuite.Configure(project, "cmd");
         string other = Path.Combine(project, "ci.json");
-        File.Copy(Path.Combine(project, ".sandbox", "config.json"), other);
+        File.Copy(Path.Combine(project, ".sbx", "config.json"), other);
 
         Sbx.Session(new Shell("cmd"), project, []).ExpectCode(0);
         Sbx.Session(new Shell("cmd"), project, [], config: other).ExpectCode(0);

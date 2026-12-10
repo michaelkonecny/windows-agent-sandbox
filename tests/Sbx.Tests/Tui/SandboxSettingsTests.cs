@@ -19,7 +19,7 @@ public sealed class SandboxSettingsTests : TuiTest
 
     string project = "";
 
-    string ConfigPath => Path.Combine(project, ".sandbox", "config.json");
+    string ConfigPath => Path.Combine(project, ".sbx", "config.json");
 
     /// <summary>Main screen → s on the only sandbox.</summary>
     TuiHarness Open(SandboxState? state = null, string config = Config)

@@ -5,7 +5,7 @@ internal static class ListingDenies
 {
     /// <summary>
     /// Every subfolder of each ancestor of a grant that isn't itself an ancestor or a grant (or above one).
-    /// Ancestors inside another grant (the project folder above <c>.sandbox</c>) deny nothing.
+    /// Ancestors inside another grant (the project folder above <c>.sbx</c>) deny nothing.
     /// Skips junctions (denying one denies its target), and the trees in <paramref name="skipTrees"/> with
     /// everything inside them (read-only defaults, <c>C:\ProgramData</c>).
     /// </summary>

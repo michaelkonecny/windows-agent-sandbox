@@ -29,7 +29,7 @@ public class EnvironmentBuilderTests
 
     static SandboxConfig Config(ShellKind shell = ShellKind.Cmd, NetworkPreset network = NetworkPreset.None, Dictionary<string, EnvValue>? env = null,
         Workaround[]? workarounds = null) =>
-        new(Project, Project + @"\.sandbox\config.json", [], shell, network, env ?? []) { Workarounds = workarounds ?? [] };
+        new(Project, Project + @"\.sbx\config.json", [], shell, network, env ?? []) { Workarounds = workarounds ?? [] };
 
     static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
         IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null) =>

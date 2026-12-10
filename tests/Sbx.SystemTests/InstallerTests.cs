@@ -155,8 +155,8 @@ public sealed class InstallerTests : IDisposable
     string Project(string name, string config = """{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd", "network": "none" }""")
     {
         string dir = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
-        Directory.CreateDirectory(Path.Combine(dir, ".sandbox"));
-        File.WriteAllText(Path.Combine(dir, ".sandbox", "config.json"), config);
+        Directory.CreateDirectory(Path.Combine(dir, ".sbx"));
+        File.WriteAllText(Path.Combine(dir, ".sbx", "config.json"), config);
         return dir;
     }
 

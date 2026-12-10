@@ -45,7 +45,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 break;
             case Step.NoConfig:
             {
-                int y = Ui.Wrapped(content, $"No .sandbox/config.json in {folder}", 1, 2, Wide) + 1;
+                int y = Ui.Wrapped(content, $"No .sbx/config.json in {folder}", 1, 2, Wide) + 1;
                 content.Add(focus = Ui.Button("Initialize a new config", 2, y, Initialize));
                 content.Add(Ui.Button("Use a config from another path", 2, y + 1, () => Go(Step.OtherConfig)));
                 errorRow = y + 3;
