@@ -10,7 +10,7 @@
 // - kernelbase!CreateNamedPipeW: a pipe created with an explicit DACL that grants only the user (MSBuild's node
 //   pipes) can't be opened by an AppContainer client, whose access check also needs its container SID. The hook
 //   adds a read/write allow entry for the process's own container SID — same container only.
-// - kernelbase!FindFirstFileExW: the pipe file system lists a container's pipe as
+// - kernelbase!FindFirstFileW / FindFirstFileExW: the pipe file system lists a container's pipe as
 //   "Sessions\<session>\AppContainerNamedObjects\<container SID>\X", so a search for "\\.\pipe\X" finds nothing
 //   (ServiceHub's client polls Directory.GetFiles(@"\\.\pipe\", X) before connecting to its controller). A plain search
 //   that finds nothing is retried with the process's own container path, each separator as '?'; a hit is returned
@@ -84,6 +84,8 @@ CreateProcessWFn RealCreateProcessW = nullptr;
 constexpr wchar_t UnicodeOutputVariable[] = L"VS_UNICODE_OUTPUT";
 using FindFirstFileExWFn = HANDLE(WINAPI*)(LPCWSTR, FINDEX_INFO_LEVELS, LPVOID, FINDEX_SEARCH_OPS, LPVOID, DWORD);
 FindFirstFileExWFn RealFindFirstFileExW = nullptr;
+using FindFirstFileWFn = HANDLE(WINAPI*)(LPCWSTR, LPWIN32_FIND_DATAW);
+FindFirstFileWFn RealFindFirstFileW = nullptr;
 std::wstring containerSidString;  // set before the hooks are attached, read-only after
 DWORD sessionId = 0;
 std::atomic<long> foundPipes{0};
@@ -169,31 +171,45 @@ BOOL WINAPI HookWaitNamedPipeW(LPCWSTR name, DWORD timeout)
     return result;
 }
 
-HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op,
-                                   LPVOID filter, DWORD flags)
+// The find-named-pipe retry around one Find* call: `find(path)` runs the real function on a path.
+template <typename Find>
+HANDLE FindInContainer(LPCWSTR path, WIN32_FIND_DATAW* entry, Find find)
 {
-    HANDLE found = RealFindFirstFileExW(path, level, data, op, filter, flags);
+    HANDLE found = find(path);
     if (found != INVALID_HANDLE_VALUE) return found;
     DWORD error = GetLastError();
     std::wstring pattern, pipe;
     // Nothing found: the pipe file system answers a search with no match ERROR_NO_MORE_FILES, others ERROR_FILE_NOT_FOUND.
-    if ((error != ERROR_NO_MORE_FILES && error != ERROR_FILE_NOT_FOUND) || data == nullptr ||
+    if ((error != ERROR_NO_MORE_FILES && error != ERROR_FILE_NOT_FOUND) || entry == nullptr ||
         !pipefix::ContainerPipePattern(path, sessionId, containerSidString.c_str(), pattern, pipe))
     {
         SetLastError(error);
         return found;
     }
-    HANDLE inContainer = RealFindFirstFileExW(pattern.c_str(), level, data, op, filter, flags);
+    HANDLE inContainer = find(pattern.c_str());
     if (inContainer == INVALID_HANDLE_VALUE)
     {
         SetLastError(error);
         return found;
     }
-    auto* entry = static_cast<WIN32_FIND_DATAW*>(data);  // both info levels fill a WIN32_FIND_DATAW
     wcsncpy_s(entry->cFileName, pipe.c_str(), _TRUNCATE);
     entry->cAlternateFileName[0] = L'\0';
     Log(L"find #" + std::to_wstring(++foundPipes) + L" " + pipe + L" in container");
     return inContainer;
+}
+
+// kernelbase's FindFirstFileW doesn't go through the exported FindFirstFileExW, so both are hooked.
+HANDLE WINAPI HookFindFirstFileW(LPCWSTR path, LPWIN32_FIND_DATAW data)
+{
+    return FindInContainer(path, data, [&](LPCWSTR p) { return RealFindFirstFileW(p, data); });
+}
+
+HANDLE WINAPI HookFindFirstFileExW(LPCWSTR path, FINDEX_INFO_LEVELS level, LPVOID data, FINDEX_SEARCH_OPS op,
+                                   LPVOID filter, DWORD flags)
+{
+    // Both info levels fill a WIN32_FIND_DATAW.
+    return FindInContainer(path, static_cast<WIN32_FIND_DATAW*>(data),
+                           [&](LPCWSTR p) { return RealFindFirstFileExW(p, level, data, op, filter, flags); });
 }
 
 // A copy of `sd` whose DACL also allows this process's container SID read/write; the caller frees *acl.
@@ -314,8 +330,9 @@ std::wstring InstallHook()
     RealCreateNamedPipeW = kernelbase ? reinterpret_cast<CreateNamedPipeWFn>(GetProcAddress(kernelbase, "CreateNamedPipeW")) : nullptr;
     RealCreateProcessW = kernelbase ? reinterpret_cast<CreateProcessWFn>(GetProcAddress(kernelbase, "CreateProcessW")) : nullptr;
     RealFindFirstFileExW = kernelbase ? reinterpret_cast<FindFirstFileExWFn>(GetProcAddress(kernelbase, "FindFirstFileExW")) : nullptr;
+    RealFindFirstFileW = kernelbase ? reinterpret_cast<FindFirstFileWFn>(GetProcAddress(kernelbase, "FindFirstFileW")) : nullptr;
     if (RealWaitNamedPipeW == nullptr || RealCreateNamedPipeW == nullptr || RealCreateProcessW == nullptr ||
-        RealFindFirstFileExW == nullptr)
+        RealFindFirstFileExW == nullptr || RealFindFirstFileW == nullptr)
         return outcome = L"error: kernelbase functions not found";
 
     HANDLE token;
@@ -355,6 +372,7 @@ std::wstring InstallHook()
     if (wantFind && !containerSidString.empty())
     {
         DetourAttach(reinterpret_cast<PVOID*>(&RealFindFirstFileExW), reinterpret_cast<PVOID>(&HookFindFirstFileExW));
+        DetourAttach(reinterpret_cast<PVOID*>(&RealFindFirstFileW), reinterpret_cast<PVOID>(&HookFindFirstFileW));
         hooked += L" find";
     }
     if (wantUnicode)
