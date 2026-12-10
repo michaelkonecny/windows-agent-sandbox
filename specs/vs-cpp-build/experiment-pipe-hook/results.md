@@ -197,3 +197,48 @@ DLL v3 (commit `db61412`, spec updated in the same commit): the hook also patche
 - Cost: in devenv, `cl` / `link` messages arrive through stdout in the console code page instead of UTF-16, so non-ASCII text in diagnostics may be mangled (not tested). Only in sandboxes with the workaround on.
 - Limit: only children of hooked (.NET Framework) processes lose the variable. In VS 2022 only MSBuild's C++ tasks set it, so that covers devenv builds; a native tool that sets it itself isn't covered.
 - Installed for these runs by copying the v3 DLLs into `sbx-install\pipefix\` (v2 DLLs kept in `sbx-install-v2-pipefix\`); the rest of the install is unchanged.
+
+## Follow-up: k2fem.sln (after the write-up; doesn't change the Answer)
+
+Whole solution, `devenv.com k2fem.sln /Build "Debug|x64"` (or `/Rebuild`), in a sandbox with the k2fem config; driver script `poc/pipe-hook/scripts/k2fem-sln.cmd`. Run dirs `split_k2fem-sln*`, `all*_k2fem-sln*`, `z7t_*`, `final_*`, host references `host_k2fem-sln_rep*`. Boost (`BOOST_PATH`, installed by the user mid-run) mounted read-only. 14 projects aren't in the `Debug|x64` solution configuration and are always skipped.
+
+### Issues found
+
+| issue | symptom | on the host too? | resolution |
+| --- | --- | --- | --- |
+| Boost not installed | 7 test projects: `C1083` on `boost/test/*.hpp`, `boost/filesystem.hpp` | yes | machine prerequisite — user installed Boost 1.71; sbx config mounts it read-only |
+| `compsec` link conflict | `LNK2005 frexp already defined in libmmt.lib`, `LNK1169` | yes, identical | project / toolchain issue (Intel `libmmt` vs UCRT); not touched — repo files are out of bounds |
+| Intel compiler PDB unreachable | `k2fem2D` (`icl`, 93 files): 91 × `error code 23 … opening pdb`, each after a timeout; build still "succeeds" | no (0) | workaround `intel-z7`, environment part |
+| Intel C++ recompiles everything on every build | no-change build of `k2fem2D` recompiles 91 files: the ICL task tracks `vc143.pdb` as an output, which the sandbox never writes | no | workaround `intel-z7`, MSBuild part (`ForceImportAfterCppTargets`) |
+| ServiceHub can't find its controller | client polls `Directory.GetFiles(@"\\.\pipe\", name)`; container pipes are listed as `Sessions\1\AppContainerNamedObjects\<SID>\name`; controller exits idle after 15 s; `ControllerConnectionTimeoutException` in 24 / 24 sandboxed devenv sessions checked; slow, variable start; devenv crash `0xC0000008` in 2 of 4 runs | no | workaround `find-named-pipe` |
+| `VSCommon` registry closed to containers | `ConnectedUserPackage` and the identity service: `SecurityException` on `HKCU\Software\Microsoft\VSCommon` | no | workaround `vs-common-registry` |
+
+- The `0xC0000008` devenv crashes: when a package fails to load, `CVsPackageInfo::AfterFailedLoad` writes a message through `VSWriteConsoleW` → `WriteFile` on an invalid handle; the container's strict handle checking raises (as in the `link.exe` crash). Stack caught with `diag/catch_exception.py` (generalised `catch_link_crash.py`). Usually handled, sometimes fatal. Not fixed at the source — the workarounds remove the package failures that trigger it.
+- A placeholder `vc143.pdb` (empty file) stops the recompiles but breaks the next host compile (`error #31000: corrupt PDB file`) — rejected; the MSBuild part of `intel-z7` asks for `/Z7` instead, so no compiler PDB is tracked.
+
+### Readings
+
+| check | before | after |
+| --- | --- | --- |
+| `k2fem2D` rebuild, MSBuild `/m:1` | 91 × error 23, 5.6 min | 0, 2.2 min |
+| `k2fem2D` no-change build after a sandbox rebuild | 91 files recompiled, 2.3 min | 0 files, 2.4 s |
+| devenv start → "Build started" (s, per run) | 47, 275, 69, 50, 54, 69 (`split_k2fem-sln_rep1–5`, `shtrace`) | 29–57, median 36 (10 runs after `find-named-pipe`); host 9.5–10 |
+| ServiceHub controller connect | fails, 24 / 24 sessions | connects; hook log `find #n <controller pipe> in container` |
+| packages failing to load (activity log) | Global Hub Client, ConnectedUser | none |
+| devenv `0xC0000008`, caught by the debugger | fatal in 2 / 4 runs (Boost runs, two workarounds) | 0 in 7 runs (all five workarounds) |
+
+Final runs, all five workarounds, installed package (`final_*`):
+
+| run | result | total time (s) | files compiled | error 23 |
+| --- | --- | --- | --- | --- |
+| `/Rebuild` | 31 succeeded, 1 failed (`compsec`) | 387 | 617 | 0 |
+| no-change build 1 | 2 succeeded, 1 failed, 29 up-to-date | 50 | 17 (`compositeSection-fortran`, once after the rebuild) | 0 |
+| no-change build 2 | 1 succeeded, 1 failed, 30 up-to-date | 43 | 0 | 0 |
+
+### Left as is
+
+- devenv still hands `k2fem2D` to MSBuild on every no-change build; MSBuild compiles nothing (~1 s). Setting the debug format at evaluation time too didn't change devenv's decision.
+- `ConnectedUserManager` still logs `UnauthorizedAccessException` from `CreateSubKey` on `VSCommon` (`GetIdeUserContextAsync`) — caught by VS; a create can't be answered "not found". Account features are off in the sandbox.
+- `icl` projects built alternately on host and in a sandbox recompile once per switch (`/ZI` vs `/Z7` in the command line).
+- The invalid console handle in devenv stays: any other package that fails to load in a sandbox can crash devenv the same way.
+- `compositeSection-fortran` recompiled once after a `/Rebuild` in which `compsec` failed, then settled; not investigated.
