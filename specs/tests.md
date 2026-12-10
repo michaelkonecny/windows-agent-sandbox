@@ -165,6 +165,7 @@ Through the proxy — `claude-api-only`:
 - E10. Unknown keys → ignored.
 - E11. `ConfigDocument`: change shell and network, add and remove a mount and a variable, save → 2-space indent, unknown keys kept, reload equals the edited values.
 - E80. `workarounds`: `["wait-named-pipe", "vs-unicode-output"]` → both parsed; omitted → empty; duplicates → once; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
+- E83. `workarounds`: `"intel-z7"` → parsed.
 
 ### Profiles
 
@@ -244,6 +245,7 @@ Through the proxy — `claude-api-only`:
 - E48. `ResolvedEnvironment.ToString()` and every log line name variables only — a known secret value never appears in captured log output.
 - E81. A hook workaround on → `COR_ENABLE_PROFILING=1`, `COR_PROFILER` = the DLL's CLSID, `COR_PROFILER_PATH_64` / `_32` = the install folder's `pipefix\x64` / `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the ones on, in the listed order (`wait-named-pipe`, `vs-unicode-output`, `wait-named-pipe,vs-unicode-output`). None on → none of them set by sbx (a logon value passes through).
 - E82. A hook workaround on and the config's `environment` sets `COR_ENABLE_PROFILING`, any `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` (case ignored) → `StartRefused` naming the variable. None on → allowed.
+- E84. Workaround `intel-z7` on → `__INTEL_POST_FFLAGS` = `__INTEL_POST_CFLAGS` = `/Z7`; the config's `environment` sets one → that value + ` /Z7`; it doesn't load the hook DLL (no `COR_*`). Off → neither set by sbx.
 
 ### ContainerLauncher
 
