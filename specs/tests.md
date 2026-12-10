@@ -164,7 +164,7 @@ Through the proxy — `claude-api-only`:
 - E9. Invalid JSON → `ConfigException` with the position.
 - E10. Unknown keys → ignored.
 - E11. `ConfigDocument`: change shell and network, add and remove a mount and a variable, save → 2-space indent, unknown keys kept, reload equals the edited values.
-- E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-unicode-output"]` → all parsed; omitted → empty; duplicates → once; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
+- E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"]` → all parsed; omitted → empty; duplicates → once; unknown name → warning naming it, ignored; not a list of strings → `ConfigException` naming `workarounds`.
 - E83. `workarounds`: `"intel-z7"` → parsed.
 
 ### Profiles
@@ -243,10 +243,11 @@ Through the proxy — `claude-api-only`:
 - E74. `SBX_SANDBOX` = the given sandbox name, every shell. cmd: `PROMPT` = tag + logon `PROMPT`, or + `$P$G` when unset; a `$` in the name doubled. git-bash: `PROMPT_COMMAND` set, referencing `SBX_SANDBOX`, not the name itself. powershell, pwsh: no prompt variable. The config's `environment` overrides each.
 - E47. `environment`: string as is; `file` content trimmed; `env` from the session host's environment; missing file, unset variable or empty value → `StartRefused` naming the variable and its source.
 - E48. `ResolvedEnvironment.ToString()` and every log line name variables only — a known secret value never appears in captured log output.
-- E81. A hook workaround on → `COR_ENABLE_PROFILING=1`, `COR_PROFILER` = the DLL's CLSID, `COR_PROFILER_PATH_64` / `_32` = the install folder's `pipefix\x64` / `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the ones on, in the listed order (`wait-named-pipe`, `find-named-pipe`, `vs-unicode-output`, `wait-named-pipe,find-named-pipe,vs-unicode-output`). None on → none of them set by sbx (a logon value passes through).
+- E81. A hook workaround on → `COR_ENABLE_PROFILING=1`, `COR_PROFILER` = the DLL's CLSID, `COR_PROFILER_PATH_64` / `_32` = the install folder's `pipefix\x64` / `pipefix\x86\sbx-pipefix.dll`, `SBX_PIPEFIX_HOOKS` = the ones on, in the listed order (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`, `wait-named-pipe,find-named-pipe,vs-common-registry,vs-unicode-output`). None on → none of them set by sbx (a logon value passes through).
 - E82. A hook workaround on and the config's `environment` sets `COR_ENABLE_PROFILING`, any `COR_PROFILER*` or `SBX_PIPEFIX_HOOKS` (case ignored) → `StartRefused` naming the variable. None on → allowed.
 - E84. Workaround `intel-z7` on → `__INTEL_POST_FFLAGS` = `__INTEL_POST_CFLAGS` = `/Z7`; the config's `environment` sets one → that value + ` /Z7`; it doesn't load the hook DLL (no `COR_*`). Off → neither set by sbx.
 - E85. Hook DLL, container pipe pattern (native test): `\\.\pipe\abc`, session 1, SID `S-1-15-2-1` → `\\.\pipe\Sessions?1?AppContainerNamedObjects?S-1-15-2-1?abc`, name `abc`; `\\?\pipe\abc` → same under `\\?\pipe\`; prefix case kept as given; a name with `*`, `?`, `<`, `>`, `"` or `\` (`LOCAL\abc`), an empty name, a non-pipe path, null → no pattern.
+- E86. Hook DLL, key under `VSCommon` (native test): `Software\Microsoft\VSCommon`, `…\VSCommon\ConnectedUser`, case ignored → yes; `Software\Microsoft\VSCommonX`, `Software\Microsoft`, `Software\Microsoft\VSCommon\` with nothing after → yes for the last (trailing `\` names the same key), no for the others; null → no.
 
 ### ContainerLauncher
 
