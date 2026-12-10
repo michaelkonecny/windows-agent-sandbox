@@ -276,6 +276,7 @@ public class EnvironmentBuilderTests
 
         Assert.Equal("/Z7", env["__INTEL_POST_FFLAGS"]);
         Assert.Equal("/Z7", env["__INTEL_POST_CFLAGS"]);
+        Assert.Equal(@"C:\tools\sbx\msbuild\sbx-intel-z7.targets", env["ForceImportAfterCppTargets"]);
         foreach (string v in HookVariables) Assert.False(env.ContainsKey(v), v);
     }
 
@@ -297,5 +298,26 @@ public class EnvironmentBuilderTests
 
         Assert.False(env.ContainsKey("__INTEL_POST_FFLAGS"));
         Assert.False(env.ContainsKey("__INTEL_POST_CFLAGS"));
+        Assert.False(env.ContainsKey("ForceImportAfterCppTargets"));
+    }
+
+    [Theory]
+    [InlineData("ForceImportAfterCppTargets")]
+    [InlineData("forceimportaftercpptargets")]
+    public void IntelZ7RefusesAForcedImportInTheConfig(string name)
+    {
+        var config = Config(env: new() { [name] = new EnvValue.Literal(@"C:\mine.targets") }, workarounds: [Workaround.IntelZ7]);
+
+        var e = Assert.Throws<StartRefused>(() => EnvironmentBuilder.Resolve(config, _ => null, _ => null));
+
+        Assert.Contains(name, e.Message);
+    }
+
+    [Fact]
+    public void AForcedImportInTheConfigIsAllowedWithoutIntelZ7()
+    {
+        var config = Config(env: new() { ["ForceImportAfterCppTargets"] = new EnvValue.Literal(@"C:\mine.targets") });
+
+        Assert.Equal(@"C:\mine.targets", Build(config)["ForceImportAfterCppTargets"]);
     }
 }

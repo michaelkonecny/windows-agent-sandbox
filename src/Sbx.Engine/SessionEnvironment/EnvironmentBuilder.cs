@@ -9,6 +9,9 @@ public static class EnvironmentBuilder
     /// <summary>Options <c>ifort</c> / <c>icl</c> append to every command line (spec, Workarounds: <c>intel-z7</c>).</summary>
     static readonly string[] IntelFlagVariables = ["__INTEL_POST_FFLAGS", "__INTEL_POST_CFLAGS"];
 
+    /// <summary>The MSBuild property every C++ project imports after its targets (spec, Workarounds: <c>intel-z7</c>).</summary>
+    const string ForcedImportVariable = "ForceImportAfterCppTargets";
+
     /// <summary>Reads the config's <c>environment</c> sources; throws <see cref="StartRefused"/> naming the variable and its source.</summary>
     public static ResolvedEnvironment Resolve(SandboxConfig c, ILogger? log = null) =>
         Resolve(c, Environment.GetEnvironmentVariable, ReadFileOrNull, log);
@@ -19,6 +22,9 @@ public static class EnvironmentBuilder
         if (PipeFix.Hooks(c.Workarounds) is [var first, ..]
             && c.Environment.Keys.FirstOrDefault(PipeFix.IsReservedVariable) is { } clash)
             throw new StartRefused($"environment variable {clash}: conflicts with workaround {Workarounds.ConfigValue(first)} — sbx loads its hook DLL as the CLR profiler, and a process loads only one");
+        if (c.Workarounds.Contains(Workaround.IntelZ7)
+            && c.Environment.Keys.FirstOrDefault(k => k.Equals(ForcedImportVariable, StringComparison.OrdinalIgnoreCase)) is { } forced)
+            throw new StartRefused($"environment variable {forced}: conflicts with workaround intel-z7 — sbx forces its own MSBuild import, and MSBuild takes only one");
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in c.Environment)
         {
@@ -113,8 +119,11 @@ public static class EnvironmentBuilder
         foreach (var (name, value) in env.Values) e[name] = value;
 
         if (env.Workarounds.Contains(Workaround.IntelZ7))
+        {
             foreach (string name in IntelFlagVariables)
                 e[name] = env.Values.TryGetValue(name, out var configured) ? $"{configured} /Z7" : "/Z7";
+            e[ForcedImportVariable] = install.IntelZ7Targets;
+        }
         return e;
     }
 

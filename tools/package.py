@@ -1,4 +1,4 @@
-"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims + the pipe hook DLLs → artifacts/sbx-<version>.zip.
+"""Package sbx: publish sbx.exe (self-contained single file) + the Git bundle + the shims + the pipe hook DLLs + the MSBuild workaround targets → artifacts/sbx-<version>.zip.
 
 Usage: python tools/package.py [--bundle artifacts/bundle/git] [--pipefix artifacts/pipefix] [--out artifacts]
 
@@ -63,6 +63,7 @@ def main() -> int:
     shutil.copytree(bundle, stage / "git")
     shutil.copytree(REPO / "src" / "shims", stage / "shims")
     shutil.copytree(pipefix, stage / "pipefix")
+    shutil.copytree(REPO / "src" / "msbuild", stage / "msbuild")
     if b"\r" in (stage / "shims" / "claude").read_bytes():   # bash rejects a CRLF script
         print("error: src/shims/claude has CRLF line endings", file=sys.stderr)
         return 1
