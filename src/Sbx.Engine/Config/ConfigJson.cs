@@ -29,13 +29,12 @@ internal static class ConfigJson
 
         JsonNode? node;
         try { node = JsonNode.Parse(text); }
-        catch (JsonException e)
-        {
-            string at = e.LineNumber is { } line ? $"line {line + 1}, column {(e.BytePositionInLine ?? 0) + 1}" : "unknown position";
-            throw new ConfigException($"invalid JSON in {path}: {at}");
-        }
+        catch (JsonException e) { throw new ConfigException($"invalid JSON in {path}: {Position(e)}"); }
         return node as JsonObject ?? throw new ConfigException($"config {path}: top level must be a JSON object");
     }
+
+    public static string Position(JsonException e) =>
+        e.LineNumber is { } line ? $"line {line + 1}, column {(e.BytePositionInLine ?? 0) + 1}" : "unknown position";
 
     public static void Write(string path, JsonObject root)
     {

@@ -323,11 +323,10 @@ public static class ConfigLoader
 }
 public sealed record LoadResult(SandboxConfig Config, IReadOnlyList<string> Warnings);
 public sealed record SandboxConfig(...) { string? Command { get; init; } }   // null = none (absent, empty, whitespace)
-public static class UserSettings
+public sealed record UserSettings(string? Command)                // null = none
 {
-    static Settings Load(DataFolder data);                       // missing file → empty; throws ConfigException naming the file
+    static UserSettings Load(DataFolder data);                   // missing file → empty; throws ConfigException naming the file
 }
-public sealed record Settings(string? Command);                  // null = none
 ```
 
 - `PrepareStart` loads both, picks the effective command, refuses on either's `ConfigException`. `RunSession` passes it to SessionEnvironment only when the host console's input is a console.
