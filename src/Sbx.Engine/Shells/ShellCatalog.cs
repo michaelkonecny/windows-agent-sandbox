@@ -57,11 +57,14 @@ internal static class ShellCatalog
     /// <summary>
     /// Runs after the profiles load. Spec, Shell prompt: wraps whatever <c>prompt</c> they left, reading the name at prompt time.
     /// Spec, Claude Code status line: <c>claude</c> runs the first <c>claude</c> application with the settings file, when there is one.
+    /// Spec, Launch command technical design: runs <c>SBX_COMMAND</c> in the global scope, as if typed, after removing it.
     /// </summary>
     const string Startup =
         "$global:__sbxPrompt = $function:prompt; function global:prompt { \"(sbx:$env:SBX_SANDBOX) \" + (& $global:__sbxPrompt) }; " +
         "function global:claude { $c = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1; " +
-        "if ($env:SBX_CLAUDE_SETTINGS) { & $c --settings $env:SBX_CLAUDE_SETTINGS @args } else { & $c @args } }";
+        "if ($env:SBX_CLAUDE_SETTINGS) { & $c --settings $env:SBX_CLAUDE_SETTINGS @args } else { & $c @args } }; " +
+        "if ($env:SBX_COMMAND) { $__sbxCommand = $env:SBX_COMMAND; Remove-Item Env:SBX_COMMAND; " +
+        "try { Invoke-Expression $__sbxCommand } finally { Remove-Variable __sbxCommand } }";
 
     static readonly string EncodedStartup = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(Startup));
 
@@ -69,8 +72,12 @@ internal static class ShellCatalog
     public static IReadOnlyList<string> LeadingFolders(ShellKind kind, InstallLayout install) =>
         kind == ShellKind.GitBash ? [install.Shims] : [];
 
-    /// <summary>Spec, Shell prompt: tags PS1 before each prompt unless already tagged; the tag expands <c>SBX_SANDBOX</c>, so the name is never parsed as prompt escapes.</summary>
-    const string BashPromptCommand = "case \"$PS1\" in \"(sbx:\"*) ;; *) PS1='(sbx:${SBX_SANDBOX}) '\"$PS1\" ;; esac";
+    /// <summary>
+    /// Spec, Shell prompt: tags PS1 before each prompt unless already tagged; the tag expands <c>SBX_SANDBOX</c>, so the name is never parsed as prompt escapes.
+    /// Spec, Launch command technical design: before the first prompt, runs <c>SBX_COMMAND</c> once, unset first so shells started later don't run it.
+    /// </summary>
+    const string BashPromptCommand = "case \"$PS1\" in \"(sbx:\"*) ;; *) PS1='(sbx:${SBX_SANDBOX}) '\"$PS1\" ;; esac; " +
+        "if [ -n \"${SBX_COMMAND-}\" ]; then __sbx_command=$SBX_COMMAND; unset SBX_COMMAND; eval \"$__sbx_command\"; unset __sbx_command; fi";
 
     /// <summary>Folders appended to the session's PATH.</summary>
     public static IReadOnlyList<string> Folders(ShellKind kind, string executable, InstallLayout install) => kind == ShellKind.GitBash
