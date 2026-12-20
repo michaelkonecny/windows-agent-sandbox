@@ -36,17 +36,23 @@ internal static class ShellCatalog
     /// <summary>
     /// The command line the container init starts; <paramref name="executable"/> as found by <see cref="ShellLocator"/>.
     /// <paramref name="claudeSettings"/>: the Claude settings file was written — cmd then gets the <c>claude</c> macro.
+    /// <paramref name="launchCommand"/>: <c>SBX_COMMAND</c> is set — cmd then runs it; the other shells' startup hooks check it themselves.
     /// </summary>
-    public static string CommandLine(ShellKind kind, string executable, InstallLayout install, bool claudeSettings) => kind switch
-    {
-        ShellKind.GitBash => $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login",
-        ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedStartup}",
-        ShellKind.Cmd when claudeSettings => $"{Quote(executable)} /K {CmdClaudeMacro}",
-        _ => Quote(executable),
-    };
+    public static string CommandLine(ShellKind kind, string executable, InstallLayout install, bool claudeSettings, bool launchCommand = false) =>
+        kind switch
+        {
+            ShellKind.GitBash => $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login",
+            ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedStartup}",
+            ShellKind.Cmd when claudeSettings || launchCommand =>
+                $"{Quote(executable)} /K {string.Join(" & ", new[] { claudeSettings ? CmdClaudeMacro : null, launchCommand ? CmdLaunchCommand : null }.OfType<string>())}",
+            _ => Quote(executable),
+        };
 
     /// <summary>Spec, Claude Code status line: a macro, so Ctrl+C in Claude Code brings no "Terminate batch job" prompt.</summary>
     const string CmdClaudeMacro = "doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $*";
+
+    /// <summary>Spec, Launch command technical design: cmd expands the whole line before running it, so the variable is gone before the command runs.</summary>
+    const string CmdLaunchCommand = "set \"SBX_COMMAND=\" & %SBX_COMMAND%";
 
     /// <summary>
     /// Runs after the profiles load. Spec, Shell prompt: wraps whatever <c>prompt</c> they left, reading the name at prompt time.

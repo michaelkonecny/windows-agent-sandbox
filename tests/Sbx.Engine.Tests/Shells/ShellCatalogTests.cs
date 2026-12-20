@@ -51,6 +51,24 @@ public class ShellCatalogTests
     }
 
     [Fact]
+    public void CmdRunsTheLaunchCommandAfterRemovingItsVariable()
+    {
+        const string exe = @"C:\Windows\System32\cmd.exe";
+        Assert.Equal($"\"{exe}\" /K set \"SBX_COMMAND=\" & %SBX_COMMAND%",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: false, launchCommand: true));
+        Assert.Equal($"\"{exe}\" /K doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $* & set \"SBX_COMMAND=\" & %SBX_COMMAND%",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: true, launchCommand: true));
+    }
+
+    [Theory]
+    [InlineData(ShellKind.GitBash, @"C:\tools\sbx\git\usr\bin\bash.exe")]
+    [InlineData(ShellKind.PowerShell, @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")]
+    [InlineData(ShellKind.Pwsh, @"C:\Program Files\PowerShell\7\pwsh.exe")]
+    public void OtherShellsCommandLinesDontChangeWithALaunchCommand(ShellKind kind, string exe) =>   // their startup hooks read SBX_COMMAND themselves
+        Assert.Equal(ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true),
+            ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, launchCommand: true));
+
+    [Fact]
     public void GitBashPutsTheShimsAheadOfAll() =>
         Assert.Equal([@"C:\tools\sbx\shims"], ShellCatalog.LeadingFolders(ShellKind.GitBash, Install));
 
