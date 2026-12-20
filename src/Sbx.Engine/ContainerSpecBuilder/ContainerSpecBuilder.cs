@@ -15,13 +15,17 @@ public static class ContainerSpecBuilder
 
     static string ProgramData => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
 
-    /// <summary>Builds the spec without environment; Engine adds it once <see cref="ContainerSpec.IsReadable"/> has filtered PATH. <paramref name="claudeSettings"/>: see <see cref="ShellCatalog.CommandLine"/>.</summary>
+    /// <summary>
+    /// Builds the spec without environment; Engine adds it once <see cref="ContainerSpec.IsReadable"/> has filtered PATH.
+    /// <paramref name="claudeSettings"/>, <paramref name="launchCommand"/>: see <see cref="ShellCatalog.CommandLine"/>.
+    /// </summary>
     public static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable, ushort? proxyPort,
-        bool claudeSettings = false) =>
-        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists, claudeSettings);
+        bool claudeSettings = false, bool launchCommand = false) =>
+        Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists, claudeSettings, launchCommand);
 
     internal static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable,
-        ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory, bool claudeSettings = false)
+        ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory, bool claudeSettings = false,
+        bool launchCommand = false)
     {
         var readWrite = new List<string>();
         var readOnly = new List<string>();
@@ -47,7 +51,7 @@ public static class ContainerSpecBuilder
             _ => throw new ArgumentOutOfRangeException(nameof(c)),
         };
 
-        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install, claudeSettings);
+        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install, claudeSettings, launchCommand);
         string commandLine = $"\"{install.SbxExe}\" {ContainerInitVerb} -- {shellCommandLine}";
 
         return new ContainerSpec(readOnly, readWrite, denied, [Path.GetPathRoot(Environment.SystemDirectory)!],

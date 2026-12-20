@@ -59,6 +59,7 @@ public sealed class SandboxEngine : IEngine
 
         var entry = Refuse(() => profiles.Ensure(sandbox));               // first start: entry + profile before the checks
         var (config, warnings) = Refuse(() => ConfigLoader.Load(sandbox));
+        var settings = Refuse(() => UserSettings.Load(host.Data));
 
         string shellExe = shells.Find(config.Shell)
             ?? throw new StartRefused($"shell {ShellCatalog.ConfigValue(config.Shell)} ({ShellCatalog.FullName(config.Shell)}) not found"
@@ -74,7 +75,13 @@ public sealed class SandboxEngine : IEngine
 
         bool another = sessions.Live(entry.Id).Count > 0;
         log.LogInformation("start checks passed for {Folder} ({Id}); {Environment}", folder, entry.Id, environment);
-        return new StartPlan(config, entry, environment, another, warnings) { ShellExecutable = shellExe };
+        return new StartPlan(config, entry, environment, another, warnings)
+        {
+            ShellExecutable = shellExe,
+            Command = settings.Command is { } s ? new LaunchCommand(s, LaunchCommandSource.Settings)
+                : config.Command is { } c ? new LaunchCommand(c, LaunchCommandSource.Config)
+                : null,
+        };
     }
 
     public int RunSession(StartPlan plan, CancellationToken stop)
@@ -101,10 +108,12 @@ public sealed class SandboxEngine : IEngine
             profiles.Touch(entry.Id);
 
             string? claudeSettings = ClaudeSettings.Write(entry.Profile, w => slog.LogWarning("{Warning}", w));   // cosmetic; never blocks a session
-            var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null);
+            string? launchCommand = LaunchCommandFor(plan, slog);
+            var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null,
+                launchCommand is not null);
             string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
             var env = EnvironmentBuilder.Build(plan.Environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
-                host.Install, port, name, claudeSettings, null, host.LogonEnvironment());
+                host.Install, port, name, claudeSettings, launchCommand, host.LogonEnvironment());
             spec = spec with { Environment = env };
             slog.LogInformation("container: {Ro} ro, {Rw} rw, {Denied} denied, proxy port {Port}; variables {Names}",
                 spec.ReadOnly.Count, spec.ReadWrite.Count, spec.Denied.Count, port?.ToString() ?? "none", string.Join(", ", env.Keys.Order()));
@@ -195,6 +204,10 @@ public sealed class SandboxEngine : IEngine
     public ConfigDocument OpenConfig(string configPath) => ConfigDocument.Open(configPath);
 
     public void SaveConfig(ConfigDocument doc) => doc.Save();
+
+    public SettingsDocument OpenSettings() => SettingsDocument.Open(host.Data);
+
+    public void SaveSettings(SettingsDocument doc) => doc.Save();
 
     public IReadOnlyList<ShellInfo> Shells() => shells.All();
 
@@ -313,6 +326,20 @@ public sealed class SandboxEngine : IEngine
         liveSessions > 0 ? new SandboxState.Running(liveSessions)
         : !Directory.Exists(folder) ? new SandboxState.FolderMissing()
         : new SandboxState.Stopped();
+
+    /// <summary>Spec, Launch command: only a session with a console runs one — piped input stays the shell's. Logs the source, never the text.</summary>
+    string? LaunchCommandFor(StartPlan plan, ILogger slog)
+    {
+        if (plan.Command is not { } command) return null;
+        string source = command.Source == LaunchCommandSource.Settings ? "settings" : "config";
+        if (!host.Console.InputIsConsole)
+        {
+            slog.LogInformation("launch command from {Source} not run: input is not a console", source);
+            return null;
+        }
+        slog.LogInformation("launch command from {Source}", source);
+        return command.Text;
+    }
 
     static T Refuse<T>(Func<T> step)
     {

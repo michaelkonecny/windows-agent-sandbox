@@ -191,6 +191,91 @@ public sealed class SandboxEngineTests : IDisposable
         Assert.Contains("Claude status line not tagged", File.ReadAllText(Directory.GetFiles(f.Data.Logs, "session-*.log").Single()));
     }
 
+    const string CmdWithCommand = """{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd", "command": "echo from-config" }""";
+
+    void WriteSettings(string json)
+    {
+        Directory.CreateDirectory(f.Data.Root);
+        File.WriteAllText(f.Data.Settings, json);
+    }
+
+    [Fact]
+    public void ANonEmptyUserSettingsCommandReplacesTheConfigs()
+    {
+        f.ReadyToStart(CmdWithCommand);
+        WriteSettings("""{ "command": "echo from-settings" }""");
+        Assert.Equal(new LaunchCommand("echo from-settings", LaunchCommandSource.Settings), Engine.PrepareStart(f.Ref).Command);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("""{ "command": "" }""")]
+    [InlineData("""{ "command": "  " }""")]
+    public void WithoutAUserSettingsCommandTheConfigsApplies(string? settings)
+    {
+        f.ReadyToStart(CmdWithCommand);
+        if (settings is not null) WriteSettings(settings);
+        Assert.Equal(new LaunchCommand("echo from-config", LaunchCommandSource.Config), Engine.PrepareStart(f.Ref).Command);
+    }
+
+    [Fact]
+    public void NeitherSettingsNorConfigCommandMeansNone()
+    {
+        f.ReadyToStart();
+        Assert.Null(Engine.PrepareStart(f.Ref).Command);
+    }
+
+    [Fact]
+    public void InvalidUserSettingsRefuseTheStartNamingTheFile()
+    {
+        f.ReadyToStart(CmdWithCommand);
+        WriteSettings("{ nope");
+        var e = Assert.Throws<StartRefused>(() => Engine.PrepareStart(f.Ref));
+        OneLine(e);
+        Assert.StartsWith($"settings file {f.Data.Settings}:", e.Message);
+    }
+
+    [Fact]
+    public void WithConsoleInputTheSessionGetsTheLaunchCommandAndTheLogNamesOnlyItsSource()
+    {
+        f.ReadyToStart(CmdWithCommand);
+        f.Console.InputIsConsole = true;
+
+        Engine.RunSession(Engine.PrepareStart(f.Ref), CancellationToken.None);
+
+        var spec = f.Launcher.Spec!;
+        Assert.Equal("echo from-config", spec.Environment["SBX_COMMAND"]);
+        Assert.Contains("%SBX_COMMAND%", spec.CommandLine);
+        string log = File.ReadAllText(Directory.GetFiles(f.Data.Logs, "session-*.log").Single());
+        Assert.Contains("launch command from config", log);
+        Assert.DoesNotContain("from-config", log);
+    }
+
+    [Fact]
+    public void WithNonConsoleInputTheSessionGetsNoLaunchCommand()
+    {
+        f.ReadyToStart(CmdWithCommand);
+        f.Console.InputIsConsole = false;
+
+        Engine.RunSession(Engine.PrepareStart(f.Ref), CancellationToken.None);
+
+        var spec = f.Launcher.Spec!;
+        Assert.False(spec.Environment.ContainsKey("SBX_COMMAND"));
+        Assert.DoesNotContain("SBX_COMMAND", spec.CommandLine);
+    }
+
+    [Fact]
+    public void SettingsOpenAndSaveRoundTripTheDataFoldersFile()
+    {
+        var doc = Engine.OpenSettings();
+        Assert.Equal(f.Data.Settings, doc.Path);
+        doc.Command = "claude";
+        Engine.SaveSettings(doc);
+        Assert.Equal("claude", UserSettings.Load(f.Data).Command);
+        Assert.Equal("claude", Engine.OpenSettings().Command);
+    }
+
     [Fact]
     public void RunSessionUsesTheVtRelayForGitBash()
     {

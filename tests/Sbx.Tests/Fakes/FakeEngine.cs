@@ -108,6 +108,12 @@ internal sealed class FakeEngine : IEngine
     public UninstallReport Uninstall() => Call("uninstall", () => UninstallResult ?? new UninstallReport(new RemoveReport([]), true, @"C:\data", @"C:\tools\sbx"));
     public ConfigDocument OpenConfig(string configPath) => Call("open-config", () => ConfigDocument.Open(configPath));
     public void SaveConfig(ConfigDocument doc) => Call("save-config", () => { Saved = doc; doc.Save(); return 0; });
+
+    /// <summary>Where <see cref="OpenSettings"/> reads <c>settings.json</c>; nothing is created until a save.</summary>
+    public DataFolder SettingsData { get; set; } = new(Path.Combine(Path.GetTempPath(), $"sbx-fakeengine-{Guid.NewGuid():N}"));
+    public SettingsDocument? SavedSettings { get; private set; }
+    public SettingsDocument OpenSettings() => Call("open-settings", () => SettingsDocument.Open(SettingsData));
+    public void SaveSettings(SettingsDocument doc) => Call("save-settings", () => { SavedSettings = doc; doc.Save(); return 0; });
     public IReadOnlyList<ShellInfo> Shells() => Call("shells", () => ShellList);
 
     public bool InstalledBySetup { get; set; }

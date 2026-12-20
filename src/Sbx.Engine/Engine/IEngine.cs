@@ -22,6 +22,9 @@ public interface IEngine
     UninstallReport Uninstall();
     ConfigDocument OpenConfig(string configPath);
     void SaveConfig(ConfigDocument doc);
+    /// <summary>The user settings file (spec, User settings), for editing; throws <see cref="ConfigException"/>.</summary>
+    SettingsDocument OpenSettings();
+    void SaveSettings(SettingsDocument doc);
     IReadOnlyList<ShellInfo> Shells();
 
     /// <summary>Installed by sbx-win-Setup.exe (distribution spec); false for dev builds and the test zip.</summary>
