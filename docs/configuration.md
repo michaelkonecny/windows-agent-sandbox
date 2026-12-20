@@ -33,7 +33,8 @@ That gives you the project folder read-write, a Git Bash shell, and no network.
     "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
     "CLAUDE_CODE_OAUTH_TOKEN": { "file": "~/.sbx/claude-token" },
     "GH_TOKEN": { "env": "GH_TOKEN" }
-  }
+  },
+  "command": "claude"
 }
 ```
 
@@ -111,6 +112,36 @@ Each value is one of:
 Notes:
 - Read at every start. A missing or empty source makes `sbx start` refuse, naming the variable.
 - Never put a token in as a string — the config file is readable inside the sandbox, and often committed. Use `file` or `env`.
+
+## `command`
+
+Role: a command each session runs right after its shell starts, e.g. `claude`. Default: none.
+
+- Write it in the shell's own language (cmd, bash or PowerShell). It runs as if you typed it at the first prompt — after the shell's startup files, with your aliases and functions.
+- When it exits you're at the shell's prompt; type `exit` to leave the sandbox. Ctrl+C stops it like any command.
+- Runs only in an interactive session. `sbx start` with piped input (a script) doesn't run it.
+- Runs once per session — a shell you start inside the session doesn't run it again.
+- Empty or only spaces → no command. Not a string → `sbx start` refuses.
+- Your user setting `command` replaces it (see User settings).
+
+Notes:
+- Under cmd, a `claude` launch command runs without the sandbox's status line tag — the tag comes from a `doskey` macro, and those apply only to typed commands. git-bash, powershell and pwsh have no such gap.
+- git-bash: a `PROMPT_COMMAND` set in your bash startup files inside the sandbox replaces sbx's, and the command doesn't run (nor does the prompt tag show).
+
+## User settings
+
+Role: your own settings for every sandbox on this machine — one file, `settings.json` in sbx's data folder (`%LOCALAPPDATA%\sbx-data\settings.json`, see [CLI](cli.md), Data folder).
+
+```json
+{
+  "command": "claude"
+}
+```
+
+- `command` — launch command for every session. When set and not empty, it replaces the config's `command`; otherwise the config's applies. It can't switch a config's command off.
+- Edit it by hand, or in the [TUI](tui.md)'s sbx settings.
+- Read at every `sbx start`. A file that isn't valid JSON makes `sbx start` refuse: `error: settings file <path>: <reason>`.
+- Never visible inside a sandbox. Uninstalling sbx deletes it.
 
 ## What else the sandbox gets
 

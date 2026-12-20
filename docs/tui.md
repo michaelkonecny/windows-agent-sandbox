@@ -1,6 +1,6 @@
 # TUI
 
-Run `sbx` with no arguments for a fullscreen terminal UI. It does everything the [CLI](cli.md) does, plus config editing, without remembering commands or paths. The mouse works too.
+Run `sbx` with no arguments for a fullscreen terminal UI. It does everything the [CLI](cli.md) does, plus config and user settings editing, without remembering commands or paths. The mouse works too.
 
 Ctrl+C quits from any screen.
 
@@ -46,6 +46,7 @@ Shows the sandbox's folder, config path and profile size, its running sessions, 
 
 - Shell — ←/→ cycles the shells; ones not found on this machine are marked `(not found)`.
 - Network — ←/→ cycles the presets.
+- Command — the launch command (see [configuration](configuration.md), `command`); type to edit, empty it to remove.
 - Mounts — `a` adds, Del removes, ←/→ switches `ro`/`rw`.
 - Environment — `a` adds, Del removes. Sources show as `file: <path>` or `env: <NAME>`, never their content.
 
@@ -53,6 +54,7 @@ Ctrl+S saves to the config file; keys the TUI doesn't know are kept. Esc goes ba
 
 ## sbx settings
 
+- Launch command — your user setting `command`, run in every session in place of a config's command (see [configuration](configuration.md), User settings). Type to edit; Ctrl+S saves it to `settings.json`, empty removes it. Esc asks first when there are unsaved changes. An invalid settings file shows its error here instead.
 - Remove all sandboxes — as `sbx rm --all`.
 
 To uninstall sbx, use Settings → Apps → sbx; the screen says so.

@@ -50,6 +50,7 @@ Accepted trade-offs, not bugs:
 - `ping` (ICMP) never works.
 - Windows PowerShell 5.1's `Invoke-WebRequest` / `Invoke-RestMethod` need `-Proxy $env:HTTPS_PROXY` under `claude-api-only`. pwsh, curl and git need nothing.
 - PowerShell 7 from the Microsoft Store can't run in a sandbox; install it from the MSI.
-- Claude Code's status line lacks the `[sbx:<name>]` tag when `claude` isn't typed by name in the session's shell (full path, a cmd batch file, another program). A project's own status line (`.claude/settings.json`, `.claude/settings.local.json`) doesn't show in a sandbox. Until you trust the folder in Claude Code, the status line is blank, tag included.
+- Claude Code's status line lacks the `[sbx:<name>]` tag when `claude` isn't typed by name in the session's shell (full path, a cmd batch file, cmd's launch command, another program). A project's own status line (`.claude/settings.json`, `.claude/settings.local.json`) doesn't show in a sandbox. Until you trust the folder in Claude Code, the status line is blank, tag included.
+- git-bash: a `PROMPT_COMMAND` set in your bash startup files replaces sbx's — no prompt tag and no launch command then.
 - Closing the terminal ends the session; sessions don't survive a reboot.
 - Linked login files (`target: "@profile/..."`) split from the host copy when a tool saves by replacing the file.

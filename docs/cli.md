@@ -30,7 +30,7 @@ Errors are one line starting `error:`, with exit code 1.
 
 ## Data folder
 
-sbx keeps its sandboxes, their profiles, session records and logs in its data folder, `%LOCALAPPDATA%\sbx-data`. Set `SBX_DATA` to a full path to use another folder, e.g. to try things without touching your sandboxes. Keep it short: sandbox profiles nest under it, and some build tools fail on long paths.
+sbx keeps its sandboxes, their profiles, session records, logs and your user settings (`settings.json`, see [configuration](configuration.md), User settings) in its data folder, `%LOCALAPPDATA%\sbx-data`. Set `SBX_DATA` to a full path to use another folder, e.g. to try things without touching your sandboxes. Keep it short: sandbox profiles nest under it, and some build tools fail on long paths.
 
 ## `sbx init [path]`
 
@@ -44,6 +44,9 @@ Creates a default `.sbx\config.json` in `path`.
 Opens a session — a sandboxed shell in your terminal — creating the sandbox on its first start.
 
 You can tell you're in the sandbox when the prompt begins with `(sbx:<sandbox name>)`.
+
+- Runs the launch command first, when the config or your user settings give one — only when you start it from a terminal, not with piped input (see [configuration](configuration.md), `command`).
+- Refuses, before starting anything, when your user settings file isn't valid: `error: settings file <path>: <reason>`.
 
 Exit the sandbox by typing `exit`.
 

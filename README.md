@@ -45,7 +45,7 @@ Prefer menus? Run `sbx` alone for the [TUI](docs/tui.md).
 
 ## Docs
 
-- [Configuration](docs/configuration.md) — mounts, shell, network, env vars.
+- [Configuration](docs/configuration.md) — mounts, shell, network, env vars, launch command; user settings.
 - [Credentials](docs/credentials.md) — Claude Code, GitHub, SSH.
 - [CLI](docs/cli.md) — every command.
 - [TUI](docs/tui.md) — the fullscreen UI.
