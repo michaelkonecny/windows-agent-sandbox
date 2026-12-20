@@ -80,7 +80,10 @@ internal sealed class SystemHostConsole : IHostConsole
             outCp = ConsoleHandles.OutputCodePage;
             // No processed input: Ctrl+C must reach the shell as a byte, not raise a control event here.
             ConsoleHandles.SetMode(console.Input, ConsoleHandles.EnableVirtualTerminalInput | ConsoleHandles.EnableWindowInput);
-            ConsoleHandles.SetMode(console.Output, (outMode ?? 0) | ConsoleHandles.EnableProcessedOutput | ConsoleHandles.EnableVirtualTerminalProcessing);
+            // A bare line feed moves down only, as on a VT terminal: the pty adds carriage returns itself, and full-screen
+            // programs (Claude Code) move down with bare line feeds; a console that also returned the carriage garbles them.
+            ConsoleHandles.SetMode(console.Output, (outMode ?? 0) | ConsoleHandles.EnableProcessedOutput
+                | ConsoleHandles.EnableVirtualTerminalProcessing | ConsoleHandles.DisableNewlineAutoReturn);
             ConsoleHandles.InputCodePage = Utf8;
             ConsoleHandles.OutputCodePage = Utf8;
             output = new FileStream(new SafeFileHandle(console.Output.DangerousGetHandle(), ownsHandle: false), FileAccess.Write, 1, false);

@@ -12,7 +12,8 @@ namespace Sbx.Engine;
 internal sealed unsafe class ConsoleHandles
 {
     public const uint EnableProcessedInput = 0x1, EnableLineInput = 0x2, EnableEchoInput = 0x4, EnableWindowInput = 0x8,
-        EnableVirtualTerminalInput = 0x200, EnableVirtualTerminalProcessing = 0x4, EnableProcessedOutput = 0x1;
+        EnableVirtualTerminalInput = 0x200, EnableVirtualTerminalProcessing = 0x4, EnableProcessedOutput = 0x1,
+        DisableNewlineAutoReturn = 0x8;
 
     const uint GenericRead = 0x80000000, GenericWrite = 0x40000000;
     const uint AttachParentProcess = 0xFFFFFFFF;
