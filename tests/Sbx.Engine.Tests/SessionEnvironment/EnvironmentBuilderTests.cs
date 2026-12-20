@@ -32,9 +32,30 @@ public class EnvironmentBuilderTests
         new(Project, Project + @"\.sbx\config.json", [], shell, network, env ?? []) { Workarounds = workarounds ?? [] };
 
     static IReadOnlyDictionary<string, string> Build(SandboxConfig c, ResolvedEnvironment? env = null, ushort? port = null, string shellExe = @"C:\Windows\System32\cmd.exe",
-        IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null) =>
+        IReadOnlyDictionary<string, string>? logon = null, string? claudeSettings = null, string? launchCommand = null) =>
         EnvironmentBuilder.Build(env ?? EnvironmentBuilder.Resolve(c, _ => null, _ => null), Profile,
-            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, "app (ci.json)", claudeSettings, logon ?? Logon);
+            Spec(port is { } p ? new NetworkSpec.ViaProxy(p) : null), c.Shell, shellExe, Install, port, "app (ci.json)", claudeSettings, launchCommand,
+            logon ?? Logon);
+
+    [Fact]
+    public void LaunchCommandGoesInSbxCommandOverLogonAndConfigValues()
+    {
+        var config = Config(env: new() { ["SBX_COMMAND"] = new EnvValue.Literal("from config") });
+        var logon = new Dictionary<string, string>(Logon) { ["SBX_COMMAND"] = "from logon" };
+
+        Assert.Equal("claude --resume", Build(config, logon: logon, launchCommand: "claude --resume")["SBX_COMMAND"]);
+        Assert.Equal("claude", Build(Config(), launchCommand: "claude")["SBX_COMMAND"]);
+    }
+
+    [Fact]
+    public void NoLaunchCommandRemovesSbxCommandEvenWhenLogonOrConfigSetsIt()
+    {
+        var config = Config(env: new() { ["sbx_command"] = new EnvValue.Literal("from config") });
+        var logon = new Dictionary<string, string>(Logon) { ["SBX_COMMAND"] = "from logon" };
+
+        Assert.False(Build(Config(), logon: logon).ContainsKey("SBX_COMMAND"));
+        Assert.False(Build(config).ContainsKey("SBX_COMMAND"));
+    }
 
     [Theory]
     [InlineData(ShellKind.Cmd, "PROMPT")]

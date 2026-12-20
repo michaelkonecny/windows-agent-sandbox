@@ -12,6 +12,9 @@ public static class EnvironmentBuilder
     /// <summary>The MSBuild property every C++ project imports after its targets (spec, Workarounds: <c>intel-z7</c>).</summary>
     const string ForcedImportVariable = "ForceImportAfterCppTargets";
 
+    /// <summary>Spec, Launch command technical design: the shell runs and removes it.</summary>
+    public const string LaunchCommandVariable = "SBX_COMMAND";
+
     /// <summary>Reads the config's <c>environment</c> sources; throws <see cref="StartRefused"/> naming the variable and its source.</summary>
     public static ResolvedEnvironment Resolve(SandboxConfig c, ILogger? log = null) =>
         Resolve(c, Environment.GetEnvironmentVariable, ReadFileOrNull, log);
@@ -57,15 +60,17 @@ public static class EnvironmentBuilder
 
     /// <summary>
     /// <paramref name="sandboxName"/>: spec, Sandbox name — for <c>SBX_SANDBOX</c> and the prompt. <paramref name="claudeSettings"/>:
-    /// the Claude settings file's path, null when it wasn't written — for <c>SBX_CLAUDE_SETTINGS</c>.
+    /// the Claude settings file's path, null when it wasn't written — for <c>SBX_CLAUDE_SETTINGS</c>. <paramref name="launchCommand"/>:
+    /// the launch command to run, null when none applies (spec, Launch command technical design) — for <c>SBX_COMMAND</c>.
     /// </summary>
     public static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
-        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings) =>
-        Build(env, p, spec, shell, shellExecutable, install, proxyPort, sandboxName, claudeSettings, LogonEnvironment.ForCurrentUser());
+        ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings,
+        string? launchCommand) =>
+        Build(env, p, spec, shell, shellExecutable, install, proxyPort, sandboxName, claudeSettings, launchCommand, LogonEnvironment.ForCurrentUser());
 
     internal static IReadOnlyDictionary<string, string> Build(ResolvedEnvironment env, ProfilePaths p, ContainerSpec spec,
         ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings,
-        IReadOnlyDictionary<string, string> logon)
+        string? launchCommand, IReadOnlyDictionary<string, string> logon)
     {
         var e = new Dictionary<string, string>(logon, StringComparer.OrdinalIgnoreCase);
 
@@ -124,6 +129,9 @@ public static class EnvironmentBuilder
                 e[name] = env.Values.TryGetValue(name, out var configured) ? $"{configured} /Z7" : "/Z7";
             e[ForcedImportVariable] = install.IntelZ7Targets;
         }
+
+        if (launchCommand is not null) e[LaunchCommandVariable] = launchCommand;   // after the config's environment: it can't set or override one
+        else e.Remove(LaunchCommandVariable);
         return e;
     }
 

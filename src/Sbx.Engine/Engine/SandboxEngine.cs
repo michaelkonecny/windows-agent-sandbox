@@ -104,7 +104,7 @@ public sealed class SandboxEngine : IEngine
             var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null);
             string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
             var env = EnvironmentBuilder.Build(plan.Environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
-                host.Install, port, name, claudeSettings, host.LogonEnvironment());
+                host.Install, port, name, claudeSettings, null, host.LogonEnvironment());
             spec = spec with { Environment = env };
             slog.LogInformation("container: {Ro} ro, {Rw} rw, {Denied} denied, proxy port {Port}; variables {Names}",
                 spec.ReadOnly.Count, spec.ReadWrite.Count, spec.Denied.Count, port?.ToString() ?? "none", string.Join(", ", env.Keys.Order()));
