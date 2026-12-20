@@ -323,13 +323,13 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 
 Effective command: the user setting's `command` when non-empty, else the config's (see Launch command, User settings).
 
-- Pass it to the shell in `SBX_COMMAND`, never on its command line — each shell parses its command line differently (bash via Cygwin's own argv rules).
+- git-bash, powershell, pwsh: read it from `SBX_COMMAND`, never from their command line — bash parses its command line by Cygwin's own argv rules. cmd: gets it on its command line (below).
 - Set `SBX_COMMAND` only when the session has a console and a command applies. Otherwise remove it — also when the logon environment or the config's `environment` sets it, so a piped session never runs one.
 - Set it after the config's `environment` — the config's `environment` can't override it.
 - Have each shell remove `SBX_COMMAND` from its own environment before running the command, so shells started inside the session don't run it again:
   - git-bash: `PROMPT_COMMAND` (see Shell prompt), after tagging `PS1`: when `SBX_COMMAND` is set, copy it, unset it, `eval` the copy. Runs once, before the first prompt, after every startup file. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no launch command then (see Known limitations).
   - powershell, pwsh: the startup script (see Shell prompt), after defining `claude`: when `$env:SBX_COMMAND` is set, remove it and run the copy with `Invoke-Expression`.
-  - cmd: `/K` gets `set "SBX_COMMAND=" & %SBX_COMMAND%` — cmd expands the whole line before running it, so the command still runs. After the `claude` macro when there is one: `/K doskey claude=… $* & set "SBX_COMMAND=" & %SBX_COMMAND%`. Without a command: `/K` as before.
+  - cmd: `/K` gets `set "SBX_COMMAND=" & <command>`, the command verbatim — cmd parses the rest of its command line as a typed line, so `%VAR%`s expand and `&` splits commands as typed. Passing `%SBX_COMMAND%` instead would expand only once: a `%VAR%` inside the command would stay as written. After the `claude` macro when there is one: `/K doskey claude=… $* & set "SBX_COMMAND=" & <command>`. Without a command: `/K` as before.
 - Name the command's source (`settings` or `config`) in the session log, never its text — it may hold a secret.
 
 #### Claude Code status line

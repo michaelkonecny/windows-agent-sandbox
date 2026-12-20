@@ -140,7 +140,7 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 
 Role: know each shell kind.
 
-- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable, plus `/K` with the `claude` doskey macro when the Claude settings file was written and the launch command when one applies; the powershell script also defines the `claude` function and runs `SBX_COMMAND`; bash's `PROMPT_COMMAND` runs it too — spec, Launch command technical design), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
+- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable, plus `/K` with the `claude` doskey macro when the Claude settings file was written and the launch command, verbatim, when one applies; the powershell script also defines the `claude` function and runs `SBX_COMMAND`; bash's `PROMPT_COMMAND` runs it too — spec, Launch command technical design), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
 - Depends on: Bundle.
 
 ### ListingDenies
