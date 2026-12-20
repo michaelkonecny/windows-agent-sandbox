@@ -220,6 +220,20 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
     }
 
     [Fact]
+    public void S86_ABareLineFeedKeepsTheColumnInGitBash()
+    {
+        var (project, shell) = Project("git-bash");
+        var c = Console(project);
+        Enter(c, shell);
+        // One write, so the console draws row 5 once, in its final state. The command line itself never contains abcdXYgh.
+        c.Line(@"stty -onlcr; printf '\033[2J\033[5;1Habcdefgh\033[4;5H\nXY\033[8;1H'; stty onlcr");
+        c.Expect(@"abcdXYgh");
+        Assert.DoesNotContain("XYcdefgh", c.Text);
+        c.ExpectText("SBX>");
+        Exit(c);
+    }
+
+    [Fact]
     public void S60_ASecondConsoleGetsAnotherSession()
     {
         var (project, shell) = Project("cmd");
