@@ -92,6 +92,24 @@ public sealed class LayoutTests : IDisposable
     }
 
     [Fact]
+    public void L7_SbxSettingsModifiedAndInvalid()
+    {
+        engine.SettingsData = new DataFolder(Path.Combine(Root, "data"));
+        Directory.CreateDirectory(engine.SettingsData.Root);
+        File.WriteAllText(engine.SettingsData.Settings, """{ "command": "claude" }""");
+        var modified = Start();
+        modified.Press(new Key(','), Key.End);
+        modified.Type(" --resume");
+        Snapshot("L7-sbx-settings-modified", modified.Screen);
+
+        File.WriteAllText(engine.SettingsData.Settings, "{ broken");
+        engine.ThrowOn["open-settings"] = new ConfigException($"settings file {engine.SettingsData.Settings}: invalid JSON at line 1, column 3");
+        var invalid = Start();
+        invalid.Press(new Key(','));
+        Snapshot("L7-sbx-settings-invalid", invalid.Screen);
+    }
+
+    [Fact]
     public void L6_MainScreenWithTheUpdateNotice()
     {
         MainRows();
@@ -171,7 +189,7 @@ public sealed class LayoutTests : IDisposable
         var tui = Start();
         tui.Press(new Key(','));
         Snapshot("L5-sbx-settings", tui.Screen);
-        tui.Press(Key.Enter);
+        tui.Press(Key.Tab, Key.Enter);   // past the Launch command field
         Snapshot("L5-confirm-remove-all", tui.Screen);
         tui.Press(Key.Esc, Key.Esc);
 

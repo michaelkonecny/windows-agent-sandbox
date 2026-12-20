@@ -1,13 +1,13 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Settings                                                                     │
 │                                                                              │
-│  ⟦ Remove all sandboxes ⟧                                                    │
+│ Launch command                                                               │
+│                 runs in every session; replaces a config's command           │
 │                                                                              │
-│ To uninstall sbx:                                                            │
-│ Settings > ┌────────────────────────────────────────────────────┐            │
+│  ⟦ Remove a┌────────────────────────────────────────────────────┐            │
 │            │ Remove all sandboxes?                              │            │
-│ Esc to go b│                                                    │            │
-│            │ Ends every session, then deletes all 4 sandbox     │            │
+│ To uninstal│                                                    │            │
+│ Settings > │ Ends every session, then deletes all 4 sandbox     │            │
 │            │ profiles (orphans included). Project files and     │            │
 │            │ configs are not touched.                           │            │
 │            │                                                    │            │
@@ -19,6 +19,6 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
+│ Ctrl+S save  Esc back                                                        │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘

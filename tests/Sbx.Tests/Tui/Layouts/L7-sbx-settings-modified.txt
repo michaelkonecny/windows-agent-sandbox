@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Settings [modified]                                                          │
+│                                                                              │
+│ Launch command  claude --resume                                              │
+│                 runs in every session; replaces a config's command           │
+│                                                                              │
+│  ⟦ Remove all sandboxes ⟧                                                    │
+│                                                                              │
+│ To uninstall sbx:                                                            │
+│ Settings > Apps > sbx                                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ Ctrl+S save  Esc back                                                        │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

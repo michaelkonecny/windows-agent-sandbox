@@ -1,0 +1,24 @@
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Settings                                                                     │
+│                                                                              │
+│ ! Settings invalid: settings file C:\sbxtui\data\settings.json: invalid JSON │
+│ at line 1, column 3                                                          │
+│                                                                              │
+│  ⟦ Remove all sandboxes ⟧                                                    │
+│                                                                              │
+│ To uninstall sbx:                                                            │
+│ Settings > Apps > sbx                                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ Esc back                                                                     │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘

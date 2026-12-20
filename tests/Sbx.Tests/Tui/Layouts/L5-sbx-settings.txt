@@ -1,12 +1,14 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Settings                                                                     │
 │                                                                              │
+│ Launch command                                                               │
+│                 runs in every session; replaces a config's command           │
+│                                                                              │
 │  ⟦ Remove all sandboxes ⟧                                                    │
 │                                                                              │
 │ To uninstall sbx:                                                            │
 │ Settings > Apps > sbx                                                        │
 │                                                                              │
-│ Esc to go back                                                               │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -17,8 +19,6 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+│ Ctrl+S save  Esc back                                                        │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘
