@@ -220,7 +220,7 @@ Then (re)create any missing profile link (see Mounts).
 - When the sandboxed shell exits, the host console's modes are restored and the sandboxed shell's exit code is returned.
 - Closing the hosting console ends the session — its container and everything in it, background jobs included.
 
-git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4). Native console programs started from bash get a console from Cygwin's pseudo console (needs the bundle's runtime patch, see [architecture](architecture.md), Git bundle).
+git-bash: `sbx start` switches the host console to raw VT mode and relays it over pipes to `ptybridge.exe` in the container, which runs bash on a Cygwin pseudo-terminal and applies resizes sent in-band — Cygwin programs on a Windows console hang inside the container (S4). The host console passes line feeds through as they are (`DISABLE_NEWLINE_AUTO_RETURN`): a bare line feed moves down one row in the same column, as on any VT terminal — the pseudo-terminal already adds the carriage return where bash asks for one, and full-screen programs (Claude Code among them) move down with bare line feeds. Native console programs started from bash get a console from Cygwin's pseudo console (needs the bundle's runtime patch, see [architecture](architecture.md), Git bundle).
 
 ### TUI
 
