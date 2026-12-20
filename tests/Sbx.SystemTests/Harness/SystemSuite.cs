@@ -143,12 +143,14 @@ public sealed class SystemSuite : IDisposable
     }
 
     /// <summary>Writes <c>.sbx\config.json</c>: the project <c>rw</c>, the shell, the network, plus <paramref name="extra"/> keys.</summary>
-    public static string Configure(string project, string shell, string network = "none", JsonArray? moreMounts = null, JsonObject? environment = null)
+    public static string Configure(string project, string shell, string network = "none", JsonArray? moreMounts = null, JsonObject? environment = null,
+        string? command = null)
     {
         var mounts = new JsonArray(new JsonObject { ["source"] = ".", ["mode"] = "rw" });
         foreach (var m in moreMounts ?? []) mounts.Add(m!.DeepClone());
         var config = new JsonObject { ["mounts"] = mounts, ["shell"] = shell, ["network"] = network };
         if (environment is not null) config["environment"] = environment.DeepClone();
+        if (command is not null) config["command"] = command;
         string path = Path.Combine(project, ".sbx", "config.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, config.ToJsonString());
