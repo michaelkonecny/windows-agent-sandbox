@@ -134,7 +134,7 @@ Through the proxy — `claude-api-only`:
 - S57. [system] Resize (per shell) — resize the ConPTY → the shell's width query reports the new width.
 - S58. [system] Console restored (per shell, git-bash included) — after `exit`, host cmd line editing works (echo, Backspace).
 - S59. [system] git-bash full-screen — `less` on a long file shows its first page; `q` returns to `SBX>`.
-- S79. [system] git-bash bare line feed — with the pty's newline translation off (`stty -onlcr`), one `printf` writes `abcdefgh` on row 5, moves to row 4 column 5, sends a bare line feed, then `XY` → row 5 reads `abcdXYgh` (a line feed that also returned the carriage would give `XYcdefgh`).
+- S86. [system] git-bash bare line feed — with the pty's newline translation off (`stty -onlcr`), one `printf` writes `abcdefgh` on row 5, moves to row 4 column 5, sends a bare line feed, then `XY` → row 5 reads `abcdXYgh` (a line feed that also returned the carriage would give `XYcdefgh`).
 - S60. [system] Another session — with a session open in one console, `sbx start` in a second prints `sandbox already running. starting another session..`; both run commands; `exit` in the first leaves the second working; `sbx status` lists two sessions, then one.
 - S61. [system] Closing the hosting console mid-session → the container's processes, background job included, gone within 5 s.
 - S62. [system] `sbx stop` from another console during an interactive git-bash session → the first console is back at `HOST>` with working line editing.
