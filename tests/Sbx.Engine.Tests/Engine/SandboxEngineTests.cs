@@ -246,7 +246,7 @@ public sealed class SandboxEngineTests : IDisposable
 
         var spec = f.Launcher.Spec!;
         Assert.Equal("echo from-config", spec.Environment["SBX_COMMAND"]);
-        Assert.Contains("%SBX_COMMAND%", spec.CommandLine);
+        Assert.EndsWith("& set \"SBX_COMMAND=\" & echo from-config", spec.CommandLine);
         string log = File.ReadAllText(Directory.GetFiles(f.Data.Logs, "session-*.log").Single());
         Assert.Contains("launch command from config", log);
         Assert.DoesNotContain("from-config", log);
@@ -263,6 +263,7 @@ public sealed class SandboxEngineTests : IDisposable
         var spec = f.Launcher.Spec!;
         Assert.False(spec.Environment.ContainsKey("SBX_COMMAND"));
         Assert.DoesNotContain("SBX_COMMAND", spec.CommandLine);
+        Assert.DoesNotContain("from-config", spec.CommandLine);
     }
 
     [Fact]

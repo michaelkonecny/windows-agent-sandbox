@@ -20,12 +20,12 @@ public static class ContainerSpecBuilder
     /// <paramref name="claudeSettings"/>, <paramref name="launchCommand"/>: see <see cref="ShellCatalog.CommandLine"/>.
     /// </summary>
     public static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable, ushort? proxyPort,
-        bool claudeSettings = false, bool launchCommand = false) =>
+        bool claudeSettings = false, string? launchCommand = null) =>
         Build(c, p, install, shellExecutable, proxyPort, DiskFolderView.Instance, File.Exists, Directory.Exists, claudeSettings, launchCommand);
 
     internal static ContainerSpec Build(SandboxConfig c, ProfilePaths p, InstallLayout install, string shellExecutable,
         ushort? proxyPort, IFolderView view, Func<string, bool> isFile, Func<string, bool> isDirectory, bool claudeSettings = false,
-        bool launchCommand = false)
+        string? launchCommand = null)
     {
         var readWrite = new List<string>();
         var readOnly = new List<string>();

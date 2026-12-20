@@ -51,13 +51,13 @@ public class ShellCatalogTests
     }
 
     [Fact]
-    public void CmdRunsTheLaunchCommandAfterRemovingItsVariable()
+    public void CmdRunsTheLaunchCommandVerbatimAfterRemovingItsVariable()
     {
         const string exe = @"C:\Windows\System32\cmd.exe";
-        Assert.Equal($"\"{exe}\" /K set \"SBX_COMMAND=\" & %SBX_COMMAND%",
-            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: false, launchCommand: true));
-        Assert.Equal($"\"{exe}\" /K doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $* & set \"SBX_COMMAND=\" & %SBX_COMMAND%",
-            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: true, launchCommand: true));
+        Assert.Equal($"\"{exe}\" /K set \"SBX_COMMAND=\" & claude --resume",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: false, launchCommand: "claude --resume"));
+        Assert.Equal($"\"{exe}\" /K doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $* & set \"SBX_COMMAND=\" & claude --resume",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: true, launchCommand: "claude --resume"));
     }
 
     [Theory]
@@ -66,7 +66,7 @@ public class ShellCatalogTests
     [InlineData(ShellKind.Pwsh, @"C:\Program Files\PowerShell\7\pwsh.exe")]
     public void OtherShellsCommandLinesDontChangeWithALaunchCommand(ShellKind kind, string exe) =>   // their startup hooks read SBX_COMMAND themselves
         Assert.Equal(ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true),
-            ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, launchCommand: true));
+            ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, launchCommand: "claude"));
 
     [Fact]
     public void GitBashPutsTheShimsAheadOfAll() =>

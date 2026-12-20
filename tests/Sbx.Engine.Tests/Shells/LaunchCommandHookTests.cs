@@ -52,7 +52,7 @@ public sealed class LaunchCommandHookTests
     static string[] RunPowerShellStartup(ShellKind kind, string exe, string? launchCommand)
     {
         if (!File.Exists(exe)) Assert.Skip($"{exe} not installed");
-        string line = ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, launchCommand: true);
+        string line = ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, launchCommand: launchCommand);
         var start = new ProcessStartInfo(exe);
         foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", line[(line.LastIndexOf(' ') + 1)..] })
             start.ArgumentList.Add(arg);
@@ -73,15 +73,16 @@ public sealed class LaunchCommandHookTests
         Assert.Empty(RunPowerShellStartup(kind, exe, null));
 
     [Fact]
-    public void CmdRunsTheCommandInItsOwnSyntaxThenHasNoVariable()
+    public void CmdRunsTheCommandAsTypedThenHasNoVariable()
     {
-        string line = ShellCatalog.CommandLine(ShellKind.Cmd, Cmd, Install, claudeSettings: false, launchCommand: true);
+        string line = ShellCatalog.CommandLine(ShellKind.Cmd, Cmd, Install, claudeSettings: false, launchCommand: "echo one & echo [%SBXT_VALUE%]");
         var start = new ProcessStartInfo(Cmd) { Arguments = line[(Cmd.Length + 3)..] };   // after the quoted executable and its space
-        string[] output = Run(start, "echo one & echo two", "if defined SBX_COMMAND (echo still defined) else (echo not defined)\r\nexit\r\n");
+        start.Environment["SBXT_VALUE"] = "two";
+        string[] output = Run(start, "set by sbx", "if defined SBX_COMMAND (echo still defined) else (echo not defined)\r\nexit\r\n");
 
         Assert.Contains("one", output);
-        Assert.Contains("two", output);
+        Assert.Contains("[two]", output);   // a %VAR% in the command expands, as typed
         Assert.Contains("not defined", output);
-        Assert.True(Array.IndexOf(output, "two") < Array.IndexOf(output, "not defined"));
+        Assert.True(Array.IndexOf(output, "[two]") < Array.IndexOf(output, "not defined"));
     }
 }

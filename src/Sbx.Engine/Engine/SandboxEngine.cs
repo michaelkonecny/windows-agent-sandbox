@@ -110,7 +110,7 @@ public sealed class SandboxEngine : IEngine
             string? claudeSettings = ClaudeSettings.Write(entry.Profile, w => slog.LogWarning("{Warning}", w));   // cosmetic; never blocks a session
             string? launchCommand = LaunchCommandFor(plan, slog);
             var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null,
-                launchCommand is not null);
+                launchCommand);
             string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
             var env = EnvironmentBuilder.Build(plan.Environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
                 host.Install, port, name, claudeSettings, launchCommand, host.LogonEnvironment());
