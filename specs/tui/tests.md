@@ -15,7 +15,7 @@ Rules:
 
 Launch
 - T1–T3. Retired with the Welcome screen — replaced by T41–T43 (`specs/distribution/tests.md`).
-- T4. Ctrl+C on any screen → quits; in Sandbox settings with unsaved changes → unsaved-changes confirm first.
+- T4. Ctrl+C on any screen → quits; in Sandbox settings or sbx settings with unsaved changes → unsaved-changes confirm first.
 
 Main screen
 - T5. Rows: sandboxes, most recent start first, then orphans; states `running (2 sessions)`, `stopped`, `folder missing`, `orphan`; empty → `[no sandboxes]`.
@@ -50,6 +50,7 @@ Sandbox settings
 - T28. Sandbox section: folder, config path, profile size; Sessions section lists each session's `sbx` PID, container PID and proxy port; hidden when stopped.
 - T29. Shell ←/→ cycles every kind as `value — full name`; a kind the engine reports not found shows `(not found)`.
 - T30. Network ←/→ cycles the presets.
+- T46. Command field shows the config's `command` (empty when none); typing → `Config [modified]`; Ctrl+S → `SaveConfig` with the new command; emptied and saved → the document's command removed.
 - T31. Mount row ←/→ switches `ro`/`rw`; Del removes the mount.
 - T32. Add mount: source that doesn't exist, target without `@profile/`, target with `..`, duplicate source or target → each refused with its reason in the dialog; valid → row added.
 - T33. Add variable: empty name, name with `=`, duplicate name → refused with the reason; kind `string` shows the tokens hint; valid → row added, a source shown as `file: <path>` / `env: <NAME>`.
@@ -61,6 +62,9 @@ Sandbox settings
 sbx settings
 - T38. Remove all sandboxes → confirm with counts (orphans included); Remove all → `RemoveAll` → main screen.
 - T39. Retired with the Uninstall action — replaced by T45 (`specs/distribution/tests.md`).
+- T47. Launch command field focused on open, showing `OpenSettings`' command (empty when none) and the hint; Tab → Remove all sandboxes. Typing → `Settings [modified]`; Ctrl+S → `SaveSettings` with the new command, marker gone; emptied and saved → command removed.
+- T48. Esc with unsaved settings changes → confirm `Save changes to <settings path>?`: Cancel stays, Discard leaves without saving, Save saves then leaves.
+- T49. `OpenSettings` throws `ConfigException` → `! Settings invalid: <reason>` in place of the field; Remove all sandboxes still works.
 
 Scrolling
 - T40. More rows than fit on the main screen, or settings taller than the screen → `▼ more` on the last visible row; moving the selection past it scrolls; at the end `▲ more` on the first visible row and no `▼ more`. Everything fits → neither marker.
@@ -72,5 +76,6 @@ One text snapshot of the 80×24 screen per state; baselines generated during imp
 - L1. Retired with the Welcome screen.
 - L2. Main screen with every row state; empty main screen.
 - L3. Each New sandbox step: 1, 1 with `! Folder not found`, 2a, 2b, 2c, 3, 3 with invalid config.
-- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line.
-- L5. sbx settings; each confirm dialog in the TUI spec's table; refusal and `SessionFailed` dialogs; the log view.
+- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line. Baselines regenerated with the Command row.
+- L5. sbx settings; each confirm dialog in the TUI spec's table; refusal and `SessionFailed` dialogs; the log view. Baselines regenerated with the Launch command field.
+- L7. sbx settings with a command and `Settings [modified]`; sbx settings with `! Settings invalid: <reason>`.

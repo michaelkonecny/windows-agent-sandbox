@@ -1,7 +1,7 @@
 # TUI — Spec
 
 Status: draft
-Last updated: 2026-12-07
+Last updated: 2026-12-20
 
 ## Goal
 
@@ -39,7 +39,7 @@ Every CLI command except the hidden ones (main spec, CLI) has a TUI action, and 
 
 - Launch: `sbx` with no arguments opens the TUI. When stdin or stdout isn't a terminal, print the CLI help instead and exit 0.
 - Look: Terminal.Gui v2's default theme; mouse enabled.
-- Exit: Ctrl+C quits from any screen. With unsaved config changes, show the unsaved-changes confirm first (see Confirm dialog).
+- Exit: Ctrl+C quits from any screen. With unsaved config or settings changes, show the unsaved-changes confirm first (see Confirm dialog).
 - Refresh: every 2 s, reload the list, each sandbox's state and the open config file — picks up changes made by the CLI, by hand or by sessions ending. Leave focus, input fields and unsaved edits alone.
 - Long engine calls (pending install step, remove): show a progress line; keep the screen responsive.
 - Scrolling: the main screen's rows and Sandbox settings scroll to keep the selection in view. While more lies above or below the visible part, show `▲ more` / `▼ more` at the right edge of its first / last visible row.
@@ -193,6 +193,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 - Config: read from the config file at its path; saved back to the same file.
   - Shell: ←/→ cycles every shell kind, shown as value and full name (main spec, Shell), e.g. `pwsh — PowerShell 7+`; ones not found on this machine marked `(not found)`.
   - Network: ←/→ cycles the presets.
+  - Command: text field, the config's launch command (main spec, Launch command). Saved empty → the `command` key removed.
   - Mounts: columns source, mode, target. ←/→ on a mount switches `ro`/`rw`. Add and remove; no other in-place edit.
   - Environment: columns name, value. A string shows as is; a source as `file: <path>` or `env: <NAME>` — never what the source holds. Add and remove; no in-place edit.
 - Any change marks the section `Config [modified]`. Ctrl+S saves: 2-space indent, keys the TUI doesn't know kept. Esc with unsaved changes → unsaved-changes confirm.
@@ -214,6 +215,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 │  Config                                                        │
 │    Shell    < git-bash — Git Bash >                            │
 │    Network  < claude-api-only >                                │
+│    Command  [claude_______________________________]            │
 │    Mounts                                                      │
 │      source                          mode  target              │
 │      .                               rw                        │
@@ -281,17 +283,27 @@ Config file missing or invalid — Config section replaced by the error until th
 
 ### sbx settings
 
+- Launch command: text field, the user settings' `command` (main spec, User settings), read from `settings.json` in the data folder. Under it: `runs in every session; replaces a config's command`.
+- Focus on open: the Launch command field; Tab / ↓ moves to Remove all sandboxes.
+- Any change marks the title `Settings [modified]`. Ctrl+S saves: an empty field removes the `command` key; 2-space indent, other keys kept; creates the file when missing. Esc with unsaved changes → unsaved-changes confirm.
+- Settings file invalid → `! Settings invalid: <reason>` in place of the field and its hint; Remove all sandboxes still works.
+- Changes apply to sessions started after saving.
+
 ```
-┌──────────────────────────────┐
-│  Settings                    │
-│                              │
-│   [ Remove all sandboxes ]   │
-│                              │
-│  To uninstall sbx:           │
-│  Settings > Apps > sbx       │
-│                              │
-│  Esc to go back              │
-└──────────────────────────────┘
+┌────────────────────────────────────────────────────────────────┐
+│  Settings                                                      │
+│                                                                │
+│  Launch command  [claude______________________________]        │
+│                  runs in every session; replaces a config's    │
+│                  command                                       │
+│                                                                │
+│   [ Remove all sandboxes ]                                     │
+│                                                                │
+│  To uninstall sbx:                                             │
+│  Settings > Apps > sbx                                         │
+│                                                                │
+│  Ctrl+S save  Esc back                                         │
+└────────────────────────────────────────────────────────────────┘
 ```
 
 ### Confirm dialog
@@ -322,6 +334,7 @@ Role: one modal yes/no dialog shared by every confirmation.
 | Del on an orphaned profile | Remove orphaned profile `<id>`? | Deletes the profile folder (`<size>`). No sandbox refers to it. | Cancel, Remove |
 | Remove all sandboxes | Remove all sandboxes? | Ends every session, then deletes all `<n>` sandbox profiles (orphans included). Project files and configs are not touched. | Cancel, Remove all |
 | Esc or Ctrl+C in Sandbox settings with unsaved changes | Unsaved changes | Save changes to `<config path>`? | Cancel, Discard, Save |
+| Esc or Ctrl+C in sbx settings with unsaved changes | Unsaved changes | Save changes to `<settings path>`? | Cancel, Discard, Save |
 
 - After a remove: stay on the main screen, select the next row.
 - A remove that hits a locked file: show the CLI's message in a dialog; the row stays.

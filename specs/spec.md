@@ -1,7 +1,7 @@
 # Windows Agent Sandbox — Spec
 
 Status: approved
-Last updated: 2026-12-07
+Last updated: 2026-12-20
 
 ## Goal
 
@@ -19,7 +19,7 @@ Give developers a self-service tool to run AI agents (starting with Claude Code)
 ### TUI
 
 - Role: fullscreen terminal UI for interactive sandbox management.
-- Holds: every CLI action except the hidden ones (sandbox list with state, start, stop, remove) plus config editing.
+- Holds: every CLI action except the hidden ones (sandbox list with state, start, stop, remove) plus config and user settings editing.
 - Depends on: engine (as a library).
 - Must not depend on: MXC or Windows APIs directly — everything goes through the engine.
 
@@ -64,7 +64,8 @@ Project-local JSON file, `.sbx/config.json` in the project folder, or any file p
     "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
     "CLAUDE_CODE_OAUTH_TOKEN": { "file": "~/.sbx/claude-token" },
     "GH_TOKEN": { "env": "GH_TOKEN" }
-  }
+  },
+  "command": "claude"
 }
 ```
 
@@ -113,6 +114,20 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 
 Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
 
+### Launch command
+
+`"command"` — a command each session runs in its shell right after the shell starts, e.g. `claude`. Default: none.
+
+- Write it in the configured shell's language; it runs as if typed at the first prompt — after the shell's startup files, with the session's environment, aliases and functions.
+- When it exits, the session stays at the shell's prompt. Its exit code is ignored; Ctrl+C stops it like any typed command.
+- Runs only when `sbx start` has a console (TUI sessions included). With non-console stdin it doesn't run — the piped input stays the shell's.
+- Runs once per session: shells started inside the session don't run it again.
+- The user setting `command` replaces it when non-empty (see User settings).
+
+Rules:
+- `command` not a string → config error.
+- Empty or whitespace only → no command.
+
 ### Workarounds (experimental)
 
 `"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](workarounds/evidence/vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
@@ -128,6 +143,18 @@ Rules:
 - [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
 
 The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
+
+## User settings
+
+Role: per-user settings for every sandbox on this machine.
+
+- File: `settings.json` in sbx's data folder (see Data folder). Missing → no settings. Only the user (by hand) or the TUI (see [TUI spec](tui/spec.md), sbx settings) writes it.
+- Keys:
+  - `command` — launch command for every session. Non-empty → replaces the config's `command` (see Launch command); unset, empty or whitespace only → the config's applies. Can't switch a config's command off.
+- Unknown keys ignored.
+- Read at every start (see Start checks).
+- Never visible in a sandbox: the data folder is in no grant.
+- Uninstall deletes it with the data folder.
 
 ## Filesystem isolation
 
@@ -203,6 +230,7 @@ Addressing: a sandbox is its project folder (`[path]`, default the current dir) 
 Run on every `sbx start`, before launching; each failure is a one-line error, non-zero exit, no session:
 - The install step has run — `sbx start` runs it itself when pending (see [distribution](distribution/spec.md), Install step on first use).
 - The config parses.
+- The user settings file parses, when present (error: `settings file <path>: <reason>`).
 - Every mount source exists (error names the mount).
 - The shell is found and readable in the sandbox.
 - Every `environment` source exists (error names the env var and its source).
@@ -224,7 +252,7 @@ git-bash: `sbx start` switches the host console to raw VT mode and relays it ove
 
 ### TUI
 
-Fullscreen terminal application that mirrors the CLI: every command has a TUI action, with the CLI's wording for states, notices and errors. Adds config editing. Details in `specs/tui/spec.md`.
+Fullscreen terminal application that mirrors the CLI: every command has a TUI action, with the CLI's wording for states, notices and errors. Adds config and user settings editing. Details in `specs/tui/spec.md`.
 
 ## Edge cases
 
@@ -245,7 +273,7 @@ Goal: tell users how to install, configure and use sbx, matching the current beh
 
 - Audience: users of sbx — developers running agents in sandboxes. Not contributors.
 - Lives in: the repo only — `README.md` (pitch, requirements, install, quickstart, links) and `docs/`:
-  - `configuration.md` — config file: mounts, shell, network, environment.
+  - `configuration.md` — config file: mounts, shell, network, environment, launch command; user settings.
   - `credentials.md` — giving a sandbox a host login.
   - `cli.md` — one card per command.
   - `tui.md` — the fullscreen UI.
@@ -282,6 +310,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_WORKAROUND_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
 - The config's `environment`.
 - Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
+- `SBX_COMMAND`: the launch command, or removed (see Launch command technical design).
 
 #### Shell prompt
 
@@ -289,6 +318,19 @@ Every shell's prompt starts with `(sbx:<sandbox name>) `, like a Python venv's `
 - cmd: `PROMPT` = the tag (`$` escaped as `$$`) + the logon environment's `PROMPT`, or `$P$G` when it has none.
 - git-bash: `PROMPT_COMMAND` puts the tag in front of `PS1` before each prompt, unless `PS1` already starts with it. The tag reads `$SBX_SANDBOX`, so the name is never parsed as prompt escapes. Needed because Git for Windows' `/etc/profile.d/git-prompt.sh` overwrites any inherited `PS1`. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no tag then.
 - powershell, pwsh: started with `-NoExit -EncodedCommand <script>`; after the profiles load, the script wraps the current `prompt` function. A `prompt` function defined later replaces the wrapper.
+
+#### Launch command technical design
+
+Effective command: the user setting's `command` when non-empty, else the config's (see Launch command, User settings).
+
+- Pass it to the shell in `SBX_COMMAND`, never on its command line — each shell parses its command line differently (bash via Cygwin's own argv rules).
+- Set `SBX_COMMAND` only when the session has a console and a command applies. Otherwise remove it — also when the logon environment or the config's `environment` sets it, so a piped session never runs one.
+- Set it after the config's `environment` — the config's `environment` can't override it.
+- Have each shell remove `SBX_COMMAND` from its own environment before running the command, so shells started inside the session don't run it again:
+  - git-bash: `PROMPT_COMMAND` (see Shell prompt), after tagging `PS1`: when `SBX_COMMAND` is set, copy it, unset it, `eval` the copy. Runs once, before the first prompt, after every startup file. A `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no launch command then (see Known limitations).
+  - powershell, pwsh: the startup script (see Shell prompt), after defining `claude`: when `$env:SBX_COMMAND` is set, remove it and run the copy with `Invoke-Expression`.
+  - cmd: `/K` gets `set "SBX_COMMAND=" & %SBX_COMMAND%` — cmd expands the whole line before running it, so the command still runs. After the `claude` macro when there is one: `/K doskey claude=… $* & set "SBX_COMMAND=" & %SBX_COMMAND%`. Without a command: `/K` as before.
+- Name the command's source (`settings` or `config`) in the session log, never its text — it may hold a secret.
 
 #### Claude Code status line
 
@@ -317,7 +359,7 @@ Settings file: at each session start, before the container spawns, sbx writes `A
 
 ### Data folder
 
-sbx's own state: install marker (`installed.json`), entry files and profiles (`p\`), session records (`sessions\`), logs (`logs\`).
+sbx's own state: install marker (`installed.json`), entry files and profiles (`p\`), session records (`sessions\`), logs (`logs\`), user settings (`settings.json`, see User settings).
 - `%LOCALAPPDATA%\sbx-data`, or the folder `SBX_DATA` names when set — for the system tests, so a run leaves the user's sandboxes alone.
 - `SBX_DATA` not a full path → every command fails with `error: SBX_DATA must be a full path: <value>`, exit code 1.
 - Keep an override short: profiles nest under it (see Sandbox profile).
@@ -390,7 +432,8 @@ Accepted trade-offs, not bugs.
 - Hardlinked logins split from the host copy when a tool saves by atomic replace (see Mounts).
 - Windows PowerShell 5.1's own web cmdlets (`Invoke-WebRequest`, `Invoke-RestMethod`) don't pick up the proxy under `claude-api-only` — .NET Framework reads WinINet's per-user setting, not MXC's WinHTTP proxy or `HTTPS_PROXY` — so without `-Proxy $env:HTTPS_PROXY` they fail. With it they work; tools run from 5.1 (curl, git) use the proxy as usual. pwsh needs no flag.
 - pwsh from the Microsoft Store can't run in a sandbox; install PowerShell 7 from the MSI (see Shell).
-- Claude Code's status line misses the sandbox tag when `claude` isn't started by name from the session's shell — by full path, from a batch file under cmd, by another program.
+- Claude Code's status line misses the sandbox tag when `claude` isn't started by name from the session's shell — by full path, from a batch file under cmd, as the launch command under cmd (doskey macros apply to typed commands only), by another program.
+- git-bash: a `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no prompt tag and no launch command then.
 - A project's own status line (`.claude/settings.json`, `.claude/settings.local.json`) doesn't show in a sandbox: the tag and the user's status line replace it. The status line is blank, tag included, until the folder is trusted in Claude Code.
 - MXC sends four required telemetry events per container that no setting turns off.
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.

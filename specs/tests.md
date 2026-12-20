@@ -76,6 +76,10 @@ Rules:
 - S76. [system] Prompt (per shell) — after `sbx start` in a console, the first prompt starts with `(sbx:<project folder name>) `; `echo` of `SBX_SANDBOX` prints the folder name.
 - S77. [system] Claude Code status line (per shell) — after `sbx start` in a console, the stand-in Claude's folder appended to `PATH`, `claude x` typed at the prompt → `ARG[x]` and `STATUSLINE[[sbx:<project folder name>]]`. With a host folder holding `settings.json` (`statusLine.command` = `echo USERLINE`) mounted rw at `@profile/.claude` → `STATUSLINE[USERLINE [sbx:<project folder name>]]`, and the host `settings.json` byte-identical after the session.
 - S78. [system] Real Claude Code status line (per shell) — the seeded Claude folder's `settings.json` has `statusLine.command` = `echo USERLINE`; after `sbx start` in a console, `claude` typed at the prompt → Claude's screen shows `USERLINE [sbx:<project folder name>]`; `/exit` → back at the shell prompt; the host `settings.json` byte-identical after the session.
+- S87. [system] Launch command (per shell) — config `command` = `echo LAUNCHED`; after `sbx start` in a console → `LAUNCHED` on screen before the first prompt; typed commands then run at the prompt; `SBX_COMMAND` unset in the shell; a nested interactive shell started at the prompt (git-bash `bash -i`, cmd `cmd`, powershell / pwsh the same executable) and exited → no second `LAUNCHED`.
+- S88. [system] Launch command, piped (per shell) — config `command` = `echo LAUNCHED`, probe script piped → no `LAUNCHED` in the output; the probes run.
+- S89. [system] User settings — `settings.json` in the data folder with `command` = `echo FROMSETTINGS`, config `command` = `echo LAUNCHED`; console session → `FROMSETTINGS`, no `LAUNCHED`. Settings `command` = `""` → `LAUNCHED`. `settings.json` not JSON → `sbx start` prints `error: settings file <path>: …`, exit 1, no session.
+- S90. [system] Launch command `claude` (per shell) — config `command` adds the stand-in Claude's folder to `PATH` and runs `claude x`, in the shell's language; console session → `ARG[x]`; git-bash, powershell, pwsh also `STATUSLINE[[sbx:<project folder name>]]`; cmd no `STATUSLINE` line (spec, Known limitations).
 - S26. [system] File mount at `@profile/tool.json` → readable; replaced host-side by an atomic save → next start reads the new content; written by an atomic save inside the sandbox → host file unchanged, and the next start shows the host's content again.
 
 ### Filesystem isolation (per shell)
@@ -167,6 +171,9 @@ Through the proxy — `claude-api-only`:
 - E11. `ConfigDocument`: change shell and network, add and remove a mount and a variable, save → 2-space indent, unknown keys kept, reload equals the edited values.
 - E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"]` → all parsed; omitted → empty; duplicates → once; unknown name → `ConfigException` naming it; not a list of strings → `ConfigException` naming `workarounds`.
 - E83. `workarounds`: `"intel-z7"` → parsed.
+- E97. `command`: a string → kept as is; omitted, `""`, whitespace only → none; not a string → `ConfigException` naming `command`.
+- E98. `ConfigDocument.Command`: reads the key; set and saved → written, unknown keys kept; set empty and saved → key removed.
+- E99. [integration] User settings: no `settings.json` → no command; `command` string → it; `""` or whitespace only → none; unknown keys ignored; invalid JSON → `ConfigException` naming the file and the position; `command` not a string → `ConfigException` naming the file and `command`. `SettingsDocument`: no file → empty; command set and saved → file created, 2-space indent; other keys kept; set empty → key removed.
 
 ### Profiles
 
@@ -208,6 +215,10 @@ Through the proxy — `claude-api-only`:
 
 - E32. Kinds, config values and full names match the spec's Shell table.
 - E33. Command lines: git-bash → `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; cmd → its executable, plus `/K doskey claude=claude --settings "%SBX_CLAUDE_SETTINGS%" $*` when the Claude settings file was written; powershell, pwsh → their executable + `-NoExit -EncodedCommand`, decoding to a script that wraps the current `prompt` with the tag and defines a `claude` function. Attach mode: git-bash VT relay, others inherit.
+- E101. cmd command line with a launch command: with the Claude macro → `/K doskey claude=claude --settings "%SBX_CLAUDE_SETTINGS%" $* & set "SBX_COMMAND=" & %SBX_COMMAND%`; without → `/K set "SBX_COMMAND=" & %SBX_COMMAND%`. No launch command → E33's command lines. git-bash, powershell, pwsh command lines the same either way.
+- E102. [integration] git-bash `PROMPT_COMMAND` evaluated twice by the bundle's bash, `SBX_COMMAND` = `echo "ran [${SBX_COMMAND-unset}]"` → `ran [unset]` printed once, `PS1` tagged; a child `bash -c` afterwards sees no `SBX_COMMAND`. `SBX_COMMAND` unset → nothing printed.
+- E103. [integration] The decoded powershell / pwsh startup script, `SBX_COMMAND` = `"ran [$env:SBX_COMMAND] $((Get-Command claude).CommandType)"` → `ran [] Function` (removed before it runs, after `claude` is defined). Unset → nothing printed. Skip pwsh when not installed.
+- E104. [integration] cmd's command line with a launch command run by `cmd.exe`, `set SBX_COMMAND` and `exit` on stdin, `SBX_COMMAND` = `echo one & echo two` → `one`, `two`, then `Environment variable SBX_COMMAND not defined`.
 - E78. [integration] The `claude` function from the decoded powershell / pwsh script, a fake `claude.bat` on `PATH`: `SBX_CLAUDE_SETTINGS` set → `--settings`, the path, the user's arguments; unset → the user's arguments only. Skip pwsh when not installed.
 - E34. Lookup (fake filesystem): `pwsh` in Program Files or on `PATH`; only the Store install (app execution alias, or a path under `WindowsApps`) → not found, flagged as the Store install; not installed → not found.
 - E72. Platform: each release's minimum build.UBR passes, one UBR below fails, a build not in the table fails, Windows Server fails, MXC reporting no ProcessContainer fails — each naming the requirement.
@@ -272,6 +283,8 @@ Through the proxy — `claude-api-only`:
 - E60. `PrepareStart` with a live session → `AnotherSessionRunning`.
 - E61. `RunSession`: proxy started only for `claude-api-only` and disposed after; session registered and its record removed after; last start touched.
 - E76. `RunSession`: `SBX_SANDBOX` = the sandbox name over the history; the Claude settings file written before the container spawns, `SBX_CLAUDE_SETTINGS` = its path; when the write is skipped → `SBX_CLAUDE_SETTINGS` absent, cmd's command line without the macro, a warning in the session log, the session runs. The profile's Claude `settings.json` never written.
+- E100. Session environment: a launch command given → `SBX_COMMAND` = it, also when the logon environment or the config's `environment` sets another value; none given → `SBX_COMMAND` absent, also when either sets it.
+- E105. Launch command through the engine: user settings `command` non-empty → plan's command from `Settings`; settings empty or missing → the config's, from `Config`; neither → none; invalid `settings.json` → `StartRefused` starting `settings file <path>:`. `RunSession` with console input → container's `SBX_COMMAND` = the command; non-console input → absent. The session log names the source, never the command's text. `OpenSettings` / `SaveSettings` round-trip `settings.json` in the data folder.
 - E62. `Stop` with no sessions → no-op result; `Remove` on a running sandbox → stops first.
 - E63. `RemoveOrphan` deletes only that profile folder; `RemoveAll` covers sandboxes and orphans; `Uninstall` removes the data folder and reports the install folder.
 - E64. `List`: sandbox rows with states and orphan rows as the orphan variant; `Status`: sessions with host PID, container PID, proxy port; profile size.

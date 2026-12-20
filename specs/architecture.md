@@ -97,9 +97,9 @@ Role: the facade CLI and TUI call; sequences the core modules.
 
 ### Config
 
-Role: load, validate and resolve a sandbox's config file; scaffold a new one.
+Role: load, validate and resolve a sandbox's config file and the user settings file; scaffold a new config.
 
-- Holds: JSON parsing (`System.Text.Json`); an editable `ConfigDocument` over the JSON tree (`JsonNode`) — change shell, network, mounts, environment; save with 2-space indent, unknown keys kept; path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`), duplicate checks, the scaffold `sbx init` writes.
+- Holds: JSON parsing (`System.Text.Json`); an editable `ConfigDocument` over the JSON tree (`JsonNode`) — change shell, network, command, mounts, environment; save with 2-space indent, unknown keys kept; path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, launch command, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`, no command), duplicate checks, the scaffold `sbx init` writes; user settings (spec, User settings) — `UserSettings.Load` over `settings.json` in the data folder, an editable `SettingsDocument` saved the same way as `ConfigDocument`.
 - Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` not under `@profile/`). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist; doesn't read `environment` sources.
 - Depends on: Shells (kind names).
 
@@ -140,7 +140,7 @@ Role: everything MXC — the only module that references `Microsoft.Mxc.Sdk`.
 
 Role: know each shell kind.
 
-- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable, plus the `claude` doskey macro when the Claude settings file was written; the powershell script also defines the `claude` function), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
+- Holds: kinds and full names (spec, Shell), executable lookup on the host, the container command line per kind (git-bash: `ptybridge.exe` + the bundle's `usr\bin\bash.exe --login`; powershell, pwsh: the executable + `-NoExit -EncodedCommand` with the prompt wrapper; cmd: the executable, plus `/K` with the `claude` doskey macro when the Claude settings file was written and the launch command when one applies; the powershell script also defines the `claude` function and runs `SBX_COMMAND`; bash's `PROMPT_COMMAND` runs it too — spec, Launch command technical design), attach mode per kind (SessionRunner's inherit or VT relay mode), shell-specific environment (`CHERE_INVOKING` for git-bash; prompt variables — spec, Shell prompt).
 - Depends on: Bundle.
 
 ### ListingDenies
@@ -163,7 +163,7 @@ Role: turn a resolved config into a container spec.
 
 Role: build the container's environment block (spec, Session environment).
 
-- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH` (git-bash: the install's `shims` first), system `PSModulePath`, proxy variables, Claude Code variables (`SBX_CLAUDE_SETTINGS` only when Engine says the settings file was written), `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables; the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
+- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH` (git-bash: the install's `shims` first), system `PSModulePath`, proxy variables, Claude Code variables (`SBX_CLAUDE_SETTINGS` only when Engine says the settings file was written), `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables, `SBX_COMMAND` (the launch command, given by Engine only for console sessions; removed otherwise); the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
 - Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
 - Depends on: Interop, ContainerSpecBuilder (readability), Shells.
 
@@ -292,10 +292,16 @@ public interface IEngine                                         // implemented 
     UninstallReport Uninstall();                                 // includes the install folder to print
     ConfigDocument OpenConfig(string configPath);                // for editing; throws ConfigException
     void SaveConfig(ConfigDocument doc);
+    SettingsDocument OpenSettings();                             // user settings, for editing; throws ConfigException
+    void SaveSettings(SettingsDocument doc);
     IReadOnlyList<ShellInfo> Shells();                           // kind, full name, found on this machine
 }
 public sealed record StartPlan(SandboxConfig Config, SandboxEntry Sandbox, ResolvedEnvironment Environment,
-    bool AnotherSessionRunning, IReadOnlyList<string> Warnings);
+    bool AnotherSessionRunning, IReadOnlyList<string> Warnings)
+{
+    LaunchCommand? Command { get; }                              // effective: settings over config; null = none
+}
+public sealed record LaunchCommand(string Text, LaunchCommandSource Source);   // Source: Settings or Config — logged, Text never
 public abstract record SandboxListing
 {
     public sealed record Sandbox(SandboxRef Ref, SandboxState State, DateTimeOffset? LastStart) : SandboxListing;
@@ -316,7 +322,15 @@ public static class ConfigLoader
     static string Scaffold(string projectFolder);                // refuses an existing file
 }
 public sealed record LoadResult(SandboxConfig Config, IReadOnlyList<string> Warnings);
+public sealed record SandboxConfig(...) { string? Command { get; init; } }   // null = none (absent, empty, whitespace)
+public static class UserSettings
+{
+    static Settings Load(DataFolder data);                       // missing file → empty; throws ConfigException naming the file
+}
+public sealed record Settings(string? Command);                  // null = none
 ```
+
+- `PrepareStart` loads both, picks the effective command, refuses on either's `ConfigException`. `RunSession` passes it to SessionEnvironment only when the host console's input is a console.
 
 ### Engine → Profiles, Sessions
 
@@ -416,7 +430,7 @@ CLI prints `error: <message>` and exits 1; any other exception: one line naming 
 ### Configuration
 
 - Per sandbox: the config file (spec, Configuration).
-- Global data: `%LOCALAPPDATA%\sbx-data\`, or `SBX_DATA` (spec, Data folder; resolved once, in `DataFolder.Default`) — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`. Not user-editable except through sbx. Outside every grant.
+- Global data: `%LOCALAPPDATA%\sbx-data\`, or `SBX_DATA` (spec, Data folder; resolved once, in `DataFolder.Default`) — `installed.json`, `p\` (profiles and their entry files), `sessions\` (records), `logs\`, `settings.json`. Not user-editable except through sbx — `settings.json` excepted (spec, User settings). Outside every grant.
 - Install folder: `%LOCALAPPDATA%\sbx\current\` when installed by Setup, else wherever sbx.exe sits (dev builds, the test zip); always found from `sbx.exe`'s own path ([distribution](distribution/spec.md)).
 
 ### Logging
