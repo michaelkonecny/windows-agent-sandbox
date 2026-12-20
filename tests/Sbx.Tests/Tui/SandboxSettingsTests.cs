@@ -4,7 +4,7 @@ using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T28–T37: Sandbox settings.</summary>
+/// <summary>T28–T37, T46: Sandbox settings.</summary>
 public sealed class SandboxSettingsTests : TuiTest
 {
     const string Config = """
@@ -94,7 +94,7 @@ public sealed class SandboxSettingsTests : TuiTest
     public void T31_MountModeTogglesAndDelRemoves()
     {
         var tui = Open();
-        tui.Press(Key.CursorDown, Key.CursorDown);   // the "." mount
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown);   // past Network and Command to the "." mount
         Assert.Matches(@"\.\s+rw", LineWith(tui.Screen, "rw") ?? "");
         tui.Press(Key.CursorLeft);
         Assert.Matches(@"\.\s+ro", LineWith(tui.Screen, " ro") ?? tui.Screen);
@@ -103,6 +103,38 @@ public sealed class SandboxSettingsTests : TuiTest
 
         Assert.Null(LineWith(tui.Screen, " ro"));
         Assert.Contains("Config [modified]", tui.Screen);
+    }
+
+    [Fact]
+    public void T46_CommandFieldEditsAndSavesTheConfigsLaunchCommand()
+    {
+        var tui = Open();
+        Assert.Equal("Command", LineWith(tui.Screen, "Command")!.Trim('│', ' '));   // empty when the config has none
+        tui.Press(Key.CursorDown, Key.CursorDown);   // Shell → Network → Command
+        tui.Type("claude");
+        Assert.Contains("Config [modified]", tui.Screen);
+
+        tui.Press(Key.S.WithCtrl);
+
+        Assert.Contains("save-config", Engine.Calls);
+        Assert.DoesNotContain("[modified]", tui.Screen);
+        var saved = JsonNode.Parse(File.ReadAllText(ConfigPath))!;
+        Assert.Equal("claude", saved["command"]!.GetValue<string>());
+        Assert.Equal(42, saved["keepMe"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void T46_EmptiedCommandFieldRemovesTheKeyOnSave()
+    {
+        var tui = Open(config: Config.Replace("\"keepMe\": 42", "\"keepMe\": 42, \"command\": \"claude\""));
+        Assert.Contains("claude", LineWith(tui.Screen, "Command") ?? "");
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.End);
+        for (int i = 0; i < "claude".Length; i++) tui.Press(Key.Backspace);
+        Assert.Contains("Config [modified]", tui.Screen);
+
+        tui.Press(Key.S.WithCtrl);
+
+        Assert.Null(JsonNode.Parse(File.ReadAllText(ConfigPath))!["command"]);
     }
 
     [Theory]
@@ -114,7 +146,7 @@ public sealed class SandboxSettingsTests : TuiTest
     {
         var tui = Open();
         Directory.CreateDirectory(Path.Combine(project, "here"));
-        tui.Press(Key.CursorDown, Key.CursorDown, Key.A);
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown, Key.A);   // the "." mount
         Assert.Contains("Add mount", tui.Screen);
 
         tui.Type(source);
@@ -132,7 +164,7 @@ public sealed class SandboxSettingsTests : TuiTest
         var tui = Open(config: """{ "mounts": [ { "source": ".", "mode": "rw" }, { "source": "keys", "target": "@profile/.ssh" } ], "shell": "cmd" }""");
         Directory.CreateDirectory(Path.Combine(project, "keys"));
         Directory.CreateDirectory(Path.Combine(project, "other"));
-        tui.Press(Key.CursorDown, Key.CursorDown, Key.A);
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown, Key.A);   // the "." mount
         tui.Type("other");
         tui.Press(Key.Tab, Key.Tab);
         tui.Type("@profile/.ssh");

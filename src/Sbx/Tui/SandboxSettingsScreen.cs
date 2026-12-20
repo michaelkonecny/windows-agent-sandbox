@@ -23,6 +23,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
     string? restoreId;
     string shownStatus = "";
     View? scroll;
+    View? configHeader;
 
     public SandboxSettingsScreen(Tui tui, SandboxRef sandbox, Action back) : base(tui)
     {
@@ -115,10 +116,14 @@ internal sealed class SandboxSettingsScreen : TuiScreen
         }
         else
         {
-            Line(modified ? "Config [modified]" : "Config");
+            scroll.Add(configHeader = Ui.Label(modified ? "Config [modified]" : "Config", 1, y++));
             var shell = shells.FirstOrDefault(s => s.Kind == doc.Shell);
             Row("shell", $"Shell    < {ShellCatalog.ConfigValue(doc.Shell)} — {ShellCatalog.FullName(doc.Shell)} >{(shell is { Found: false } ? " (not found)" : "")}", 3, y++);
             Row("network", $"Network  < {NetworkPresets.ConfigValue(doc.Network)} >", 3, y++);
+            scroll.Add(Ui.Label("Command", 3, y));
+            var command = Ui.Field(doc.Command, 12, y++, 40, () => { });
+            command.TextChanged += (_, _) => CommandEdited(command.Text);
+            Add("command", command);
             Line("Mounts", 3);
             Line($"{"source",-32}{"mode",-6}target", 5);
             var mounts = doc.Mounts;
@@ -188,6 +193,15 @@ internal sealed class SandboxSettingsScreen : TuiScreen
     {
         modified = true;
         Rebuild();
+    }
+
+    /// <summary>Typing in the Command field: no rebuild, which would move the field's cursor — only the section marker changes.</summary>
+    void CommandEdited(string text)
+    {
+        if (doc is null || text == doc.Command) return;
+        doc.Command = text;
+        modified = true;
+        if (configHeader is not null) configHeader.Text = "Config [modified]";
     }
 
     public override bool OnKey(Key key)

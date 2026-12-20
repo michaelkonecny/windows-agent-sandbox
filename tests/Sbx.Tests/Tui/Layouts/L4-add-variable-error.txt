@@ -1,14 +1,14 @@
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Sandbox settings — my-project                                        stopped │
 │                                                                              │
-│ Sandbox                                                                      │
 │   Folder   C:\sbxtui\my-project                                              │
 │   Config   C:\sbxtui\my-project\.sbx\config.json                             │
-│   Pro┌────────────────────────────────────────────────────────────────┐      │
-│      │ Add variable                                                   │      │
-│ Confi│                                                                │      │
-│   She│ Name                                                           │      │
-│   Net│ Kind   < string >                                              │      │
+│   Profile  240 MB                                                            │
+│      ┌────────────────────────────────────────────────────────────────┐      │
+│ Confi│ Add variable                                                   │      │
+│   She│                                                                │      │
+│   Net│ Name                                                           │      │
+│   Com│ Kind   < string >                                              │      │
 │   Mou│ Value                                                          │      │
 │     s│        Give tokens through file or env, never as a string      │      │
 │     .│                                                                │      │

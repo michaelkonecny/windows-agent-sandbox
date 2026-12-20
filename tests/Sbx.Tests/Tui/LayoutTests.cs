@@ -145,7 +145,7 @@ public sealed class LayoutTests : IDisposable
         var stopped = Start();
         stopped.Press(Key.S);
         Snapshot("L4-settings-stopped", stopped.Screen);
-        stopped.Press(Key.CursorDown, Key.CursorDown, Key.A);
+        stopped.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown, Key.A);   // past Network and Command to the "." mount
         stopped.Type("missing");
         stopped.Press(Key.Enter);
         Snapshot("L4-add-mount-error", stopped.Screen);

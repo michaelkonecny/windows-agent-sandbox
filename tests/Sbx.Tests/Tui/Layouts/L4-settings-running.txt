@@ -13,10 +13,10 @@
 │ Config                                                                       │
 │   Shell    < git-bash — Git Bash >                                           │
 │   Network  < claude-api-only >                                               │
+│   Command                                                                    │
 │   Mounts                                                                     │
 │     source                          mode  target                             │
 │     .                               rw                                       │
-│     ~/.ssh                          ro    @profile/.ssh                      │
 │                                                                              │
 │ Changes apply to sessions started after saving                               │
 │ ←/→ change  a add  Del remove  Ctrl+S save  Esc back                         │
