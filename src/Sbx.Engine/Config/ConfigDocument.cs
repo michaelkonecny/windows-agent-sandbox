@@ -26,6 +26,13 @@ public sealed class ConfigDocument
         set => root["network"] = NetworkPresets.ConfigValue(value);
     }
 
+    /// <summary>Spec, Launch command: "" when none; setting "" removes the key.</summary>
+    public string Command
+    {
+        get => ConfigJson.CommandText(root);
+        set => ConfigJson.SetCommand(root, value);
+    }
+
     public IReadOnlyList<ConfigMount> Mounts => [.. MountObjects().Select(ToMount)];
 
     public IReadOnlyList<KeyValuePair<string, EnvValue>> Environment =>

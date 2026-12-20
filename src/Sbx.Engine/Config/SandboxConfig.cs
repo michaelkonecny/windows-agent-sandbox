@@ -6,4 +6,7 @@ public sealed record SandboxConfig(string ProjectFolder, string ConfigPath, IRea
 {
     /// <summary>Spec, Workarounds. Empty unless the config lists one.</summary>
     public IReadOnlyList<Workaround> Workarounds { get; init; } = [];
+
+    /// <summary>Spec, Launch command. Null when absent, empty or whitespace only.</summary>
+    public string? Command { get; init; }
 }

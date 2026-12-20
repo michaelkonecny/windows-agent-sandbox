@@ -43,6 +43,19 @@ internal static class ConfigJson
         File.WriteAllText(path, root.ToJsonString(WriteOptions) + Environment.NewLine);
     }
 
+    /// <summary>Spec, Launch command: empty or whitespace only means none.</summary>
+    public static string? CommandOrNull(string? command) => string.IsNullOrWhiteSpace(command) ? null : command;
+
+    /// <summary>The <c>command</c> key as the TUI edits it: "" when absent or not a string.</summary>
+    public static string CommandText(JsonObject root) => root["command"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+
+    /// <summary>Sets the <c>command</c> key; empty removes it.</summary>
+    public static void SetCommand(JsonObject root, string command)
+    {
+        if (command.Length == 0) root.Remove("command");
+        else root["command"] = command;
+    }
+
     public static string ModeValue(MountMode mode) => mode == MountMode.ReadWrite ? "rw" : "ro";
 
     public static bool TryParseMode(string value, out MountMode mode)

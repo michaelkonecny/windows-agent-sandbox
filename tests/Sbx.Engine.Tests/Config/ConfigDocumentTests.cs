@@ -66,4 +66,25 @@ public sealed class ConfigDocumentTests : IDisposable
         File.WriteAllText(path, "{ nope");
         Assert.Throws<ConfigException>(() => ConfigDocument.Open(path));
     }
+
+    [Fact]
+    public void CommandReadsSavesAndRemovesTheKeyKeepingUnknownKeys()
+    {
+        string path = Path.Combine(root, "config.json");
+        File.WriteAllText(path, """{"command":"claude","custom":1}""");
+
+        var doc = ConfigDocument.Open(path);
+        Assert.Equal("claude", doc.Command);
+
+        doc.Command = "claude --resume";
+        doc.Save();
+        Assert.Equal("claude --resume", ConfigDocument.Open(path).Command);
+        Assert.Contains("\"custom\"", File.ReadAllText(path));
+
+        doc.Command = "";
+        doc.Save();
+        Assert.Equal("", ConfigDocument.Open(path).Command);
+        Assert.DoesNotContain("\"command\"", File.ReadAllText(path));
+        Assert.Contains("\"custom\"", File.ReadAllText(path));
+    }
 }

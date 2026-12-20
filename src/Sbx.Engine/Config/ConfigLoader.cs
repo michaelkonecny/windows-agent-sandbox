@@ -100,7 +100,11 @@ public static class ConfigLoader
             }
         }
 
-        var config = new SandboxConfig(project, configPath, mounts, shell, network, environment) { Workarounds = workarounds };
+        var config = new SandboxConfig(project, configPath, mounts, shell, network, environment)
+        {
+            Workarounds = workarounds,
+            Command = ConfigJson.CommandOrNull(String(root, "command", Where)),
+        };
         return new LoadResult(config, warnings);
     }
 

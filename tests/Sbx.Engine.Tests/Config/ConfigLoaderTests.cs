@@ -274,4 +274,31 @@ public sealed class ConfigLoaderTests : IDisposable
         Assert.Contains("sbx init", e.Message);
         Assert.Contains("--config", e.Message);
     }
+
+    [Fact]
+    public void LaunchCommandStringIsKeptAsIs()
+    {
+        WriteConfig("""{ "command": "claude --resume" }""");
+        Assert.Equal("claude --resume", Load().Config.Command);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "command": "" }""")]
+    [InlineData("""{ "command": "  \t " }""")]
+    public void LaunchCommandOmittedEmptyOrWhitespaceIsNone(string json)
+    {
+        WriteConfig(json);
+        Assert.Null(Load().Config.Command);
+    }
+
+    [Theory]
+    [InlineData("""{ "command": 3 }""")]
+    [InlineData("""{ "command": ["claude"] }""")]
+    public void LaunchCommandNotAStringIsRejectedNamingTheKey(string json)
+    {
+        WriteConfig(json);
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains("`command`", e.Message);
+    }
 }
