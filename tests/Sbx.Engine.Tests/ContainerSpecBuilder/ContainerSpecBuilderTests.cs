@@ -84,6 +84,14 @@ public class ContainerSpecBuilderTests
     }
 
     [Fact]
+    public void ClaudeVoiceGivesCmdTheLauncherMacro()
+    {
+        var spec = Build(Config() with { Workarounds = [Workaround.ClaudeVoice] });
+
+        Assert.EndsWith(@"""C:\Windows\System32\cmd.exe"" /K doskey claude=""%SBX_CLAUDE_LAUNCHER%"" claude $*", spec.CommandLine);
+    }
+
+    [Fact]
     public void ProxiedPresetWithoutAPortIsRefused() =>
         Assert.Throws<ArgumentException>(() => Build(Config(NetworkPreset.ClaudeApiOnly)));
 

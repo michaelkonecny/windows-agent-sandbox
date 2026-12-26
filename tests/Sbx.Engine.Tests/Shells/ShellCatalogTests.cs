@@ -51,6 +51,29 @@ public class ShellCatalogTests
     }
 
     [Fact]
+    public void CmdStartsClaudeThroughTheLauncherWithClaudeVoice()
+    {
+        const string exe = @"C:\Windows\System32\cmd.exe";
+        Assert.Equal($"\"{exe}\" /K doskey claude=\"%SBX_CLAUDE_LAUNCHER%\" claude --settings \"%SBX_CLAUDE_SETTINGS%\" $*",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: true, claudeLauncher: true));
+        Assert.Equal($"\"{exe}\" /K doskey claude=\"%SBX_CLAUDE_LAUNCHER%\" claude $*",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: false, claudeLauncher: true));
+        Assert.Equal($"\"{exe}\" /K doskey claude=\"%SBX_CLAUDE_LAUNCHER%\" claude $* & set \"SBX_COMMAND=\" & claude --resume",
+            ShellCatalog.CommandLine(ShellKind.Cmd, exe, Install, claudeSettings: false, launchCommand: "claude --resume", claudeLauncher: true));
+    }
+
+    [Theory]
+    [InlineData(ShellKind.GitBash)]
+    [InlineData(ShellKind.PowerShell)]
+    [InlineData(ShellKind.Pwsh)]
+    public void OtherShellsCommandLinesDontChangeWithClaudeVoice(ShellKind kind)
+    {
+        const string exe = @"C:\x\shell.exe";
+        Assert.Equal(ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true),
+            ShellCatalog.CommandLine(kind, exe, Install, claudeSettings: true, claudeLauncher: true));   // their wrappers read the variable
+    }
+
+    [Fact]
     public void CmdRunsTheLaunchCommandVerbatimAfterRemovingItsVariable()
     {
         const string exe = @"C:\Windows\System32\cmd.exe";

@@ -38,19 +38,30 @@ internal static class ShellCatalog
     /// <paramref name="claudeSettings"/>: the Claude settings file was written — cmd then gets the <c>claude</c> macro.
     /// <paramref name="launchCommand"/>: the launch command, set in <c>SBX_COMMAND</c> — cmd gets it verbatim; the other shells' startup
     /// hooks read the variable themselves.
+    /// <paramref name="claudeLauncher"/>: workaround <c>claude-voice</c> is on — cmd's macro starts <c>claude</c> through <c>SBX_CLAUDE_LAUNCHER</c>;
+    /// the other shells' wrappers read the variable themselves.
     /// </summary>
-    public static string CommandLine(ShellKind kind, string executable, InstallLayout install, bool claudeSettings, string? launchCommand = null) =>
+    public static string CommandLine(ShellKind kind, string executable, InstallLayout install, bool claudeSettings, string? launchCommand = null,
+        bool claudeLauncher = false) =>
         kind switch
         {
             ShellKind.GitBash => $"{Quote(install.PtyBridgeExe)} {Quote(executable)} --login",
             ShellKind.PowerShell or ShellKind.Pwsh => $"{Quote(executable)} -NoExit -EncodedCommand {EncodedStartup}",
-            ShellKind.Cmd when claudeSettings || launchCommand is not null => $"{Quote(executable)} /K " + string.Join(" & ",
-                new[] { claudeSettings ? CmdClaudeMacro : null, launchCommand is null ? null : $"{CmdClearLaunchCommand} & {launchCommand}" }.OfType<string>()),
+            ShellKind.Cmd when claudeSettings || claudeLauncher || launchCommand is not null => $"{Quote(executable)} /K " + string.Join(" & ",
+                new[]
+                {
+                    claudeSettings || claudeLauncher ? CmdClaudeMacro(claudeSettings, claudeLauncher) : null,
+                    launchCommand is null ? null : $"{CmdClearLaunchCommand} & {launchCommand}",
+                }.OfType<string>()),
             _ => Quote(executable),
         };
 
-    /// <summary>Spec, Claude Code status line: a macro, so Ctrl+C in Claude Code brings no "Terminate batch job" prompt.</summary>
-    const string CmdClaudeMacro = "doskey claude=claude --settings \"%SBX_CLAUDE_SETTINGS%\" $*";
+    /// <summary>
+    /// Spec, Claude Code status line: a macro, so Ctrl+C in Claude Code brings no "Terminate batch job" prompt. The launcher, when
+    /// there is one, finds <c>claude</c> on PATH itself.
+    /// </summary>
+    static string CmdClaudeMacro(bool settings, bool launcher) =>
+        "doskey claude=" + (launcher ? "\"%SBX_CLAUDE_LAUNCHER%\" " : "") + "claude" + (settings ? " --settings \"%SBX_CLAUDE_SETTINGS%\"" : "") + " $*";
 
     /// <summary>
     /// Spec, Launch command technical design: removes the variable; the command follows verbatim, so cmd parses it as a typed line —

@@ -51,7 +51,8 @@ public static class ContainerSpecBuilder
             _ => throw new ArgumentOutOfRangeException(nameof(c)),
         };
 
-        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install, claudeSettings, launchCommand);
+        string shellCommandLine = ShellCatalog.CommandLine(c.Shell, shellExecutable, install, claudeSettings, launchCommand,
+            claudeLauncher: c.Workarounds.Contains(Workaround.ClaudeVoice));
         string commandLine = $"\"{install.SbxExe}\" {ContainerInitVerb} -- {shellCommandLine}";
 
         return new ContainerSpec(readOnly, readWrite, denied, [Path.GetPathRoot(Environment.SystemDirectory)!],
