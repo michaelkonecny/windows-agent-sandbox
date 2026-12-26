@@ -17,4 +17,7 @@ public enum Workaround
 
     /// <summary><c>intel-z7</c>: <c>ifort</c> / <c>icl</c> get <c>/Z7</c> — debug info in each object, no PDB server.</summary>
     IntelZ7,
+
+    /// <summary><c>claude-voice</c>: hook DLL via the launcher — <c>SetThreadPriority</c> given a thread ID fails as on the host.</summary>
+    ClaudeVoice,
 }

@@ -10,6 +10,7 @@ internal static class Workarounds
         Workaround.VsCommonRegistry => "vs-common-registry",
         Workaround.VsUnicodeOutput => "vs-unicode-output",
         Workaround.IntelZ7 => "intel-z7",
+        Workaround.ClaudeVoice => "claude-voice",
         _ => throw new ArgumentOutOfRangeException(nameof(workaround)),
     };
 

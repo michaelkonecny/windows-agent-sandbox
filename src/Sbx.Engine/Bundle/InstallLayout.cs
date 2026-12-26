@@ -9,6 +9,8 @@ public sealed record InstallLayout(string Folder)
     /// <summary>The workaround-hooks DLLs (specs/workarounds/workaround-hooks-dll-spec.md).</summary>
     public string WorkaroundHooksDll64 => Path.Combine(Folder, "workaround-hooks", "x64", "workaround-hooks.dll");
     public string WorkaroundHooksDll32 => Path.Combine(Folder, "workaround-hooks", "x86", "workaround-hooks.dll");
+    /// <summary>Starts a program with the x64 DLL loaded — sbx's <c>claude</c> with workaround <c>claude-voice</c>.</summary>
+    public string WorkaroundHooksLauncher => Path.Combine(Folder, "workaround-hooks", "x64", "with-hooks.exe");
     /// <summary>MSBuild targets forced into C++ projects by workaround <c>intel-z7</c> (spec, Workarounds).</summary>
     public string IntelZ7Targets => Path.Combine(Folder, "msbuild", "sbx-intel-z7.targets");
     public string GitRoot => Path.Combine(Folder, "git");

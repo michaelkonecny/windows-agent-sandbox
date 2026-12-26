@@ -242,6 +242,9 @@ public class EnvironmentBuilderTests
     [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe }, "wait-named-pipe,vs-unicode-output")]
     [InlineData(new[] { Workaround.VsCommonRegistry }, "vs-common-registry")]
     [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.VsCommonRegistry, Workaround.FindNamedPipe, Workaround.WaitNamedPipe }, "wait-named-pipe,find-named-pipe,vs-common-registry,vs-unicode-output")]
+    [InlineData(new[] { Workaround.ClaudeVoice, Workaround.WaitNamedPipe }, "wait-named-pipe,claude-voice")]
+    [InlineData(new[] { Workaround.ClaudeVoice, Workaround.VsUnicodeOutput, Workaround.VsCommonRegistry, Workaround.FindNamedPipe, Workaround.WaitNamedPipe },
+        "wait-named-pipe,find-named-pipe,vs-common-registry,vs-unicode-output,claude-voice")]
     public void HookWorkaroundsLoadTheHookDllAndNameTheirHooks(Workaround[] on, string hooks)
     {
         var env = Build(Config(workarounds: on));
@@ -251,6 +254,28 @@ public class EnvironmentBuilderTests
         Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\workaround-hooks.dll", env["COR_PROFILER_PATH_64"]);
         Assert.Equal(@"C:\tools\sbx\workaround-hooks\x86\workaround-hooks.dll", env["COR_PROFILER_PATH_32"]);
         Assert.Equal(hooks, env["SBX_WORKAROUND_HOOKS"]);
+    }
+
+    [Fact]
+    public void ClaudeVoiceAloneNamesItsHookAndSetsTheLauncherWithoutTheProfiler()
+    {
+        var env = Build(Config(workarounds: [Workaround.ClaudeVoice]));
+
+        Assert.Equal("claude-voice", env["SBX_WORKAROUND_HOOKS"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\with-hooks.exe", env["SBX_CLAUDE_LAUNCHER"]);
+        foreach (string v in HookVariables.Where(v => v.StartsWith("COR_", StringComparison.Ordinal))) Assert.False(env.ContainsKey(v), v);
+    }
+
+    [Theory]
+    [InlineData(new Workaround[0])]
+    [InlineData(new[] { Workaround.WaitNamedPipe })]
+    public void WithoutClaudeVoiceTheLauncherVariableIsRemoved(Workaround[] on)
+    {
+        var logon = new Dictionary<string, string>(Logon, StringComparer.OrdinalIgnoreCase) { ["SBX_CLAUDE_LAUNCHER"] = @"C:\from-logon.exe" };
+
+        var env = Build(Config(workarounds: on), logon: logon);
+
+        Assert.False(env.ContainsKey("SBX_CLAUDE_LAUNCHER"));
     }
 
     [Fact]
@@ -270,6 +295,8 @@ public class EnvironmentBuilderTests
     [InlineData("COR_PROFILER_PATH", Workaround.VsUnicodeOutput)]
     [InlineData("COR_PROFILER_PATH_64", Workaround.VsUnicodeOutput)]
     [InlineData("sbx_workaround_hooks", Workaround.WaitNamedPipe)]
+    [InlineData("SBX_WORKAROUND_HOOKS", Workaround.ClaudeVoice)]
+    [InlineData("sbx_claude_launcher", Workaround.ClaudeVoice)]
     public void HookWorkaroundsRefuseHookVariablesInTheConfig(string name, Workaround on)
     {
         var config = Config(env: new() { [name] = new EnvValue.Literal("x") }, workarounds: [on]);
@@ -288,6 +315,26 @@ public class EnvironmentBuilderTests
 
         Assert.Equal("{mine}", env["COR_PROFILER"]);
         Assert.Equal("x", env["SBX_WORKAROUND_HOOKS"]);
+    }
+
+    [Fact]
+    public void ProfilerVariablesInTheConfigAreAllowedWithOnlyClaudeVoice()
+    {
+        var config = Config(env: new() { ["COR_PROFILER"] = new EnvValue.Literal("{mine}") }, workarounds: [Workaround.ClaudeVoice]);
+
+        var env = Build(config);
+
+        Assert.Equal("{mine}", env["COR_PROFILER"]);
+    }
+
+    [Fact]
+    public void TheLauncherVariableInTheConfigIsAllowedWithoutClaudeVoice()
+    {
+        var config = Config(env: new() { ["SBX_CLAUDE_LAUNCHER"] = new EnvValue.Literal("mine") }, workarounds: [Workaround.WaitNamedPipe]);
+
+        var env = Build(config);
+
+        Assert.Equal("mine", env["SBX_CLAUDE_LAUNCHER"]);
     }
 
     [Fact]

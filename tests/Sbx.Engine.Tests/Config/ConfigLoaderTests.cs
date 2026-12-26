@@ -186,9 +186,10 @@ public sealed class ConfigLoaderTests : IDisposable
     [Fact]
     public void WorkaroundsParseKnownNamesOnce()
     {
-        WriteConfig("""{ "workarounds": ["vs-unicode-output", "wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output"] }""");
+        WriteConfig("""{ "workarounds": ["vs-unicode-output", "wait-named-pipe", "find-named-pipe", "vs-common-registry", "intel-z7", "claude-voice", "vs-unicode-output"] }""");
         var result = Load();
-        Assert.Equal([Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe, Workaround.FindNamedPipe, Workaround.VsCommonRegistry], result.Config.Workarounds);
+        Assert.Equal([Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe, Workaround.FindNamedPipe, Workaround.VsCommonRegistry, Workaround.IntelZ7, Workaround.ClaudeVoice],
+            result.Config.Workarounds);
         Assert.Empty(result.Warnings);
     }
 
