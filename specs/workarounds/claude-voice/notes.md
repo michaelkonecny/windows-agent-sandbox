@@ -8,7 +8,15 @@
 - S91: the probe is the stand-in Claude (`tests/Sbx.FakeClaude`) with `--stp-probe`; off, bash reports the `0xC0000008` exit as a status of its own, so git-bash checks only "not 0".
 - E106 uses the stand-in Claude as its argument-echo program: `Sbx.Engine.Tests` now references `Sbx.FakeClaude`, so `claude.exe` lands beside the test assembly.
 
+## Test results (2026-12-26)
+
+- Unit: `Sbx.Engine.Tests` 436 passed, 1 skipped; `Sbx.Tests` 119 passed; native tests (E107, E108 and the rest) pass.
+- System: S91 passes for git-bash, powershell, pwsh; S90 passes for all four shells.
+- S91 cmd fails — pre-existing, not this change: in a cmd session every `doskey` definition prints `Invalid macro definition.`, the old settings-only macro included, so the existing S77 cmd fails the same way. Seen typed by hand in the session too; the same macros work on the host (redirected or in a ConPTY) and in a bare MXC container whose console MXC creates. Likely cause, unverified: an AppContainer process can't add console aliases to the console it inherits. The settings-only macro text is unchanged (E33).
+
 ## Follow-ups
+
+- Fix cmd's `claude` macro in sandboxes (see Test results): doskey fails in every cmd session, so neither the status line tag nor `claude-voice` reaches cmd's `claude`. Needs its own investigation and spec change (e.g. a `claude.cmd` despite its Ctrl+C prompt, or defining the alias from outside the container).
 
 - Report upstream: Claude Code's audio module calls `SetThreadPriority(GetCurrentThreadId(), THREAD_PRIORITY_TIME_CRITICAL)` — should be `GetCurrentThread()`. Drop the workaround once fixed.
 - Mic: any sandbox process records the default mic (spec, Known limitations). No MXC setting found that blocks it; ask MXC whether a ProcessContainer should get mic access without the `microphone` capability.

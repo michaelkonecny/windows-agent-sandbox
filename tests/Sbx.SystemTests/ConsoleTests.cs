@@ -214,11 +214,11 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
             c.ExpectText("SBX>");
             c.Line("claude --stp-probe");
             c.ExpectText("ARG[--stp-probe]");
+            if (on) c.ExpectText("STP[0,6]");   // before the exit line: Expect consumes the screen text it passes
             c.Line("echo EXIT=" + name switch { "cmd" => "%errorlevel%", "git-bash" => "$?", _ => "$LASTEXITCODE" });
             string exit = c.Expect(@"EXIT=(-?\d+)\s*$", TimeSpan.FromSeconds(30)).Groups[1].Value;
             if (on)
             {
-                c.ExpectText("STP[0,6]");
                 Assert.Equal("0", exit);
             }
             else
