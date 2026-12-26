@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sbx.Engine\Sbx.Engine.csproj" />
+    <!-- E106: a native program that echoes its arguments, for the with-hooks launcher (claude.exe in the output). -->
+    <ProjectReference Include="..\Sbx.FakeClaude\Sbx.FakeClaude.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

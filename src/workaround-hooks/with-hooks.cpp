@@ -2,7 +2,8 @@
 // loaded (Detours DetourCreateProcessWithDllsW), waits for it and exits with its exit code.
 //
 // Usage: with-hooks.exe <program> [arguments...]
-// - No folder in <program>: found on PATH, ".exe" appended when it has no extension. Not found: exit code 127.
+// - No folder in <program>: found on PATH, ".exe" appended when it has no extension. With a folder: as given, or with
+//   ".exe" appended when that file is missing and the name has no extension. Not found: exit code 127.
 // - Not an .exe (.cmd, .bat, ...): started as-is, without the DLL.
 // - Start fails: exit code 126.
 // Console inherited; Ctrl+C and Ctrl+Break are left to the child — a handler, not SetConsoleCtrlHandler(NULL, TRUE),
@@ -35,8 +36,16 @@ std::wstring Resolve(const std::wstring& program)
     {
         DWORD n = GetFullPathNameW(program.c_str(), static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
         if (n == 0 || n >= buffer.size()) return L"";
-        DWORD attributes = GetFileAttributesW(buffer.data());
-        return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY) ? std::wstring(buffer.data()) : L"";
+        auto isFile = [](const std::wstring& p) {
+            DWORD attributes = GetFileAttributesW(p.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+        };
+        const std::wstring full(buffer.data());
+        if (isFile(full)) return full;
+        // git-bash's `type -p claude` names claude.exe without its extension.
+        const size_t name = full.find_last_of(L'\\') + 1;
+        if (full.find(L'.', name) == std::wstring::npos && isFile(full + L".exe")) return full + L".exe";
+        return L"";
     }
     std::vector<wchar_t> path(32768);
     DWORD p = GetEnvironmentVariableW(L"PATH", path.data(), static_cast<DWORD>(path.size()));
