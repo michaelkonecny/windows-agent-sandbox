@@ -71,13 +71,15 @@ internal static class ShellCatalog
 
     /// <summary>
     /// Runs after the profiles load. Spec, Shell prompt: wraps whatever <c>prompt</c> they left, reading the name at prompt time.
-    /// Spec, Claude Code status line: <c>claude</c> runs the first <c>claude</c> application with the settings file, when there is one.
+    /// Spec, Claude Code status line: <c>claude</c> runs the first <c>claude</c> application with the settings file, when there is one,
+    /// through the launcher when <c>SBX_CLAUDE_LAUNCHER</c> is set (workaround <c>claude-voice</c>).
     /// Spec, Launch command technical design: runs <c>SBX_COMMAND</c> in the global scope, as if typed, after removing it.
     /// </summary>
     const string Startup =
         "$global:__sbxPrompt = $function:prompt; function global:prompt { \"(sbx:$env:SBX_SANDBOX) \" + (& $global:__sbxPrompt) }; " +
         "function global:claude { $c = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1; " +
-        "if ($env:SBX_CLAUDE_SETTINGS) { & $c --settings $env:SBX_CLAUDE_SETTINGS @args } else { & $c @args } }; " +
+        "$s = @(); if ($env:SBX_CLAUDE_SETTINGS) { $s = '--settings', $env:SBX_CLAUDE_SETTINGS }; " +
+        "if ($env:SBX_CLAUDE_LAUNCHER) { & $env:SBX_CLAUDE_LAUNCHER $c.Source @s @args } else { & $c @s @args } }; " +
         "if ($env:SBX_COMMAND) { $__sbxCommand = $env:SBX_COMMAND; Remove-Item Env:SBX_COMMAND; " +
         "try { Invoke-Expression $__sbxCommand } finally { Remove-Variable __sbxCommand } }";
 

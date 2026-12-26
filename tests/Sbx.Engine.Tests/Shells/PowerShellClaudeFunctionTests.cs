@@ -13,11 +13,15 @@ public sealed class PowerShellClaudeFunctionTests : IDisposable
 
     readonly string fake = Directory.CreateTempSubdirectory("sbx-psclaude-").FullName;
 
-    public PowerShellClaudeFunctionTests() => File.WriteAllText(Path.Combine(fake, "claude.bat"), "@echo ARGS[%*]\r\n");
+    public PowerShellClaudeFunctionTests()
+    {
+        File.WriteAllText(Path.Combine(fake, "claude.bat"), "@echo ARGS[%*]\r\n");
+        File.WriteAllText(Path.Combine(fake, "launcher.bat"), "@echo LAUNCHER[%*]\r\n");
+    }
 
     public void Dispose() => TempTree.Delete(fake);
 
-    string[] Run(ShellKind kind, string exe, string? settings)
+    string[] Run(ShellKind kind, string exe, string? settings, bool launcher = false)
     {
         if (!File.Exists(exe)) Assert.Skip($"{exe} not installed");
         string line = ShellCatalog.CommandLine(kind, exe, new InstallLayout(@"C:\tools\sbx"), claudeSettings: true);
@@ -29,6 +33,8 @@ public sealed class PowerShellClaudeFunctionTests : IDisposable
         start.Environment["PATH"] = $"{fake};{Environment.GetEnvironmentVariable("PATH")}";
         start.Environment.Remove("SBX_CLAUDE_SETTINGS");
         if (settings is not null) start.Environment["SBX_CLAUDE_SETTINGS"] = settings;
+        start.Environment.Remove("SBX_CLAUDE_LAUNCHER");
+        if (launcher) start.Environment["SBX_CLAUDE_LAUNCHER"] = Path.Combine(fake, "launcher.bat");
         using var p = Process.Start(start)!;
         string output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
@@ -46,4 +52,11 @@ public sealed class PowerShellClaudeFunctionTests : IDisposable
     [InlineData(ShellKind.Pwsh, Pwsh)]
     public void WithoutTheVariableOnlyTheUsersArguments(ShellKind kind, string exe) =>
         Assert.Equal(["ARGS[-c \"a b\"]"], Run(kind, exe, null));
+
+    [Theory]
+    [InlineData(ShellKind.PowerShell, WindowsPowerShell)]
+    [InlineData(ShellKind.Pwsh, Pwsh)]
+    public void WithTheLauncherVariableTheLauncherGetsClaudesPathFirst(ShellKind kind, string exe) =>
+        Assert.Equal([$"LAUNCHER[{Path.Combine(fake, "claude.bat")} --settings \"C:\\x y\\s.json\" -c \"a b\"]"],
+            Run(kind, exe, @"C:\x y\s.json", launcher: true));
 }

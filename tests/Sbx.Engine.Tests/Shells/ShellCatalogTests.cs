@@ -109,7 +109,8 @@ public class ShellCatalogTests
         Assert.Contains("function global:prompt", script);
         Assert.Contains("\"(sbx:$env:SBX_SANDBOX) \"", script);              // the name read at prompt time, never pasted into code
         Assert.Contains("function global:claude", script);
-        Assert.Contains("--settings $env:SBX_CLAUDE_SETTINGS", script);
+        Assert.Contains("'--settings', $env:SBX_CLAUDE_SETTINGS", script);   // behaviour: E78
+        Assert.Contains("$env:SBX_CLAUDE_LAUNCHER", script);
         Assert.Equal(AttachMode.Inherit, ShellCatalog.Attach(kind));
         Assert.Empty(ShellCatalog.Variables(kind, "app", null));
         Assert.Equal([Path.GetDirectoryName(exe)!], ShellCatalog.Folders(kind, exe, Install));
