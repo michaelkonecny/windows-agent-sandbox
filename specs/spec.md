@@ -141,8 +141,9 @@ Rules:
 - [`vs-common-registry`](workarounds/vs-common-registry/spec.md) - a denied `HKCU\Software\Microsoft\VSCommon` reads as absent; devenv's sign-in packages load.
 - [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
 - [`intel-z7`](workarounds/intel-z7/spec.md) - Intel compilers put debug info in each object (`/Z7`) instead of the unreachable PDB server; MSBuild stops recompiling them every build.
+- [`claude-voice`](workarounds/claude-voice/spec.md) - Claude Code's audio module doesn't crash `claude.exe` when `/voice` starts recording; voice dictation works.
 
-The hook workarounds are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
+The hook workarounds (all but `intel-z7`) are implemented in a common DLL: see [workaround-hooks DLL](workarounds/workaround-hooks-dll-spec.md).
 
 ## User settings
 
@@ -303,11 +304,13 @@ Start from a fresh logon environment — the host user's system and user variabl
 - `PATH`: the Git bundle's `git\cmd` first, in every shell — the bundle's git works in a container, a host Git for Windows doesn't (see Shell); then the host entries readable in the sandbox; then the shell's own folders. git-bash: the install folder's `shims` ahead of all (see Claude Code status line).
 - `PSModulePath`: the system module folders only (the host value names the host profile).
 - Proxied presets: `HTTP_PROXY`, `HTTPS_PROXY`.
-- Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`), `SBX_CLAUDE_SETTINGS` (see Claude Code status line).
+- Claude Code: `CLAUDE_CONFIG_DIR` (in the profile), `CLAUDE_CODE_GIT_BASH_PATH` (the bundle's `usr\bin\bash.exe`), `SBX_CLAUDE_SETTINGS` (see Claude Code status line), `SBX_CLAUDE_LAUNCHER` (workaround `claude-voice`, below).
 - git-bash: `CHERE_INVOKING=1` (start in the project folder).
 - `SBX_SANDBOX`: the sandbox name (see Sandbox name) — for scripts and custom prompts (starship, oh-my-posh).
 - Prompt variables (see Shell prompt).
-- Hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`; see Workarounds): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`, `SBX_WORKAROUND_HOOKS` = the workarounds that are on, comma-separated, in the order listed under Workarounds. None on: sbx sets none of them.
+- Hook workarounds on (all but `intel-z7`; see Workarounds): `SBX_WORKAROUND_HOOKS` = the hook workarounds that are on, comma-separated, in the order listed under Workarounds. None on: unset by sbx.
+- Profiler-loaded hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`. None of them on: sbx sets none of these.
+- Workaround `claude-voice` on: `SBX_CLAUDE_LAUNCHER` = the install folder's `workaround-hooks\x64\with-hooks.exe` (see Claude Code status line). Off: removed.
 - The config's `environment`.
 - Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.
 - `SBX_COMMAND`: the launch command, or removed (see Launch command technical design).
@@ -344,10 +347,10 @@ Settings file: at each session start, before the container spawns, sbx writes `A
 - Write a temp file, then rename over. Skip the write, with a warning in the session log, when the file or a folder on its way from the profile root is a link — it may be a host file (see Mounts) — or the write fails. Never refuse a session over it.
 - `SBX_CLAUDE_SETTINGS` = the file's path; set only when the file was written.
 
-`claude` in each shell puts `--settings "$SBX_CLAUDE_SETTINGS"` in front of the user's arguments when the variable is set, and otherwise runs `claude` unchanged:
+`claude` in each shell puts `--settings "$SBX_CLAUDE_SETTINGS"` in front of the user's arguments when the variable is set, and starts the real `claude` through `"$SBX_CLAUDE_LAUNCHER"` when that is set (workaround `claude-voice`, see Workarounds); with neither it runs `claude` unchanged:
 - git-bash: the script `shims\claude` in the install folder, first on `PATH`; runs the next `claude` on `PATH`, skipping its own folder, or fails with exit code 127 when there is none. Also covers scripts and Claude Code's own Bash tool.
 - powershell, pwsh: the startup script (see Shell prompt) defines a `claude` function that runs the first `claude` application on `PATH`.
-- cmd: when the file was written, started with `/K doskey claude=claude --settings "%SBX_CLAUDE_SETTINGS%" $*`. A macro, not a `claude.cmd`: a batch file asks `Terminate batch job (Y/N)?` after Ctrl+C. Macros apply to typed commands only.
+- cmd: started with `/K doskey claude=<launcher>claude<settings> $*` when either part applies — `<launcher>` = `"%SBX_CLAUDE_LAUNCHER%" ` when `claude-voice` is on, `<settings>` = ` --settings "%SBX_CLAUDE_SETTINGS%"` when the file was written; otherwise no macro. The launcher finds `claude` on `PATH` itself. A macro, not a `claude.cmd`: a batch file asks `Terminate batch job (Y/N)?` after Ctrl+C. Macros apply to typed commands only.
 
 ### Session start sequence
 
@@ -436,6 +439,8 @@ Accepted trade-offs, not bugs.
 - git-bash: a `PROMPT_COMMAND` set in the user's bash startup files replaces sbx's — no prompt tag and no launch command then.
 - A project's own status line (`.claude/settings.json`, `.claude/settings.local.json`) doesn't show in a sandbox: the tag and the user's status line replace it. The status line is blank, tag included, until the folder is trusted in Claude Code.
 - MXC sends four required telemetry events per container that no setting turns off.
+- Every sandbox process can record the default microphone — no capability, setting or preset blocks it (checked with a ProcessContainer with no capabilities: same audio as one granted `microphone`). Recorded audio leaves only where the network preset allows.
+- Claude Code's `/voice` crashes `claude.exe` in a sandbox unless workaround `claude-voice` is on, and then only for `claude` started by name from the session's shell (see Workarounds).
 - The host user's persistent environment variables are visible in the sandbox — in its environment, and in `HKCU\Environment`, which every AppContainer can read. Keep tokens out of them; give them through an `environment` file source.
 - Windows itself lets every AppContainer write a few shared places — the Windows Error Reporting folders and `MapData` under `C:\ProgramData\Microsoft`, and about a dozen registry keys — so sandboxes can leave data there that other sandboxes can read ([appcontainer-default-access.md](mxc/appcontainer-default-access.md)).
 
