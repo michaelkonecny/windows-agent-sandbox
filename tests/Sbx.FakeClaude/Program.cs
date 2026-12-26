@@ -1,9 +1,19 @@
 // Stand-in claude: prints each argument as ARG[<arg>]; given --settings <file>, runs the file's statusLine.command through
-// CLAUDE_CODE_GIT_BASH_PATH -c, {} on stdin, as Claude Code does, and prints STATUSLINE[<its output>].
+// CLAUDE_CODE_GIT_BASH_PATH -c, {} on stdin, as Claude Code does, and prints STATUSLINE[<its output>]. Given --stp-probe, calls
+// SetThreadPriority with its own thread ID as the handle and prints STP[<result>,<error>] instead.
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Sbx.FakeClaude;
 using System.Text.Json.Nodes;
 
 foreach (string a in args) Console.WriteLine($"ARG[{a}]");
+
+if (args.Contains("--stp-probe"))   // S91: the thread ID as the handle, as Claude Code's audio module does; dies under strict handle checks
+{
+    bool ok = NativeMethods.SetThreadPriority((nint)NativeMethods.GetCurrentThreadId(), 15);
+    Console.WriteLine($"STP[{(ok ? 1 : 0)},{Marshal.GetLastPInvokeError()}]");
+    return 0;
+}
 
 int at = Array.IndexOf(args, "--settings");
 if (at < 0 || at + 1 >= args.Length) return 0;

@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 
 namespace Sbx.SystemTests;
 
-/// <summary>S53–S62, S76, S77: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
+/// <summary>S53–S62, S76, S77, S91: <c>sbx start</c> typed into a real console (cmd hosted in a ConPTY).</summary>
 public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
 {
     public static TheoryData<string> Shells => Shell.Names;
@@ -191,6 +191,44 @@ public sealed class ConsoleTests(SystemSuite suite) : ConsoleTest(suite)
         c.Line("claude x");
         c.ExpectText("ARG[x]");
         return c;
+    }
+
+    /// <summary>
+    /// S91: the stand-in Claude's <c>--stp-probe</c> passes its thread ID to <c>SetThreadPriority</c>, as Claude Code's audio module does.
+    /// With <c>claude-voice</c> the call fails as on the host; without, strict handle checks kill the probe with <c>0xC0000008</c>
+    /// (cmd and PowerShell show it as -1073741816; bash maps it to a status of its own, so only "not 0" there).
+    /// </summary>
+    [Theory, MemberData(nameof(Shells))]
+    public void S91_ClaudeVoiceMakesTheThreadIdHandleFailAsOnTheHost(string name)
+    {
+        var shell = Suite.RequireShell(name);
+        string fake = Path.GetDirectoryName(Suite.FakeClaude)!;
+        foreach (bool on in new[] { true, false })
+        {
+            string project = NewProject(on ? "voice-on" : "voice-off");
+            SystemSuite.Configure(project, name, moreMounts: new JsonArray(new JsonObject { ["source"] = fake, ["mode"] = "ro" }),
+                workarounds: on ? ["claude-voice"] : []);
+            var c = Console(project);
+            Enter(c, shell);
+            c.Line(shell.AppendPath(fake));
+            c.ExpectText("SBX>");
+            c.Line("claude --stp-probe");
+            c.ExpectText("ARG[--stp-probe]");
+            c.Line("echo EXIT=" + name switch { "cmd" => "%errorlevel%", "git-bash" => "$?", _ => "$LASTEXITCODE" });
+            string exit = c.Expect(@"EXIT=(-?\d+)\s*$", TimeSpan.FromSeconds(30)).Groups[1].Value;
+            if (on)
+            {
+                c.ExpectText("STP[0,6]");
+                Assert.Equal("0", exit);
+            }
+            else
+            {
+                Assert.DoesNotContain("STP[", c.Text);
+                if (name == "git-bash") Assert.NotEqual("0", exit);
+                else Assert.Equal("-1073741816", exit);
+            }
+            Exit(c);
+        }
     }
 
     [Theory, MemberData(nameof(Shells))]
