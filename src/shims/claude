@@ -1,12 +1,13 @@
 #!/bin/bash
-# sbx: git-bash's claude. Passes the sandbox's Claude settings file (the status line tag) to the next claude on PATH.
+# sbx: git-bash's claude. Passes the sandbox's Claude settings file (the status line tag) to the next claude on PATH,
+# started through SBX_CLAUDE_LAUNCHER when set (workaround claude-voice).
 # Folders compare as text: inside a sandbox, cd into a read-only granted folder is denied, so no pwd -P.
 # Candidates are read first: exec inside a `done < <(...)` loop would give claude that pipe as stdin, not the terminal.
 here=${BASH_SOURCE%/*}
 mapfile -t candidates < <(type -ap claude)
 for c in "${candidates[@]}"; do
   [ "${c%/*}" = "$here" ] && continue
-  exec "$c" ${SBX_CLAUDE_SETTINGS:+--settings "$SBX_CLAUDE_SETTINGS"} "$@"
+  exec ${SBX_CLAUDE_LAUNCHER:+"$SBX_CLAUDE_LAUNCHER"} "$c" ${SBX_CLAUDE_SETTINGS:+--settings "$SBX_CLAUDE_SETTINGS"} "$@"
 done
 echo "claude: command not found" >&2
 exit 127
