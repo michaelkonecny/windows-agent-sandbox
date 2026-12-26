@@ -27,7 +27,7 @@ Listed in [spec](../../spec.md), Workarounds. Evidence: Evidence, below.
 - [workaround-hooks DLL](../workaround-hooks-dll-spec.md), switched on by `claude-voice` in `SBX_WORKAROUND_HOOKS`; loaded into `claude.exe` by the launcher, not as a CLR profiler.
 - Launcher `workaround-hooks\x64\with-hooks.exe`:
   - Function: starts a program with the x64 workaround-hooks DLL loaded (Detours `DetourCreateProcessWithDllsW`), waits for it, exits with its exit code.
-  - Usage: `with-hooks.exe <program> [arguments...]`. No folder in `<program>` → found on `PATH`, `.exe` appended when it has no extension (`SearchPathW`).
+  - Usage: `with-hooks.exe <program> [arguments...]`. No folder in `<program>` → found on `PATH`, `.exe` appended when it has no extension (`SearchPathW`). With a folder → as given, or with `.exe` appended when that file is missing and the name has no extension — git-bash names `claude.exe` without it.
   - Not found → `with-hooks: <program>: not found` on stderr, exit code 127.
   - Not an `.exe` (`.cmd`, `.bat`, …) → started as-is, without the DLL.
   - Command line: each argument quoted by the MSVC rules (spaces, quotes, trailing backslashes survive).
