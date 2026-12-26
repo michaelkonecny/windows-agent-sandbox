@@ -25,13 +25,21 @@
 //   GetFileType on it raises, link's exception filter prints through the same handle, recurses and crashes.
 //   Without the variable the tools write to stdout, which MSBuild captures.
 //
+// Also loaded into one program by the launcher with-hooks.exe (Detours DetourCreateProcessWithDllsW) — sbx's claude
+// with claude-voice on. Then DllMain, not the profiler, installs the hooks: claude-voice's only, on this path only.
+// - kernelbase!SetThreadPriority: Claude Code's audio module passes its thread ID where a thread handle belongs. The
+//   host returns ERROR_INVALID_HANDLE and recording goes on; under the container's strict handle checks the call
+//   raises and claude.exe dies. A handle equal to the caller's thread ID gets FALSE / ERROR_INVALID_HANDLE without
+//   calling Windows.
+//
 // kernel32's W functions are a jmp through kernel32's import of the kernelbase ones, and its A functions call
 // through those same imports, so hooks on kernelbase cover every caller.
 //
 // Log: only with SBX_WORKAROUND_HOOKS_LOG=1, <GetTempPath>\sbx-workaround-hooks\<pid>.log (in an AppContainer: the container's
 // AC\Temp): one line at start, one per rewritten wait that reached a pipe or failed otherwise, one per 1000
 // waits that fell back (the .NET connect loop spins on a pipe that doesn't exist yet), one per patched DACL, one per
-// pipe search found in the container, one per VSCommon open answered "not found", one per child started without VS_UNICODE_OUTPUT.
+// pipe search found in the container, one per VSCommon open answered "not found", one per child started without VS_UNICODE_OUTPUT,
+// one per SetThreadPriority refused.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -64,6 +72,7 @@ typedef struct
 #include "hook_list.h"
 #include "pipe_find.h"
 #include "registry_key.h"
+#include "thread_id_handle.h"
 
 #include <atomic>
 #include <cstdio>
@@ -98,6 +107,9 @@ using RegOpenKeyExWFn = LSTATUS(WINAPI*)(HKEY, LPCWSTR, DWORD, REGSAM, PHKEY);
 RegOpenKeyExWFn RealRegOpenKeyExW = nullptr;
 constexpr wchar_t VsCommonKey[] = L"Software\\Microsoft\\VSCommon";
 std::atomic<long> hiddenKeys{0};
+using SetThreadPriorityFn = BOOL(WINAPI*)(HANDLE, int);
+SetThreadPriorityFn RealSetThreadPriority = nullptr;
+std::atomic<long> refusedPriorities{0};
 
 BYTE containerSid[SECURITY_MAX_SID_SIZE];
 bool haveContainerSid = false;
@@ -323,7 +335,36 @@ BOOL WINAPI HookCreateProcessW(LPCWSTR application, LPWSTR commandLine, LPSECURI
     return ok;
 }
 
-// Hooks once per process; returns what the start line logs.
+BOOL WINAPI HookSetThreadPriority(HANDLE thread, int priority)
+{
+    const DWORD self = GetCurrentThreadId();
+    if (!workaround_hooks::IsOwnThreadId(thread, self)) return RealSetThreadPriority(thread, priority);
+    long count = ++refusedPriorities;
+    Log(L"thread-priority #" + std::to_wstring(count) + L" refused: thread id " + std::to_wstring(self) + L" as handle");
+    SetLastError(ERROR_INVALID_HANDLE);
+    return FALSE;
+}
+
+// The launcher path's hooks (claude-voice), once per process; returns what the start line logs.
+std::wstring InstallLauncherHooks()
+{
+    if (!IsAppContainer()) return L"inactive (not AppContainer)";
+    wchar_t requested[256] = L"";
+    DWORD n = GetEnvironmentVariableW(L"SBX_WORKAROUND_HOOKS", requested, 256);
+    const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
+    if (!workaround_hooks::HasHook(list, L"claude-voice")) return L"inactive (no hooks requested)";
+    HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
+    RealSetThreadPriority = kernelbase ? reinterpret_cast<SetThreadPriorityFn>(GetProcAddress(kernelbase, "SetThreadPriority")) : nullptr;
+    if (RealSetThreadPriority == nullptr) return L"error: kernelbase!SetThreadPriority not found";
+    DetourTransactionBegin();
+    DetourUpdateThread(GetCurrentThread());
+    DetourAttach(reinterpret_cast<PVOID*>(&RealSetThreadPriority), reinterpret_cast<PVOID>(&HookSetThreadPriority));
+    LONG error = DetourTransactionCommit();
+    if (error != NO_ERROR) return L"error: DetourTransactionCommit " + std::to_wstring(error);
+    return L"hooked thread-priority";
+}
+
+// The profiler path's hooks, once per process; returns what the start line logs.
 std::wstring InstallHook()
 {
     static std::wstring outcome;
@@ -500,3 +541,20 @@ extern "C" HRESULT STDAPICALLTYPE DllGetClassObject(REFCLSID rclsid, REFIID riid
 }
 
 extern "C" HRESULT STDAPICALLTYPE DllCanUnloadNow() { return S_FALSE; }
+
+// Loaded by the launcher: DetourRestoreAfterWith finds the payload DetourCreateProcessWithDllsW left, and restores the
+// import table it changed. Loaded as a CLR profiler: no payload, nothing done here.
+BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID)
+{
+    if (DetourIsHelperProcess()) return TRUE;
+    if (reason == DLL_PROCESS_ATTACH && DetourRestoreAfterWith())
+    {
+        OpenLog();
+        wchar_t exe[MAX_PATH] = L"?";
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring outcome = InstallLauncherHooks();
+        Log(L"start pid=" + std::to_wstring(GetCurrentProcessId()) + L" bits=" + std::to_wstring(sizeof(void*) * 8) +
+            L" launcher appcontainer=" + (IsAppContainer() ? L"1" : L"0") + L" " + outcome + L" exe=" + exe);
+    }
+    return TRUE;
+}
