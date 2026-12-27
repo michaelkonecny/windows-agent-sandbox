@@ -47,7 +47,7 @@ Accepted trade-offs, not bugs:
 - Windows lets every AppContainer write a few shared places (Windows Error Reporting folders, a few registry keys), so sandboxes can leave data there that other sandboxes can read.
 - MXC sends four telemetry events per container to Microsoft; no setting turns them off.
 - Any process in a sandbox can record from your default microphone; no setting blocks it. The network preset still limits where a recording can be sent.
-- Claude Code's voice dictation (`/voice`) crashes Claude Code in a sandbox.
+- Claude Code's voice dictation (`/voice`) crashes Claude Code in a sandbox, unless workaround `claude-voice` is on (see [configuration](configuration.md), `workarounds`).
 - Processes in one sandbox can't reach each other over loopback under `claude-api-only`.
 - `ping` (ICMP) never works.
 - Windows PowerShell 5.1's `Invoke-WebRequest` / `Invoke-RestMethod` need `-Proxy $env:HTTPS_PROXY` under `claude-api-only`. pwsh, curl and git need nothing.
