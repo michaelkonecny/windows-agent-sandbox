@@ -233,7 +233,8 @@ public class EnvironmentBuilderTests
         Assert.DoesNotContain(secret, log.All);
     }
 
-    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32", "SBX_WORKAROUND_HOOKS"];
+    static readonly string[] HookVariables = ["COR_ENABLE_PROFILING", "COR_PROFILER", "COR_PROFILER_PATH_64", "COR_PROFILER_PATH_32",
+        "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "CORECLR_PROFILER_PATH_64", "CORECLR_PROFILER_PATH_32", "SBX_WORKAROUND_HOOKS"];
 
     [Theory]
     [InlineData(new[] { Workaround.WaitNamedPipe }, "wait-named-pipe")]
@@ -256,6 +257,30 @@ public class EnvironmentBuilderTests
         Assert.Equal(hooks, env["SBX_WORKAROUND_HOOKS"]);
     }
 
+    [Theory]
+    [InlineData(new[] { Workaround.WaitNamedPipe })]
+    [InlineData(new[] { Workaround.ClaudeVoice, Workaround.VsUnicodeOutput, Workaround.WaitNamedPipe })]
+    public void WaitNamedPipeAlsoLoadsTheHookDllIntoModernDotNet(Workaround[] on)
+    {
+        var env = Build(Config(workarounds: on));
+
+        Assert.Equal("1", env["CORECLR_ENABLE_PROFILING"]);
+        Assert.Equal("{2D2CAFA2-B237-4218-85EB-8743A6EC34AE}", env["CORECLR_PROFILER"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\workaround-hooks.dll", env["CORECLR_PROFILER_PATH_64"]);
+        Assert.Equal(@"C:\tools\sbx\workaround-hooks\x86\workaround-hooks.dll", env["CORECLR_PROFILER_PATH_32"]);
+    }
+
+    [Theory]
+    [InlineData(new[] { Workaround.FindNamedPipe })]
+    [InlineData(new[] { Workaround.VsUnicodeOutput, Workaround.VsCommonRegistry, Workaround.FindNamedPipe })]
+    public void OtherProfilerLoadedWorkaroundsLeaveModernDotNetAlone(Workaround[] on)
+    {
+        var env = Build(Config(workarounds: on));
+
+        Assert.True(env.ContainsKey("COR_PROFILER"));
+        foreach (string v in HookVariables.Where(v => v.StartsWith("CORECLR_", StringComparison.Ordinal))) Assert.False(env.ContainsKey(v), v);
+    }
+
     [Fact]
     public void ClaudeVoiceAloneNamesItsHookAndSetsTheLauncherWithoutTheProfiler()
     {
@@ -263,7 +288,7 @@ public class EnvironmentBuilderTests
 
         Assert.Equal("claude-voice", env["SBX_WORKAROUND_HOOKS"]);
         Assert.Equal(@"C:\tools\sbx\workaround-hooks\x64\with-hooks.exe", env["SBX_CLAUDE_LAUNCHER"]);
-        foreach (string v in HookVariables.Where(v => v.StartsWith("COR_", StringComparison.Ordinal))) Assert.False(env.ContainsKey(v), v);
+        foreach (string v in HookVariables.Where(v => v.StartsWith("COR", StringComparison.Ordinal))) Assert.False(env.ContainsKey(v), v);
     }
 
     [Theory]
@@ -294,6 +319,10 @@ public class EnvironmentBuilderTests
     [InlineData("cor_profiler", Workaround.WaitNamedPipe)]
     [InlineData("COR_PROFILER_PATH", Workaround.VsUnicodeOutput)]
     [InlineData("COR_PROFILER_PATH_64", Workaround.VsUnicodeOutput)]
+    [InlineData("CORECLR_ENABLE_PROFILING", Workaround.WaitNamedPipe)]
+    [InlineData("coreclr_profiler", Workaround.WaitNamedPipe)]
+    [InlineData("CORECLR_PROFILER_PATH", Workaround.WaitNamedPipe)]
+    [InlineData("CORECLR_PROFILER_PATH_32", Workaround.WaitNamedPipe)]
     [InlineData("sbx_workaround_hooks", Workaround.WaitNamedPipe)]
     [InlineData("SBX_WORKAROUND_HOOKS", Workaround.ClaudeVoice)]
     [InlineData("sbx_claude_launcher", Workaround.ClaudeVoice)]
@@ -325,6 +354,18 @@ public class EnvironmentBuilderTests
         var env = Build(config);
 
         Assert.Equal("{mine}", env["COR_PROFILER"]);
+    }
+
+    [Theory]
+    [InlineData(Workaround.FindNamedPipe)]
+    [InlineData(Workaround.ClaudeVoice)]
+    public void ModernDotNetProfilerVariablesInTheConfigAreAllowedWithoutWaitNamedPipe(Workaround on)
+    {
+        var config = Config(env: new() { ["CORECLR_PROFILER"] = new EnvValue.Literal("{mine}") }, workarounds: [on]);
+
+        var env = Build(config);
+
+        Assert.Equal("{mine}", env["CORECLR_PROFILER"]);
     }
 
     [Fact]
