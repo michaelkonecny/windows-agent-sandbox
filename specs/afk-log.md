@@ -14,6 +14,11 @@ Branch: `worktree-roslyn-workaround` (worktree `.claude/worktrees/roslyn-workaro
 - "Merge without skill and hooks": the repo has no git hooks and no project Claude hooks, so a plain `git merge` into `main`, no `merge-worktree` skill.
 - Worktree build: `artifacts\bundle` is a junction to the main checkout's (ignored folder), as in the 2026-12-08 window.
 - Tests: engine 447 passed; `Sbx.Tests` 119 passed; native hook tests passed (E109 included). Full system suite on this branch's zip: 221 passed, 9 skipped (8 IPv6: no host route; installer tests: not opted in), 4 failed — S77 ×2, S78, S91, all `cmd`: the known `Invalid macro definition.` doskey failure in sandboxes (pre-existing, `specs/workarounds/claude-voice/notes.md`). S92, S93 passed.
+- `main` had a commit from another session (02:17, claude-voice issue draft) not yet on origin; merged on top of it (`f943bcc`), checked it for secrets, pushed both — the release needs `HEAD` on origin.
+- Rebuilt the hook DLLs in the main checkout before releasing (`release.py` packs `artifacts/workaround-hooks` from there, which still held the old DLL); confirmed the 0.1.5 stage has the new x64 and x86 DLLs.
+- Released 0.1.5 (`tools/release.py --publish`, tag `v0.1.5` on `f943bcc`). The `v0.1.4` I first saw as a draft was mid-upload; published by the time I released.
+- Commented the result on issue #1 (approach, verification table, limits); left it open for the upstream dotnet/runtime report, which I didn't file — outward-facing, your call.
+- Worktree `.claude/worktrees/roslyn-workaround` kept. Its `artifacts\bundle` is a junction to the main checkout's bundle: remove the junction first (`rmdir`), never a recursive delete through it.
 - Spike leftovers: data folder `%LOCALAPPDATA%\sbxspike` (two spike sandboxes) — removed at the end with `sbx uninstall` from the spike install.
 
 # AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
