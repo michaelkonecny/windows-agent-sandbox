@@ -1,3 +1,20 @@
+# AFK log — 2026-12-27, 8 h window (issue #1: Roslyn MSBuildWorkspace in sandboxes)
+
+Branch: `worktree-roslyn-workaround` (worktree `.claude/worktrees/roslyn-workaround`, from `main`). Task: spec, plan, implement, test with Roslyn, merge to `main`, release, update issue #1.
+
+- Folded the fix into `wait-named-pipe`, not a new workaround: its DACL hook already adds the container SID; it only never loaded into modern .NET (`COR_*` reach .NET Framework only). Now `CORECLR_*` too.
+- Spiked first, on the 0.1.4 build with `CORECLR_*` set by hand in the config's `environment`: off → `PIPE[denied]` and Roslyn's BuildHost pipe error; on → `PIPE[ok]`, `ROSLYN[ok,1,4]`. Evidence section in the workaround's spec.
+- `CORECLR_*` set only with `wait-named-pipe` on, not with every profiler-loaded workaround — keeps the profiler out of `pwsh` / `dotnet` for people using only the VS workarounds.
+- In a modern .NET process the DLL installs `wait-named-pipe`'s hooks only, even when `find-named-pipe` etc. are on (runtime from `ICorProfilerInfo3::GetRuntimeInformation`). Those target Visual Studio's .NET Framework processes; narrower is safer. Start log line now says `runtime=core|framework`. Checked in a sandbox: .NET 10 → `hooked wait dacl`; Windows PowerShell 5.1 → `hooked wait dacl find`.
+- Config `environment` setting `CORECLR_ENABLE_PROFILING` / `CORECLR_PROFILER*` with `wait-named-pipe` on → start refused, as for `COR_*`. Anyone using a .NET profiler (coverage, APM) can't combine it with this workaround.
+- Kept the name `wait-named-pipe` (renaming breaks configs); goal widened to ".NET named-pipe connects".
+- System tests S92 (pipe probe) and S93 (Roslyn probe, real `MSBuildWorkspace` on a fixture solution restored on the host) run on and off. Two new test apps, framework-dependent like Roslyn tools; Roslyn 5.13.0 / Locator 1.11.2 pinned (newest stable on nuget.org today). `DisableMSBuildAssemblyCopyCheck` in the Roslyn probe: MSBuild runs in the BuildHost, not the probe.
+- Not done: `dotnet build` build servers (issue's "probably same cause"). Succeeded with the workaround off too in a quick check, so it proved nothing; not pursued.
+- `/docs-update`: nothing to change — workarounds stay out of user docs while experimental (spec, Workarounds).
+- "Merge without skill and hooks": the repo has no git hooks and no project Claude hooks, so a plain `git merge` into `main`, no `merge-worktree` skill.
+- Worktree build: `artifacts\bundle` is a junction to the main checkout's (ignored folder), as in the 2026-12-08 window.
+- Spike leftovers: data folder `%LOCALAPPDATA%\sbxspike` (two spike sandboxes) — removed at the end with `sbx uninstall` from the spike install.
+
 # AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
 
 Task: what it takes to build `k2fem\k2fem.vfproj` of `C:\Users\michael\code\k2fem\k2fem.sln` inside a sandbox. Result: it builds — see `specs/workarounds/evidence/vs-cpp-build/analysis.md`, k2fem.
