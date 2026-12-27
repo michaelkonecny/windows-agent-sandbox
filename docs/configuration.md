@@ -140,20 +140,17 @@ Role: opt-in fixes for tools that break in a sandbox because of gaps in Windows'
 
 Experimental: each one is temporary and goes away once Windows, or the tool, fixes the gap. Turn on only the ones your tools need.
 
-| workaround | what it's for |
+| workaround | purpose |
 | --- | --- |
-| `wait-named-pipe` | .NET tools whose processes talk to each other over named pipes: `msbuild /m` and Visual Studio's MSBuild nodes, and Roslyn-based tools — analyzers, refactoring and code-metrics tools, anything that opens a `.sln` or `.csproj` with Roslyn. Without it they hang or fail with "unable to connect to it's pipe". |
-| `find-named-pipe` | Visual Studio (`devenv`): its ServiceHub services start and the packages that need them load, instead of timing out. |
-| `vs-common-registry` | Visual Studio: its sign-in packages load, signed out of your Visual Studio account, instead of failing on a registry key the sandbox can't read. |
-| `vs-unicode-output` | Visual Studio C++ builds: `link.exe` doesn't crash when an incremental link falls back to a full link. |
-| `intel-z7` | Debug builds with Intel Fortran (`ifort`) and Intel C++ Classic (`icl`): debug info goes into each object file (`/Z7`), so it isn't lost and builds stay incremental instead of recompiling every file. |
-| `claude-voice` | Claude Code's voice dictation (`/voice`): works instead of crashing Claude Code. Covers the native `claude.exe` typed by name in the session's shell; not yet in cmd sessions. |
+| `wait-named-pipe` | Without it: .NET tools whose processes talk over named pipes hang or fail with "unable to connect to it's pipe" — `msbuild /m`, Visual Studio's MSBuild nodes, and Roslyn-based tools (analyzers, refactoring and code-metrics tools, anything that opens a `.sln` or `.csproj` with Roslyn). Waiting for a pipe looks outside the sandbox, and a pipe open only to your user denies the sandbox's other processes.<br>With it: pipe waits find the sandbox's own pipes, and such pipes also admit processes of the same sandbox — never other sandboxes. Doesn't reach .NET programs compiled ahead of time (NativeAOT): they load no profiler. |
+| `find-named-pipe` | Without it: Visual Studio's ServiceHub services time out, and the packages that need them fail to load — a search for a pipe by name doesn't find pipes created inside the sandbox.<br>With it: such a search also looks among the sandbox's own pipes and returns them under their usual names. |
+| `vs-common-registry` | Without it: Visual Studio's sign-in packages fail to load — the sandbox can't read the registry key with your Visual Studio account state (`HKCU\Software\Microsoft\VSCommon`).<br>With it: the denied key reads as absent, so the packages load, signed out of your account. Grants no access to the key. |
+| `vs-unicode-output` | Without it: in Visual Studio C++ builds, `link.exe` crashes (`MSB6006`) when an incremental link falls back to a full link — the restarted linker inherits an output handle that's no longer valid, and the sandbox turns its use into a crash.<br>With it: tools get no `VS_UNICODE_OUTPUT`, so they write to standard output, which MSBuild captures. |
+| `intel-z7` | Without it: Debug builds with Intel Fortran (`ifort`) and Intel C++ Classic (`icl`) lose their debug info (`error code 23 ... opening pdb` per file) and recompile every file on every build — the compilers can't reach the PDB server inside the sandbox.<br>With it: debug info goes into each object file (`/Z7`), which needs no PDB server. sbx sets `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` to `/Z7`, appending it to a value your `environment` gives them, and `ForceImportAfterCppTargets`, which your `environment` then can't set. The first build after switching between host and sandbox recompiles, since the compiler options differ. |
+| `claude-voice` | Without it: `/voice` crashes Claude Code as soon as recording starts — its audio module passes an invalid handle, which the sandbox turns into a crash where Windows otherwise just returns an error.<br>With it: that call returns the same error as outside the sandbox, and recording goes on. Covers the native `claude.exe` typed by name in the session's shell; not yet in cmd sessions. |
 
 Notes:
-- An unknown name, or a value that isn't a list of names, makes `sbx start` refuse.
 - All but `intel-z7` work by loading a helper DLL into processes — as the profiler of .NET processes, or into `claude.exe` for `claude-voice`. While one is on, your `environment` can't set the variables sbx sets for it: `COR_ENABLE_PROFILING`, `COR_PROFILER*`, `SBX_WORKAROUND_HOOKS`, also `CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER*` with `wait-named-pipe`, and `SBX_CLAUDE_LAUNCHER` with `claude-voice`. `sbx start` refuses, naming the variable. So a .NET profiler of your own (code coverage, tracing) can't be combined with them.
-- `wait-named-pipe` doesn't reach .NET programs compiled ahead of time (NativeAOT) — they load no profiler.
-- `intel-z7` sets `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` to `/Z7`, appending it to a value your `environment` gives them, and `ForceImportAfterCppTargets`, which your `environment` then can't set. The first build after switching between host and sandbox recompiles, since the compiler options differ.
 
 ## User settings
 
