@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Opens a solution with Roslyn's MSBuildWorkspace; the system tests run it inside sandboxes (tests.md, Harness: Roslyn probe).
+       Framework-dependent, like the tools built on Roslyn. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>roslynprobe</AssemblyName>
+    <RootNamespace>Sbx.RoslynProbe</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <SelfContained>false</SelfContained>
+    <!-- MSBuild runs in Roslyn's BuildHost, not here: the transitive Microsoft.Build.* references never load MSBuild in this process. -->
+    <DisableMSBuildAssemblyCopyCheck>true</DisableMSBuildAssemblyCopyCheck>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Build.Locator" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+</Project>

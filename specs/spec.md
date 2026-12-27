@@ -136,7 +136,7 @@ Rules:
 - An unknown name → config error.
 - `workarounds` not a list of strings → config error.
 
-- [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes, and MSBuild's node pipes admit the container.
+- [`wait-named-pipe`](workarounds/wait-named-pipe/spec.md) - .NET Framework pipe waits find the container's pipes; owner-only .NET pipes (MSBuild's nodes, `PipeOptions.CurrentUserOnly`) admit the container — Roslyn's `MSBuildWorkspace` loads solutions.
 - [`find-named-pipe`](workarounds/find-named-pipe/spec.md) - a search of the pipe file system for one pipe finds the container's own; devenv's ServiceHub starts.
 - [`vs-common-registry`](workarounds/vs-common-registry/spec.md) - a denied `HKCU\Software\Microsoft\VSCommon` reads as absent; devenv's sign-in packages load.
 - [`vs-unicode-output`](workarounds/vs-unicode-output/spec.md) - children don't get `VS_UNICODE_OUTPUT`; `link.exe` restarted for a full link doesn't crash in Visual Studio builds.
@@ -310,6 +310,7 @@ Start from a fresh logon environment — the host user's system and user variabl
 - Prompt variables (see Shell prompt).
 - Hook workarounds on (all but `intel-z7`; see Workarounds): `SBX_WORKAROUND_HOOKS` = the hook workarounds that are on, comma-separated, in the order listed under Workarounds. None on: unset by sbx.
 - Profiler-loaded hook workarounds on (`wait-named-pipe`, `find-named-pipe`, `vs-common-registry`, `vs-unicode-output`): `COR_ENABLE_PROFILING=1`, `COR_PROFILER={2D2CAFA2-B237-4218-85EB-8743A6EC34AE}` (the workaround-hooks DLL's CLSID), `COR_PROFILER_PATH_64` and `COR_PROFILER_PATH_32` = the install folder's `workaround-hooks\x64\workaround-hooks.dll` and `workaround-hooks\x86\workaround-hooks.dll`. None of them on: sbx sets none of these.
+- Workaround `wait-named-pipe` on: also `CORECLR_ENABLE_PROFILING=1`, `CORECLR_PROFILER` = the same CLSID, `CORECLR_PROFILER_PATH_64` and `CORECLR_PROFILER_PATH_32` = the same two DLLs — modern .NET (5 and later) reads these, not `COR_*`. Off: sbx sets none of these.
 - Workaround `claude-voice` on: `SBX_CLAUDE_LAUNCHER` = the install folder's `workaround-hooks\x64\with-hooks.exe` (see Claude Code status line). Off: removed.
 - The config's `environment`.
 - Workaround `intel-z7` (see Workarounds): `__INTEL_POST_FFLAGS` and `__INTEL_POST_CFLAGS` = `/Z7`, or the config's value + ` /Z7`; `ForceImportAfterCppTargets` = the install folder's `msbuild\sbx-intel-z7.targets`.

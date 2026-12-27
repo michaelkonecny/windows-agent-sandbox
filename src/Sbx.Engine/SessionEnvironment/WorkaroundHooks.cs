@@ -32,6 +32,13 @@ internal static class WorkaroundHooks
             yield return new("COR_PROFILER_PATH_64", install.WorkaroundHooksDll64);
             yield return new("COR_PROFILER_PATH_32", install.WorkaroundHooksDll32);
         }
+        if (hooks.Contains(Workaround.WaitNamedPipe))   // modern .NET reads its own variables: its owner-only pipes need the DACL hook too
+        {
+            yield return new("CORECLR_ENABLE_PROFILING", "1");
+            yield return new("CORECLR_PROFILER", Clsid);
+            yield return new("CORECLR_PROFILER_PATH_64", install.WorkaroundHooksDll64);
+            yield return new("CORECLR_PROFILER_PATH_32", install.WorkaroundHooksDll32);
+        }
         yield return new(HooksVariable, string.Join(',', hooks.Select(Workarounds.ConfigValue)));
         if (hooks.Contains(Workaround.ClaudeVoice)) yield return new(LauncherVariable, install.WorkaroundHooksLauncher);
     }
@@ -44,6 +51,10 @@ internal static class WorkaroundHooks
             || name.StartsWith("COR_PROFILER", StringComparison.OrdinalIgnoreCase);
         if (profilerVariable && hooks.Where(IsProfilerLoaded).ToList() is [var profiled, ..])
             return $"conflicts with workaround {Workarounds.ConfigValue(profiled)} — sbx loads its hook DLL as the CLR profiler, and a process loads only one";
+        bool coreProfilerVariable = name.Equals("CORECLR_ENABLE_PROFILING", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("CORECLR_PROFILER", StringComparison.OrdinalIgnoreCase);
+        if (coreProfilerVariable && hooks.Contains(Workaround.WaitNamedPipe))
+            return "conflicts with workaround wait-named-pipe — sbx loads its hook DLL as the .NET profiler, and a process loads only one";
         if (name.Equals(HooksVariable, StringComparison.OrdinalIgnoreCase) && hooks is [var first, ..])
             return $"conflicts with workaround {Workarounds.ConfigValue(first)} — sbx names the hooks to install there";
         if (name.Equals(LauncherVariable, StringComparison.OrdinalIgnoreCase) && hooks.Contains(Workaround.ClaudeVoice))

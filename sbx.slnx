@@ -9,5 +9,7 @@
     <Project Path="tests/Sbx.Tests/Sbx.Tests.csproj" />
     <Project Path="tests/Sbx.FakeClaude/Sbx.FakeClaude.csproj" />
     <Project Path="tests/Sbx.TuiProbe/Sbx.TuiProbe.csproj" />
+    <Project Path="tests/Sbx.PipeProbe/Sbx.PipeProbe.csproj" />
+    <Project Path="tests/Sbx.RoslynProbe/Sbx.RoslynProbe.csproj" />
   </Folder>
 </Solution>

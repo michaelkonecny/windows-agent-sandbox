@@ -35,4 +35,4 @@ Skips: the whole suite on an unsupported host (naming the requirement); `pwsh` c
 - `Harness/Shell.cs` — per-shell probe snippets. Each prints one line, `PROBE <id> OK|DENIED`; tests assert only on those lines.
 - `Harness/ConPtySession.cs` — cmd hosted in a ConPTY the test types into; `ConsoleTest.cs` is the base of console tests.
 - `Harness/HostProcesses.cs`, `HostListener.cs` — host-side process and token queries; listeners for reachability probes.
-- `*Tests.cs` — one class per tests.md group (Lifecycle, StartCheck, ConfigSession, Filesystem, Network, DirectRoute, ProxyRoute, Process, Console, TypedIsolation).
+- `*Tests.cs` — one class per tests.md group (Lifecycle, StartCheck, ConfigSession, Filesystem, Network, DirectRoute, ProxyRoute, Process, Console, TypedIsolation, Workaround).
