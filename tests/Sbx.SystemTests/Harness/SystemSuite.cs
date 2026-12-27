@@ -59,13 +59,19 @@ public sealed class SystemSuite : IDisposable
     public string HostSecretToken { get; } = "";
     public IReadOnlySet<string> MissingShells { get; } = new HashSet<string>();
 
-    Lazy<string>? tuiProbe, fakeClaude;
+    Lazy<string>? tuiProbe, fakeClaude, pipeProbe, roslynProbe;
 
     /// <summary>The test app (tests.md, Harness), published self-contained on first use.</summary>
     public string TuiProbe => (tuiProbe ??= new(() => Publish("Sbx.TuiProbe", "tuiprobe"))).Value;
 
     /// <summary>The stand-in Claude's <c>claude.exe</c> (tests.md, Harness), published self-contained on first use, alone in its folder.</summary>
     public string FakeClaude => (fakeClaude ??= new(() => Publish("Sbx.FakeClaude", "claude"))).Value;
+
+    /// <summary>The pipe probe's <c>pipeprobe.exe</c> (tests.md, Harness), published framework-dependent on first use, alone in its folder.</summary>
+    public string PipeProbe => (pipeProbe ??= new(() => Publish("Sbx.PipeProbe", "pipeprobe"))).Value;
+
+    /// <summary>The Roslyn probe's <c>roslynprobe.exe</c> (tests.md, Harness), published framework-dependent on first use, alone in its folder.</summary>
+    public string RoslynProbe => (roslynProbe ??= new(() => Publish("Sbx.RoslynProbe", "roslynprobe"))).Value;
 
     Lazy<string?>? realClaude;
 

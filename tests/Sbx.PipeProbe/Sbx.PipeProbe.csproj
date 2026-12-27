@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A CurrentUserOnly named-pipe round trip the system tests run inside sandboxes (tests.md, Harness: Pipe probe).
+       Framework-dependent: runs on the host's .NET, as Roslyn's BuildHost does. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>pipeprobe</AssemblyName>
+    <RootNamespace>Sbx.PipeProbe</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+</Project>
