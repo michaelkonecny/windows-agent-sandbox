@@ -1,15 +1,18 @@
 // workaround-hooks DLL (specs/workarounds/workaround-hooks-dll-spec.md).
 //
 // Loaded into every .NET Framework process of a session as a CLR profiler (COR_ENABLE_PROFILING,
-// COR_PROFILER, COR_PROFILER_PATH_32/_64). The profiler does nothing but install hooks, only in an AppContainer
-// process, and only those SBX_WORKAROUND_HOOKS names (spec, Workarounds) — wait-named-pipe: the first two below;
-// find-named-pipe: the third; vs-common-registry: the fourth; vs-unicode-output: the fifth:
+// COR_PROFILER, COR_PROFILER_PATH_32/_64), and with wait-named-pipe on into every modern .NET process as a CoreCLR
+// profiler (CORECLR_ENABLE_PROFILING, CORECLR_PROFILER, CORECLR_PROFILER_PATH_32/_64). The profiler does nothing but
+// install hooks, only in an AppContainer process, and only those SBX_WORKAROUND_HOOKS names (spec, Workarounds) —
+// wait-named-pipe: the first two below; find-named-pipe: the third; vs-common-registry: the fourth; vs-unicode-output:
+// the fifth. A modern .NET process gets wait-named-pipe's only (hook_list.h, InstalledIn).
 // - kernelbase!WaitNamedPipeW: CreateNamedPipe / CreateFile put and find "\\.\pipe\X" in the container's
 //   namespace, but WaitNamedPipe looks outside it and fails with ERROR_FILE_NOT_FOUND. "\\.\pipe\LOCAL\X"
 //   names the same object and works with WaitNamedPipe, so the hook retries plain names with LOCAL\.
 // - kernelbase!CreateNamedPipeW: a pipe created with an explicit DACL that grants only the user (MSBuild's node
-//   pipes) can't be opened by an AppContainer client, whose access check also needs its container SID. The hook
-//   adds a read/write allow entry for the process's own container SID — same container only.
+//   pipes; modern .NET's PipeOptions.CurrentUserOnly, which Roslyn's BuildHost uses) can't be opened by an AppContainer
+//   client, whose access check also needs its container SID. The hook adds a read/write allow entry for the process's
+//   own container SID — same container only.
 // - kernelbase!FindFirstFileW / FindFirstFileExW: the pipe file system lists a container's pipe as
 //   "Sessions\<session>\AppContainerNamedObjects\<container SID>\X", so a search for "\\.\pipe\X" finds nothing
 //   (ServiceHub's client polls Directory.GetFiles(@"\\.\pipe\", X) before connecting to its controller). A plain search
@@ -364,8 +367,8 @@ std::wstring InstallLauncherHooks()
     return L"hooked thread-priority";
 }
 
-// The profiler path's hooks, once per process; returns what the start line logs.
-std::wstring InstallHook()
+// The profiler path's hooks, once per process; returns what the start line logs. `coreClr`: loaded by modern .NET.
+std::wstring InstallHook(bool coreClr)
 {
     static std::wstring outcome;
     if (!outcome.empty()) return outcome;
@@ -380,10 +383,11 @@ std::wstring InstallHook()
     wchar_t requested[256] = L"";
     DWORD n = GetEnvironmentVariableW(L"SBX_WORKAROUND_HOOKS", requested, 256);
     const wchar_t* list = n > 0 && n < 256 ? requested : nullptr;
-    const bool wantWait = workaround_hooks::HasHook(list, L"wait-named-pipe");
-    const bool wantFind = workaround_hooks::HasHook(list, L"find-named-pipe");
-    const bool wantRegistry = workaround_hooks::HasHook(list, L"vs-common-registry");
-    const bool wantUnicode = workaround_hooks::HasHook(list, L"vs-unicode-output");
+    auto wants = [&](const wchar_t* hook) { return workaround_hooks::HasHook(list, hook) && workaround_hooks::InstalledIn(hook, coreClr); };
+    const bool wantWait = wants(L"wait-named-pipe");
+    const bool wantFind = wants(L"find-named-pipe");
+    const bool wantRegistry = wants(L"vs-common-registry");
+    const bool wantUnicode = wants(L"vs-unicode-output");
     if (!wantWait && !wantFind && !wantRegistry && !wantUnicode) return outcome = L"inactive (no hooks requested)";
     HMODULE kernelbase = GetModuleHandleW(L"kernelbase.dll");
     RealWaitNamedPipeW = kernelbase ? reinterpret_cast<WaitNamedPipeWFn>(GetProcAddress(kernelbase, "WaitNamedPipeW")) : nullptr;
@@ -477,15 +481,30 @@ public:
         return n;
     }
 
-    HRESULT STDMETHODCALLTYPE Initialize(IUnknown*) override
+    HRESULT STDMETHODCALLTYPE Initialize(IUnknown* info) override
     {
         OpenLog();
         wchar_t exe[MAX_PATH] = L"?";
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        std::wstring outcome = InstallHook();
+        const bool coreClr = IsCoreClr(info);
+        std::wstring outcome = InstallHook(coreClr);
         Log(L"start pid=" + std::to_wstring(GetCurrentProcessId()) + L" bits=" + std::to_wstring(sizeof(void*) * 8) +
-            L" appcontainer=" + (IsAppContainer() ? L"1" : L"0") + L" " + outcome + L" exe=" + exe);
+            L" runtime=" + (coreClr ? L"core" : L"framework") + L" appcontainer=" + (IsAppContainer() ? L"1" : L"0") + L" " +
+            outcome + L" exe=" + exe);
         return S_OK;
+    }
+
+    // Modern .NET (CoreCLR) or .NET Framework, as the runtime reports itself; no ICorProfilerInfo3 → .NET Framework 2.0.
+    static bool IsCoreClr(IUnknown* info)
+    {
+        ICorProfilerInfo3* info3 = nullptr;
+        if (info == nullptr || FAILED(info->QueryInterface(__uuidof(ICorProfilerInfo3), reinterpret_cast<void**>(&info3)))) return false;
+        COR_PRF_RUNTIME_TYPE type = COR_PRF_DESKTOP_CLR;
+        USHORT clrInstance = 0, major = 0, minor = 0, build = 0, qfe = 0;
+        ULONG length = 0;
+        HRESULT hr = info3->GetRuntimeInformation(&clrInstance, &type, &major, &minor, &build, &qfe, 0, &length, nullptr);
+        info3->Release();
+        return SUCCEEDED(hr) && type == COR_PRF_CORE_CLR;
     }
     HRESULT STDMETHODCALLTYPE Shutdown() override
     {
