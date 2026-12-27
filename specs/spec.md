@@ -130,7 +130,7 @@ Rules:
 
 ### Workarounds (experimental)
 
-`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Under test in [experiment-pipe-hook](workarounds/evidence/vs-cpp-build/experiment-pipe-hook/experiment.md); not in user docs until it answers yes.
+`"workarounds"` — a list of named workarounds for platform gaps, default empty. Each is temporary: drop it once the platform fixes its gap. Evidence: [experiment-pipe-hook](workarounds/evidence/vs-cpp-build/experiment-pipe-hook/experiment.md) and each workaround's spec. User docs: `docs/configuration.md`, `workarounds` — one line per workaround on what it's for, marked experimental.
 
 Rules:
 - An unknown name → config error.
