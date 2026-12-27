@@ -1,0 +1,10 @@
+Repro run 2026-12-27: claude.exe started from a ConPTY in a trusted folder, Space held for 4 s once the prompt showed
+(a space every 30 ms, as a held key's auto-repeat sends), voice mode already on (hold).
+
+$ python strict_handles.py claude
+  -> no "listening..." footer; Claude Code exits:
+[strict_handles] strict handle checks on; exit code 0xC0000008
+
+$ python strict_handles.py --off claude
+  -> footer shows "listening..."; /exit afterwards:
+[strict_handles] strict handle checks off; exit code 0x00000000
