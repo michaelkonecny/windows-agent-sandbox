@@ -13,6 +13,7 @@ Branch: `worktree-roslyn-workaround` (worktree `.claude/worktrees/roslyn-workaro
 - `/docs-update`: nothing to change — workarounds stay out of user docs while experimental (spec, Workarounds).
 - "Merge without skill and hooks": the repo has no git hooks and no project Claude hooks, so a plain `git merge` into `main`, no `merge-worktree` skill.
 - Worktree build: `artifacts\bundle` is a junction to the main checkout's (ignored folder), as in the 2026-12-08 window.
+- Tests: engine 447 passed; `Sbx.Tests` 119 passed; native hook tests passed (E109 included). Full system suite on this branch's zip: 221 passed, 9 skipped (8 IPv6: no host route; installer tests: not opted in), 4 failed — S77 ×2, S78, S91, all `cmd`: the known `Invalid macro definition.` doskey failure in sandboxes (pre-existing, `specs/workarounds/claude-voice/notes.md`). S92, S93 passed.
 - Spike leftovers: data folder `%LOCALAPPDATA%\sbxspike` (two spike sandboxes) — removed at the end with `sbx uninstall` from the spike install.
 
 # AFK log — 2026-12-09, 1 h window (k2fem in a sandbox)
