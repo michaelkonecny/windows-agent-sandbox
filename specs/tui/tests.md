@@ -52,7 +52,7 @@ Sandbox settings
 - T30. Network ←/→ cycles the presets.
 - T46. Command field shows the config's `command` (empty when none); typing → `Config [modified]`; Ctrl+S → `SaveConfig` with the new command; emptied and saved → the document's command removed.
 - T31. Mount row ←/→ switches `ro`/`rw`; Del removes the mount.
-- T32. Add mount: source that doesn't exist, target without `@profile/`, target with `..`, duplicate source or target → each refused with its reason in the dialog; valid → row added.
+- T32. Add mount: source that doesn't exist, target under neither `@profile/` nor `@session/`, target with `..`, duplicate source or target → each refused with its reason in the dialog; valid (a `@session/` target included) → row added.
 - T33. Add variable: empty name, name with `=`, duplicate name → refused with the reason; kind `string` shows the tokens hint; valid → row added, a source shown as `file: <path>` / `env: <NAME>`.
 - T34. Any change → `Config [modified]`; Ctrl+S → `SaveConfig` with the edited document, marker gone.
 - T35. Esc with unsaved changes → confirm: Cancel stays, Discard leaves without saving, Save saves then leaves.

@@ -71,14 +71,19 @@ Project-local JSON file, `.sbx/config.json` in the project folder, or any file p
 
 Paths: `.` is the project folder (the folder `sbx start` was given, also when `--config` points elsewhere); `~` is the host user's profile. Unknown keys are ignored.
 
+Sandbox aliases, for mount targets and `environment` values:
+- `@profile/<path>` — in the sandbox profile, shared by every session of the sandbox and kept across sessions.
+- `@session/<path>` — in the session folder: a folder in the sandbox profile that belongs to one session and is deleted when that session ends (see Session folder). Use it for state sessions must not share, e.g. `"CLAUDE_CONFIG_DIR": "@session/claude"`.
+
 ### Mounts
 
 - `source` — host file or folder. Granted at its real path; the sandbox sees the same path as the host.
 - `mode` — `rw` or `ro`. Default `ro`.
-- `target` — optional; only `@profile/<path>`. sbx makes the source appear at that path in the sandbox profile: a junction for a folder, a hardlink for a file. Use it for host logins and config that tools look for in the profile (e.g. `~\.ssh`). A folder source is also granted with `mode`; a hardlinked file needs no grant of its own.
+- `target` — optional; only `@profile/<path>` or `@session/<path>`. sbx makes the source appear at that path: a junction for a folder, a hardlink for a file. Use `@profile/` for host logins and config that tools look for in the profile (e.g. `~\.ssh`); `@session/` for host files a session-only folder needs (e.g. `settings.json` under `@session/claude`). A folder source is also granted with `mode`; a hardlinked file needs no grant of its own.
+  - `@session/` links are made at each session start, in that session's folder, and go with it — the session end removes the link, never the host file or folder.
   - Hardlinks only work on the same volume as the sandbox profile.
   - A tool that saves the file by writing a new one and renaming it over (atomic save) breaks the hardlink: the sandbox gets its own copy, the host file stays as it was. Claude Code saves its files this way — give its login through `environment` (see Credentials).
-- A `target` not starting with `@profile/` is ignored with a one-line warning; the mount is granted at its real path.
+- A `target` not starting with `@profile/` or `@session/` is ignored with a one-line warning; the mount is granted at its real path.
 - Duplicate sources or targets, and targets containing `..`, are rejected at parse time.
 
 ### Shell
@@ -113,6 +118,13 @@ The domain lists live with the proxy. Custom allowlists come later (see Follow-u
 `"environment"` — env vars set in the sandbox, read at every start. Each value is either a string, set as is, or a host-side source: `{ "file": "<path>" }` (the file's content, trimmed) or `{ "env": "<NAME>" }` (from the `sbx start` process's environment). A source file is never granted to the sandbox.
 
 Give tokens through a source, never as a string — the config file is readable inside the sandbox and often committed.
+
+A string value that is an alias becomes the full Windows path it names in the sandbox:
+- Expand `@profile`, `@session`, and values starting with `@profile/` or `@session/` — e.g. `@session/claude` → `<profile>\s\<session id>\claude`. `/` becomes `\`.
+- Expand only a whole value that starts with an alias: `x@session/a`, `@sessionx` stay as written.
+- Reject `..` or `;` in an alias value, naming the variable (config error) — `;` lists aren't split, so `@session/a;@session/b` would give a broken path.
+- Create nothing beyond the session folder: the tool creates its own folder under it.
+- A literal value starting with `@profile/` or `@session/` can't be set.
 
 ### Launch command
 
@@ -340,7 +352,7 @@ Effective command: the user setting's `command` when non-empty, else the config'
 
 Claude Code's status line ends with `[sbx:<sandbox name>]`, also when the profile's Claude config folder is a link to a host folder (see Mounts). Claude Code runs `statusLine.command` through Git Bash (here the bundle's, via `CLAUDE_CODE_GIT_BASH_PATH`) and shows what it prints. sbx never writes Claude Code's `settings.json`: each shell's `claude` passes `--settings <file>` instead. Settings given that way outrank user and project settings ([Claude Code docs, settings precedence](https://code.claude.com/docs/en/settings.md); checked with Claude Code 2.1.339 on 2026-12-08).
 
-Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. The name is read from `SBX_SANDBOX` when the command runs, never pasted into it. The user's status line comes from `settings.json` in `CLAUDE_CONFIG_DIR`, read through links, never written:
+Settings file: at each session start, before the container spawns, sbx writes `AppData\Local\sbx\claude-settings.json` in the profile, holding only `statusLine`. The name is read from `SBX_SANDBOX` when the command runs, never pasted into it. The user's status line comes from `settings.json` in the session's `CLAUDE_CONFIG_DIR` — the config's `environment` value, alias expanded, when it sets one, else the profile's — read through links after the session's links are made, never written:
 - No file, or no `statusLine` → `{ "type": "command", "command": "printf '[sbx:%s]' \"$SBX_SANDBOX\"" }`.
 - A string `statusLine.command` → that `statusLine`, its other keys (`padding`, …) kept, with `command` = `printf '%s [sbx:%s]' "$(⏎<that command>⏎)" "$SBX_SANDBOX"` (⏎: a line break). The tag ends the user's last line: `$( )` drops trailing line breaks, which would otherwise put the tag on a row of its own; the line breaks around the command keep a trailing `#` comment in it from swallowing the `)`.
 - `statusLine.command` starts with `printf '(sbx:%s) ' "$SBX_SANDBOX"` (an sbx before this format wrote it there) → drop that and a following `;` first; nothing left → as no `statusLine`.
@@ -357,9 +369,10 @@ Settings file: at each session start, before the container spawns, sbx writes `A
 
 1. Start checks (see Start checks).
 2. Proxied presets: start the session's proxy on a free loopback port.
-3. Spawn the container: its first process is sbx itself, which creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) and then runs the shell — `GetTempPath` returns that folder whatever `TEMP` says, MXC doesn't create it, and the moniker is chosen inside the spawn call, so sbx outside the container would race the shell (S3, S4). sbx must not need the temp folder to start: its native libraries ship beside the exe, never unpacked at run time.
-4. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
-5. Wait for the shell; stop the proxy; return the shell's exit code.
+3. Register the session, then create its session folder and `@session/` links (see Session folder).
+4. Spawn the container: its first process is sbx itself, which creates the AppContainer temp folder (`%LOCALAPPDATA%\Packages\<moniker>\AC\Temp`) and then runs the shell — `GetTempPath` returns that folder whatever `TEMP` says, MXC doesn't create it, and the moniker is chosen inside the spawn call, so sbx outside the container would race the shell (S3, S4). sbx must not need the temp folder to start: its native libraries ship beside the exe, never unpacked at run time.
+5. Attach: console inherited (`SpawnStdio.Inherit`) for cmd/powershell/pwsh; the VT relay to `ptybridge.exe` for git-bash.
+6. Wait for the shell; stop the proxy; delete the session folder; return the shell's exit code.
 
 ### Data folder
 
@@ -374,6 +387,17 @@ sbx's own state: install marker (`installed.json`), entry files and profiles (`p
 - `p\<id>\` in the data folder. `<id>`: a short hash of the normalized project folder and config path, so one sandbox always maps to one profile — two first starts racing each other share it. Short because the AppContainer temp folder nests ~150 characters deeper, and MSBuild fails past MAX_PATH (S3).
 - Created at a sandbox's first start, with the standard profile folders.
 - Deleting one never follows links.
+
+### Session folder
+
+Role: per-session folder that `@session/` names — state one session must not share with the sandbox's other sessions.
+
+- Path: `s\<session id>\` in the sandbox profile. Inside the profile's `rw` grant, so no grant of its own. Not Windows' per-container `Packages\<moniker>\AC` folder: the moniker is chosen inside the spawn call, too late for links and environment.
+- Create it after the session's record is written, before the container spawns; then make the `@session/` links in it.
+- Delete it when the session ends — the shell exits, `sbx stop`, the session's stop event — after the container is gone. Never follow links: a junction goes as a link, a hardlink loses only its name.
+- A file still locked → leave the folder, warning in the session log; the next prune retries.
+- Prune at each session start, after the session's own folder exists: delete every other `s\<id>\` of this sandbox whose session isn't live (see Sessions in architecture) — leftovers of a killed session host or a failed delete. Check liveness per folder at delete time.
+- `sbx rm` deletes it with the profile.
 
 ### History
 

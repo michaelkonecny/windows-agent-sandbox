@@ -91,7 +91,7 @@ Role: know sbx's install folder and the Git bundle in it.
 
 Role: the facade CLI and TUI call; sequences the core modules.
 
-- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); orphan reporting.
+- Holds: install, init, start (split: `PrepareStart` → `RunSession`), stop, status, list, remove, remove all, uninstall; start checks; first-start creation (entry + profile); the session folder's order in `RunSession` — create after registering, prune, delete after the container is gone (spec, Session folder); orphan reporting.
 - Notes: stateless between calls — state lives in Profiles and Sessions. The start split lets the TUI show refusals before it hands over the terminal.
 - Depends on: Config, Profiles, Shells, Bundle, ContainerSpecBuilder, SessionEnvironment, Proxy, ContainerLauncher, SessionRunner, Sessions.
 
@@ -99,15 +99,15 @@ Role: the facade CLI and TUI call; sequences the core modules.
 
 Role: load, validate and resolve a sandbox's config file and the user settings file; scaffold a new config.
 
-- Holds: JSON parsing (`System.Text.Json`); an editable `ConfigDocument` over the JSON tree (`JsonNode`) — change shell, network, command, mounts, environment; save with 2-space indent, unknown keys kept; path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` target), shell kind, network preset, launch command, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`, no command), duplicate checks, the scaffold `sbx init` writes; user settings (spec, User settings) — `UserSettings.Load` over `settings.json` in the data folder, an editable `SettingsDocument` saved the same way as `ConfigDocument`.
-- Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` not under `@profile/`). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist; doesn't read `environment` sources.
+- Holds: JSON parsing (`System.Text.Json`); an editable `ConfigDocument` over the JSON tree (`JsonNode`) — change shell, network, command, mounts, environment; save with 2-space indent, unknown keys kept; path resolution (`.` → project folder, `~` → host profile), mounts (`source`, `mode`, optional `@profile/` or `@session/` target), sandbox aliases in `environment` strings (spec, Environment variables) — parsed to an alias value (kind + relative path), expanded by SessionEnvironment, shell kind, network preset, launch command, `environment` entries (string or host source), defaults (`mode` `ro`, shell `git-bash`, network `none`, no command), duplicate checks, the scaffold `sbx init` writes; user settings (spec, User settings) — `UserSettings.Load` over `settings.json` in the data folder, an editable `SettingsDocument` saved the same way as `ConfigDocument`.
+- Notes: returns an immutable `SandboxConfig` plus warnings (e.g. a `target` under neither alias). Paths resolved to absolute at parse time. Unknown keys ignored. Doesn't touch the filesystem beyond reading the file and checking mount sources exist; doesn't read `environment` sources.
 - Depends on: Shells (kind names).
 
 ### Profiles
 
 Role: the sandbox store — one entry file and one profile folder per sandbox (spec, History; spec, Sandbox profile).
 
-- Holds: sandbox id (short hash of normalized project folder + config path); entry files `p\<id>.json` (project folder, config path, last start) — create, touch, list, collision check; profile folders `p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; size; deletion — profile first, links removed without following them, entry last, so a locked file keeps the entry; orphan scan (profile folders without an entry file); sandbox names (spec, Sandbox name) over a set of sandboxes; the Claude settings file in the profile — the status line tag composed with the user's own `statusLine`, read from Claude's `settings.json`, never written (spec, Claude Code status line).
+- Holds: sandbox id (short hash of normalized project folder + config path); entry files `p\<id>.json` (project folder, config path, last start) — create, touch, list, collision check; profile folders `p\<id>\` with the standard profile folders; profile links for `@profile/` mounts (junction for a folder, hardlink for a file; same-volume check); link check and re-creation at start; session folders `p\<id>\s\<session id>\` (spec, Session folder) — create with their `@session/` links, delete without following links, prune those whose session isn't live (liveness asked of Sessions through a callback, so Profiles doesn't depend on Sessions); size; deletion — profile first, links removed without following them, entry last, so a locked file keeps the entry; orphan scan (profile folders without an entry file); sandbox names (spec, Sandbox name) over a set of sandboxes; the Claude settings file in the profile — the status line tag composed with the user's own `statusLine`, read from Claude's `settings.json`, never written (spec, Claude Code status line).
 - Notes: no lock — one sandbox always gets the same id, so racing first starts create the same folder and entry. Entry writes go to a temp file, then rename. A link's identity check is the file ID of link and source (hardlink) or the reparse target (junction).
 - Depends on: Interop.
 
@@ -116,7 +116,7 @@ Role: the sandbox store — one entry file and one profile folder per sandbox (s
 Role: track live sessions and stop them.
 
 - Holds: session records under `%LOCALAPPDATA%\sbx-data\sessions\<session id>.json` (sandbox id, session-host PID and start time, container PID, proxy port, stop event name); a named stop event per session (`Local\sbx-stop-<session id>`); liveness (process exists with the recorded start time — PID reuse safe); pruning of dead records; stop: set the event, wait up to 5 s, then terminate the session host.
-- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
+- Notes: the session host waits on its stop event alongside the shell; on signal it kills its container, restores the console, deletes its session folder, removes its record, exits. Clock and process probes sit behind interfaces, for tests.
 - Depends on: Interop.
 
 ### Proxy
@@ -163,7 +163,7 @@ Role: turn a resolved config into a container spec.
 
 Role: build the container's environment block (spec, Session environment).
 
-- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH` (git-bash: the install's `shims` first), system `PSModulePath`, proxy variables, Claude Code variables (`SBX_CLAUDE_SETTINGS` only when Engine says the settings file was written), `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables, `SBX_COMMAND` (the launch command, given by Engine only for console sessions; removed otherwise); the config's `environment` — strings as is, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
+- Holds: the fresh logon block (Interop `CreateEnvironmentBlock`), profile variables, filtered `PATH` (git-bash: the install's `shims` first), system `PSModulePath`, proxy variables, Claude Code variables (`SBX_CLAUDE_SETTINGS` only when Engine says the settings file was written), `SBX_SANDBOX` (the sandbox name, given by Engine), shell variables, `SBX_COMMAND` (the launch command, given by Engine only for console sessions; removed otherwise); the config's `environment` — strings as is, alias strings expanded to full paths against the profile and session folder Engine gives, `file` sources read and trimmed, `env` sources from the session host's environment, a missing or empty source refused with the var and source named.
 - Notes: values read from sources live only in memory and the container's environment block; never logged, never written.
 - Depends on: Interop, ContainerSpecBuilder (readability), Shells.
 

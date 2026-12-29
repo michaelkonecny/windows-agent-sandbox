@@ -232,7 +232,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 ```
 
 Add mount (`a` on Mounts, or Enter on `+ Add mount`):
-- Refuse, with the reason in the dialog: a source that doesn't exist; a target not starting with `@profile/` or containing `..`; a source or target already in the list.
+- Refuse, with the reason in the dialog: a source that doesn't exist; a target not starting with `@profile/` or `@session/`, or containing `..`; a source or target already in the list.
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
