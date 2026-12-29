@@ -134,6 +134,10 @@ internal sealed class SandboxSettingsScreen : TuiScreen
             foreach (var (name, value) in doc.Environment)
                 Row($"env:{name}", $"{name,-32}{Shown(value)}", 5, y++);
             Add("addvar", Ui.Button("+ Add variable", 4, y++, AddVariable));
+            Line("Workarounds (experimental)", 3);
+            var on = doc.Workarounds;
+            foreach (var w in Enum.GetValues<Workaround>())
+                Row($"workaround:{Workarounds.ConfigValue(w)}", $"[{(on.Contains(w) ? "x" : " ")}] {Workarounds.ConfigValue(w),-20}{Purpose(w)}", 5, y++);
             content.Add(Ui.Label("Changes apply to sessions started after saving", 1, Pos.AnchorEnd(2)));
             content.Add(Ui.Label("←/→ change  a add  Del remove  Ctrl+S save  Esc back", 1, Pos.AnchorEnd(1)));
         }
@@ -151,6 +155,28 @@ internal sealed class SandboxSettingsScreen : TuiScreen
         EnvValue.Env e => $"env: {e.Name}",
         _ => "",
     };
+
+    /// <summary>A workaround's purpose as its row shows it (TUI spec, Sandbox settings).</summary>
+    static string Purpose(Workaround w) => w switch
+    {
+        Workaround.WaitNamedPipe => "MSBuild and Roslyn named pipes",
+        Workaround.FindNamedPipe => "Visual Studio ServiceHub",
+        Workaround.VsCommonRegistry => "Visual Studio sign-in packages",
+        Workaround.VsUnicodeOutput => "VS C++ full links (link.exe)",
+        Workaround.IntelZ7 => "Intel compiler debug info",
+        Workaround.ClaudeVoice => "Claude Code /voice",
+        _ => "",
+    };
+
+    /// <summary>Turns the workaround on its focused row on or off.</summary>
+    bool FlipWorkaround(string id)
+    {
+        if (!id.StartsWith("workaround:") || !Workarounds.TryParse(id["workaround:".Length..], out var w)) return false;
+        var on = doc!.Workarounds;
+        doc.Workarounds = on.Contains(w) ? [.. on.Where(x => x != w)] : [.. on, w];
+        Changed();
+        return true;
+    }
 
     void Row(string id, string text, int x, int y) => Add(id, Ui.Row(text, x, y));
 
@@ -222,8 +248,9 @@ internal sealed class SandboxSettingsScreen : TuiScreen
                 Changed();
                 return true;
             }
-            return false;
+            return FlipWorkaround(id);
         }
+        if (key == Key.Space) return FlipWorkaround(id);
         if (key == Key.Delete)
         {
             if (id.StartsWith("mount:")) { doc.RemoveMount(int.Parse(id[6..])); focusId = "addmount"; Changed(); return true; }

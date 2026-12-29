@@ -4,7 +4,7 @@ using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T28–T37, T46: Sandbox settings.</summary>
+/// <summary>T28–T37, T46, T50: Sandbox settings.</summary>
 public sealed class SandboxSettingsTests : TuiTest
 {
     const string Config = """
@@ -306,5 +306,69 @@ public sealed class SandboxSettingsTests : TuiTest
         var screen = tui.Screen;
         Assert.Contains("Shell    < cmd — Command Prompt >", screen);
         Assert.Contains("Network  < all >", screen);
+    }
+
+    const string WorkaroundConfig = """
+        { "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "git-bash", "network": "none", "workarounds": ["claude-voice", "wait-named-pipe"], "keepMe": 42 }
+        """;
+
+    /// <summary>Shell → Network → Command → the "." mount → + Add mount → + Add variable → the first workaround row.</summary>
+    static readonly Key[] ToFirstWorkaround = [.. Enumerable.Repeat(Key.CursorDown, 6)];
+
+    string[]? SavedWorkarounds() =>
+        JsonNode.Parse(File.ReadAllText(ConfigPath))!["workarounds"]?.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+
+    [Fact]
+    public void T50_WorkaroundRowsShowEveryWorkaroundInOrderWithItsPurposeAndState()
+    {
+        var tui = Open(config: WorkaroundConfig);
+        tui.Press([.. ToFirstWorkaround, .. Enumerable.Repeat(Key.CursorDown, 5)]);   // the last row, so every row is on screen
+
+        string[] rows =
+        [
+            @"\[x\] wait-named-pipe\s+MSBuild and Roslyn named pipes",
+            @"\[ \] find-named-pipe\s+Visual Studio ServiceHub",
+            @"\[ \] vs-common-registry\s+Visual Studio sign-in packages",
+            @"\[ \] vs-unicode-output\s+VS C\+\+ full links \(link\.exe\)",
+            @"\[ \] intel-z7\s+Intel compiler debug info",
+            @"\[x\] claude-voice\s+Claude Code /voice",
+        ];
+        var lines = tui.Screen.Split('\n');
+        var at = rows.Select(r => Array.FindIndex(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, r))).ToArray();
+        Assert.All(at, i => Assert.True(i >= 0, tui.Screen));
+        Assert.Equal(at.Order(), at);
+        Assert.DoesNotContain("[modified]", tui.Screen);
+    }
+
+    [Fact]
+    public void T50_ArrowsAndSpaceFlipARowAndSaveWritesTheListedOrder()
+    {
+        var tui = Open(config: WorkaroundConfig);
+        tui.Press(ToFirstWorkaround);
+        tui.Press(Key.CursorRight);                          // wait-named-pipe off
+        Assert.Contains("Config [modified]", tui.Screen);
+        tui.Press(Key.CursorDown, Key.Space);                // find-named-pipe on
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown, Key.CursorLeft);   // intel-z7 on
+
+        tui.Press(Key.S.WithCtrl);
+
+        Assert.Contains("save-config", Engine.Calls);
+        Assert.DoesNotContain("[modified]", tui.Screen);
+        Assert.Equal(["find-named-pipe", "intel-z7", "claude-voice"], SavedWorkarounds()!);
+        Assert.Equal(42, JsonNode.Parse(File.ReadAllText(ConfigPath))!["keepMe"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void T50_AllWorkaroundsTurnedOffRemoveTheKeyOnSave()
+    {
+        var tui = Open(config: WorkaroundConfig);
+        tui.Press(ToFirstWorkaround);
+        tui.Press(Key.Space);                                // wait-named-pipe off
+        tui.Press([.. Enumerable.Repeat(Key.CursorDown, 5), Key.Space]);   // claude-voice off
+
+        tui.Press(Key.S.WithCtrl);
+
+        Assert.Null(SavedWorkarounds());
+        Assert.Equal(42, JsonNode.Parse(File.ReadAllText(ConfigPath))!["keepMe"]!.GetValue<int>());
     }
 }

@@ -33,6 +33,22 @@ public sealed class ConfigDocument
         set => ConfigJson.SetCommand(root, value);
     }
 
+    /// <summary>The known workarounds in the <c>workarounds</c> key; setting writes them in the listed order, and none removes the key.</summary>
+    public IReadOnlyList<Workaround> Workarounds
+    {
+        get => root["workarounds"] is JsonArray list
+            ? [.. list.OfType<JsonValue>()
+                .Select(v => v.TryGetValue<string>(out var name) && Sbx.Engine.Workarounds.TryParse(name, out var w) ? (Workaround?)w : null)
+                .OfType<Workaround>().Distinct()]
+            : [];
+        set
+        {
+            if (value.Count == 0) { root.Remove("workarounds"); return; }
+            root["workarounds"] = new JsonArray([.. Enum.GetValues<Workaround>().Where(value.Contains)
+                .Select(w => (JsonNode)JsonValue.Create(Sbx.Engine.Workarounds.ConfigValue(w)))]);
+        }
+    }
+
     public IReadOnlyList<ConfigMount> Mounts => [.. MountObjects().Select(ToMount)];
 
     public IReadOnlyList<KeyValuePair<string, EnvValue>> Environment =>

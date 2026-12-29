@@ -87,4 +87,34 @@ public sealed class ConfigDocumentTests : IDisposable
         Assert.DoesNotContain("\"command\"", File.ReadAllText(path));
         Assert.Contains("\"custom\"", File.ReadAllText(path));
     }
+
+    [Fact]
+    public void WorkaroundsReadSaveInTheListedOrderAndRemoveTheKeyKeepingUnknownKeys()
+    {
+        string path = Path.Combine(root, "config.json");
+        File.WriteAllText(path, """{"workarounds":["claude-voice","wait-named-pipe"],"custom":1}""");
+
+        var doc = ConfigDocument.Open(path);
+        Assert.Equal([Workaround.ClaudeVoice, Workaround.WaitNamedPipe], doc.Workarounds);
+
+        doc.Workarounds = [Workaround.ClaudeVoice, Workaround.IntelZ7, Workaround.WaitNamedPipe];
+        doc.Save();
+        Assert.Contains("\"workarounds\": [\n    \"wait-named-pipe\",\n    \"intel-z7\",\n    \"claude-voice\"\n  ]", File.ReadAllText(path).ReplaceLineEndings("\n"));
+        Assert.Equal([Workaround.WaitNamedPipe, Workaround.IntelZ7, Workaround.ClaudeVoice], ConfigDocument.Open(path).Workarounds);
+        Assert.Contains("\"custom\"", File.ReadAllText(path));
+
+        doc.Workarounds = [];
+        doc.Save();
+        Assert.Empty(ConfigDocument.Open(path).Workarounds);
+        Assert.DoesNotContain("\"workarounds\"", File.ReadAllText(path));
+        Assert.Contains("\"custom\"", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void WorkaroundsAbsentReadAsNone()
+    {
+        string path = Path.Combine(root, "config.json");
+        File.WriteAllText(path, "{}");
+        Assert.Empty(ConfigDocument.Open(path).Workarounds);
+    }
 }

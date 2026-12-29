@@ -77,6 +77,6 @@ One text snapshot of the 80×24 screen per state; baselines generated during imp
 - L1. Retired with the Welcome screen.
 - L2. Main screen with every row state; empty main screen.
 - L3. Each New sandbox step: 1, 1 with `! Folder not found`, 2a, 2b, 2c, 3, 3 with invalid config.
-- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line. Baselines regenerated with the Command row, and with the Workarounds rows.
+- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line. Baselines regenerated with the Command row. The Workarounds rows sit below the first screen, so they don't change these baselines.
 - L5. sbx settings; each confirm dialog in the TUI spec's table; refusal and `SessionFailed` dialogs; the log view. Baselines regenerated with the Launch command field.
 - L7. sbx settings with a command and `Settings [modified]`; sbx settings with `! Settings invalid: <reason>`.
