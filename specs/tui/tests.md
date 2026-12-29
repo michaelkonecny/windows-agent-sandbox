@@ -54,6 +54,7 @@ Sandbox settings
 - T31. Mount row ←/→ switches `ro`/`rw`; Del removes the mount.
 - T32. Add mount: source that doesn't exist, target under neither `@profile/` nor `@session/`, target with `..`, duplicate source or target → each refused with its reason in the dialog; valid (a `@session/` target included) → row added.
 - T33. Add variable: empty name, name with `=`, duplicate name → refused with the reason; kind `string` shows the tokens hint; valid → row added, a source shown as `file: <path>` / `env: <NAME>`.
+- T50. Workarounds rows: every workaround, in the main spec's order, with its purpose; those in the config's `workarounds` shown `[x]`, the rest `[ ]`. ←/→ and Space on a row each flip it and mark `Config [modified]`; Ctrl+S → the file's `workarounds` = the ones on, in the listed order; all turned off and saved → the key removed, other keys kept.
 - T34. Any change → `Config [modified]`; Ctrl+S → `SaveConfig` with the edited document, marker gone.
 - T35. Esc with unsaved changes → confirm: Cancel stays, Discard leaves without saving, Save saves then leaves.
 - T36. Config file missing → `! Config not found: <path>`; invalid → `! Config invalid: <error>`; Config section hidden; fixed on disk → section back within one refresh tick.
@@ -76,6 +77,6 @@ One text snapshot of the 80×24 screen per state; baselines generated during imp
 - L1. Retired with the Welcome screen.
 - L2. Main screen with every row state; empty main screen.
 - L3. Each New sandbox step: 1, 1 with `! Folder not found`, 2a, 2b, 2c, 3, 3 with invalid config.
-- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line. Baselines regenerated with the Command row.
+- L4. Sandbox settings running (with sessions, taller than the screen: `▼ more`), stopped, config not found, config invalid; Add mount and Add variable dialogs, each with an error line. Baselines regenerated with the Command row, and with the Workarounds rows.
 - L5. sbx settings; each confirm dialog in the TUI spec's table; refusal and `SessionFailed` dialogs; the log view. Baselines regenerated with the Launch command field.
 - L7. sbx settings with a command and `Settings [modified]`; sbx settings with `! Settings invalid: <reason>`.

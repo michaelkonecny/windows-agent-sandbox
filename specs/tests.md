@@ -182,6 +182,7 @@ Through the proxy — `claude-api-only`:
 - E80. `workarounds`: `["wait-named-pipe", "find-named-pipe", "vs-common-registry", "vs-unicode-output", "intel-z7", "claude-voice"]` → all parsed; omitted → empty; duplicates → once; unknown name → `ConfigException` naming it; not a list of strings → `ConfigException` naming `workarounds`.
 - E83. `workarounds`: `"intel-z7"` → parsed.
 - E97. `command`: a string → kept as is; omitted, `""`, whitespace only → none; not a string → `ConfigException` naming `command`.
+- E116. `ConfigDocument.Workarounds`: reads the key's known names (none when absent); set and saved → written in the listed order, unknown keys kept, reloads as the config's `workarounds`; set empty and saved → key removed.
 - E98. `ConfigDocument.Command`: reads the key; set and saved → written, unknown keys kept; set empty and saved → key removed.
 - E99. [integration] User settings: no `settings.json` → no command; `command` string → it; `""` or whitespace only → none; unknown keys ignored; invalid JSON → `ConfigException` naming the file and the position; `command` not a string → `ConfigException` naming the file and `command`. `SettingsDocument`: no file → empty; command set and saved → file created, 2-space indent; other keys kept; set empty → key removed.
 

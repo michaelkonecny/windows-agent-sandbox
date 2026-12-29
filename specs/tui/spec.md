@@ -196,6 +196,7 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
   - Command: text field, the config's launch command (main spec, Launch command). Saved empty → the `command` key removed.
   - Mounts: columns source, mode, target. ←/→ on a mount switches `ro`/`rw`. Add and remove; no other in-place edit.
   - Environment: columns name, value. A string shows as is; a source as `file: <path>` or `env: <NAME>` — never what the source holds. Add and remove; no in-place edit.
+  - Workarounds (experimental): one row per workaround (main spec, Workarounds), in that list's order — `[x]` on or `[ ]` off, the name, a short purpose (table below). ←/→ or Space on a row turns it on or off. Saved: `workarounds` = the ones on, in that order; none on → the key removed.
 - Any change marks the section `Config [modified]`. Ctrl+S saves: 2-space indent, keys the TUI doesn't know kept. Esc with unsaved changes → unsaved-changes confirm.
 - Changes apply to sessions started after saving.
 
@@ -225,11 +226,30 @@ Folder and config already in the list → `! Already in the list`; Enter goes to
 │      CLAUDE_CODE_OAUTH_TOKEN         file: ~/.sbx/claude-token │
 │      DOTNET_CLI_TELEMETRY_OPTOUT     1                         │
 │      [+ Add variable ]                                         │
+│    Workarounds (experimental)                                  │
+│      [x] wait-named-pipe     MSBuild and Roslyn named pipes    │
+│      [ ] find-named-pipe     Visual Studio ServiceHub          │
+│      [ ] vs-common-registry  Visual Studio sign-in packages    │
+│      [ ] vs-unicode-output   VS C++ full links (link.exe)      │
+│      [ ] intel-z7            Intel compiler debug info         │
+│      [x] claude-voice        Claude Code /voice                │
 │                                                                │
 │  Changes apply to sessions started after saving                │
 │  ←/→ change  a add  Del remove  Ctrl+S save  Esc back          │
 └────────────────────────────────────────────────────────────────┘
 ```
+
+Workaround purposes, as the rows show them:
+| workaround | purpose shown |
+| --- | --- |
+| `wait-named-pipe` | MSBuild and Roslyn named pipes |
+| `find-named-pipe` | Visual Studio ServiceHub |
+| `vs-common-registry` | Visual Studio sign-in packages |
+| `vs-unicode-output` | VS C++ full links (link.exe) |
+| `intel-z7` | Intel compiler debug info |
+| `claude-voice` | Claude Code /voice |
+
+A workaround added to the main spec gets a row and a purpose here.
 
 Add mount (`a` on Mounts, or Enter on `+ Add mount`):
 - Refuse, with the reason in the dialog: a source that doesn't exist; a target not starting with `@profile/` or `@session/`, or containing `..`; a source or target already in the list.
