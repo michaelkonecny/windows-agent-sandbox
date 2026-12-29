@@ -33,10 +33,13 @@ internal static class ClaudeSettings
 
     public static string PathFor(ProfilePaths profile) => Path.Combine(profile.LocalAppData, "sbx", "claude-settings.json");
 
-    /// <summary>Writes the file; returns its path, or null when the write was skipped. Every reason for a plain tag or a skip goes to <paramref name="warn"/>.</summary>
-    public static string? Write(ProfilePaths profile, Action<string> warn)
+    /// <summary>
+    /// Writes the file; returns its path, or null when the write was skipped. <paramref name="claudeConfig"/>: the session's
+    /// <c>CLAUDE_CONFIG_DIR</c>, whose <c>settings.json</c> holds the user's status line. Every reason for a plain tag or a skip goes to <paramref name="warn"/>.
+    /// </summary>
+    public static string? Write(ProfilePaths profile, string claudeConfig, Action<string> warn)
     {
-        var line = StatusLine(Path.Combine(profile.ClaudeConfig, "settings.json"), warn);
+        var line = StatusLine(Path.Combine(claudeConfig, "settings.json"), warn);
         string path = PathFor(profile);
         string temp = path + ".sbx-tmp";
         try

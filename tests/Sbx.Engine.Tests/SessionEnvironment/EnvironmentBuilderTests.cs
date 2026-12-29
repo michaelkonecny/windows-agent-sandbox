@@ -38,6 +38,32 @@ public class EnvironmentBuilderTests
             logon ?? Logon);
 
     [Fact]
+    public void AliasStringsBecomeFullPathsForTheSessionAndOverrideSbxsClaudeConfigDir()
+    {
+        var config = Config(env: new()
+        {
+            ["CLAUDE_CONFIG_DIR"] = new EnvValue.Alias(AliasPath.InSession("claude")),
+            ["MY_PROFILE"] = new EnvValue.Alias(AliasPath.InProfile("")),
+        });
+        string session = Profile.SessionFolder("s1");
+
+        var resolved = EnvironmentBuilder.Resolve(config, _ => null, _ => null);
+        var e = Build(config, resolved.ForSession(Profile.Root, session));
+
+        Assert.Equal(@"C:\Users\u\AppData\Local\sbx\p\abc123\s\s1\claude", e["CLAUDE_CONFIG_DIR"]);
+        Assert.Equal(Profile.Root, e["MY_PROFILE"]);
+        Assert.Contains("CLAUDE_CONFIG_DIR", resolved.Names);
+        Assert.False(Directory.Exists(session));
+    }
+
+    [Fact]
+    public void AliasNotBoundToASessionIsAProgrammingError()
+    {
+        var config = Config(env: new() { ["X"] = new EnvValue.Alias(AliasPath.InSession("x")) });
+        Assert.Throws<InvalidOperationException>(() => Build(config));
+    }
+
+    [Fact]
     public void LaunchCommandGoesInSbxCommandOverLogonAndConfigValues()
     {
         var config = Config(env: new() { ["SBX_COMMAND"] = new EnvValue.Literal("from config") });

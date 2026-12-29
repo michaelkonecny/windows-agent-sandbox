@@ -30,8 +30,15 @@ public static class EnvironmentBuilder
             && c.Environment.Keys.FirstOrDefault(k => k.Equals(ForcedImportVariable, StringComparison.OrdinalIgnoreCase)) is { } forced)
             throw new StartRefused($"environment variable {forced}: conflicts with workaround intel-z7 — sbx forces its own MSBuild import, and MSBuild takes only one");
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var aliases = new Dictionary<string, AliasPath>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in c.Environment)
         {
+            if (value is EnvValue.Alias a)
+            {
+                aliases[name] = a.Path;
+                log.LogInformation("environment variable {Name} from {Source}", name, "config alias");
+                continue;
+            }
             values[name] = value switch
             {
                 EnvValue.Literal l => l.Value,
@@ -56,7 +63,7 @@ public static class EnvironmentBuilder
                 _ => "config string",
             });
         }
-        return new ResolvedEnvironment(values, c.Workarounds);
+        return new ResolvedEnvironment(values, c.Workarounds, aliases);
     }
 
     /// <summary>
@@ -73,6 +80,7 @@ public static class EnvironmentBuilder
         ShellKind shell, string shellExecutable, InstallLayout install, ushort? proxyPort, string sandboxName, string? claudeSettings,
         string? launchCommand, IReadOnlyDictionary<string, string> logon)
     {
+        if (env.Aliases.Count > 0) throw new InvalidOperationException("alias values not expanded: call ResolvedEnvironment.ForSession first");
         var e = new Dictionary<string, string>(logon, StringComparer.OrdinalIgnoreCase);
 
         e["USERPROFILE"] = p.Root;

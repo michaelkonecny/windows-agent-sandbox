@@ -29,7 +29,7 @@ public sealed class ClaudeSettingsTests : IDisposable
 
     public void Dispose() => TempTree.Delete(root);
 
-    string? Write() => ClaudeSettings.Write(profile, warnings.Add);
+    string? Write() => ClaudeSettings.Write(profile, profile.ClaudeConfig, warnings.Add);
 
     /// <summary>The written file's <c>statusLine</c>, after checking it's the file's only key.</summary>
     JsonNode StatusLine()
@@ -127,6 +127,21 @@ public sealed class ClaudeSettingsTests : IDisposable
         Assert.Equal(content, File.ReadAllText(hostSettings));
         Assert.Equal(before, File.GetLastWriteTimeUtc(hostSettings));
         Assert.Equal(["settings.json"], Directory.GetFileSystemEntries(host).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void TheUsersStatusLineIsReadFromTheGivenClaudeFolderThroughAHardlink()
+    {
+        string host = Path.Combine(root, "host-settings.json");
+        File.WriteAllText(host, """{ "statusLine": { "type": "command", "command": "echo SESSION" } }""");
+        byte[] before = File.ReadAllBytes(host);
+        string sessionClaude = Directory.CreateDirectory(Path.Combine(profile.Root, "s", "abc", "claude")).FullName;
+        FileLinks.CreateHardLink(Path.Combine(sessionClaude, "settings.json"), host);
+
+        Assert.NotNull(ClaudeSettings.Write(profile, sessionClaude, warnings.Add));
+
+        Assert.Equal(Wrapped("echo SESSION"), StatusLine()["command"]!.GetValue<string>());
+        Assert.Equal(before, File.ReadAllBytes(host));
     }
 
     [Fact]

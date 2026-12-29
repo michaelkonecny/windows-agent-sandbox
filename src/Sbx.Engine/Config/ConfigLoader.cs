@@ -5,8 +5,6 @@ namespace Sbx.Engine;
 /// <summary>Loads, validates and resolves a sandbox's config file; scaffolds a new one.</summary>
 public static class ConfigLoader
 {
-    public const string ProfilePrefix = "@profile/";
-
     /// <summary>Throws <see cref="ConfigException"/> naming the key or mount.</summary>
     public static LoadResult Load(SandboxRef sandbox) =>
         Load(sandbox, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -36,7 +34,7 @@ public static class ConfigLoader
 
         var mounts = new List<Mount>();
         var sources = new HashSet<string>(Paths.Comparer);
-        var targets = new HashSet<string>(Paths.Comparer);
+        var targets = new HashSet<AliasPath>(new AliasPathComparer());
         if (root["mounts"] is { } mountsNode)
         {
             if (mountsNode is not JsonArray array) throw new ConfigException(Where("`mounts` must be a list"));
@@ -50,20 +48,21 @@ public static class ConfigLoader
                     throw new ConfigException(Where($"mount '{rawSource}': mode '{modeText}' is not `ro` or `rw`"));
                 if (!sources.Add(source)) throw new ConfigException(Where($"duplicate mount source {source}"));
 
-                string? profileTarget = null;
+                AliasPath? aliasTarget = null;
                 if (String(m, "target", Where) is { } target)
                 {
-                    if (!target.StartsWith(ProfilePrefix, StringComparison.Ordinal))
-                        warnings.Add($"mount '{rawSource}': target '{target}' ignored — only `{ProfilePrefix}<path>` is supported; mounted at its real path");
+                    if (!AliasPath.HasPrefix(target))
+                        warnings.Add($"mount '{rawSource}': target '{target}' ignored — only `@profile/<path>` or `@session/<path>` is supported; mounted at its real path");
                     else
                     {
-                        profileTarget = ProfileRelative(target, rawSource, Where);
-                        if (!targets.Add(profileTarget)) throw new ConfigException(Where($"duplicate mount target {target}"));
+                        try { aliasTarget = AliasPath.Parse(target, rootAllowed: false)!; }
+                        catch (FormatException e) { throw new ConfigException(Where($"mount '{rawSource}': target '{target}' {e.Message}")); }
+                        if (!targets.Add(aliasTarget)) throw new ConfigException(Where($"duplicate mount target {target}"));
                     }
                 }
                 if (!File.Exists(source) && !Directory.Exists(source))
                     throw new ConfigException($"mount '{rawSource}': source does not exist: {source}");
-                mounts.Add(new Mount(source, mode, profileTarget));
+                mounts.Add(new Mount(source, mode, aliasTarget));
             }
         }
 
@@ -83,7 +82,12 @@ public static class ConfigLoader
             {
                 var value = ConfigJson.ParseEnvValue(node)
                     ?? throw new ConfigException(Where($"environment variable {name}: value must be a string, {{ \"file\": \"<path>\" }} or {{ \"env\": \"<NAME>\" }}"));
-                environment[name] = value is EnvValue.File f ? new EnvValue.File(Paths.Resolve(f.Path, project, home)) : value;
+                environment[name] = value switch
+                {
+                    EnvValue.File f => new EnvValue.File(Paths.Resolve(f.Path, project, home)),
+                    EnvValue.Literal l => AliasValue(name, l.Value, Where) is { } alias ? new EnvValue.Alias(alias) : l,
+                    _ => value,
+                };
             }
         }
 
@@ -108,15 +112,16 @@ public static class ConfigLoader
         return new LoadResult(config, warnings);
     }
 
-    /// <summary><c>@profile/a/b</c> → <c>a\b</c>; refuses <c>..</c> and empty paths.</summary>
-    static string ProfileRelative(string target, string rawSource, Func<string, string> where)
+    /// <summary>The alias a string value names, or null when it names none; refuses <c>..</c>, <c>;</c> and paths outside the alias.</summary>
+    static AliasPath? AliasValue(string name, string value, Func<string, string> where)
     {
-        string rest = target[ProfilePrefix.Length..];
-        var parts = rest.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Contains("..")) throw new ConfigException(where($"mount '{rawSource}': target '{target}' must not contain `..`"));
-        if (parts.Length == 0 || parts.Any(p => p == ".") || Path.IsPathRooted(rest))
-            throw new ConfigException(where($"mount '{rawSource}': target '{target}' must name a path inside the profile"));
-        return string.Join(Path.DirectorySeparatorChar, parts);
+        try
+        {
+            var alias = AliasPath.Parse(value, rootAllowed: true);
+            if (alias is not null && value.Contains(';')) throw new FormatException("must not contain `;` — lists aren't split");
+            return alias;
+        }
+        catch (FormatException e) { throw new ConfigException(where($"environment variable {name}: '{value}' {e.Message}")); }
     }
 
     static string? String(JsonObject o, string key, Func<string, string> where)

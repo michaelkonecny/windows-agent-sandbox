@@ -106,29 +106,44 @@ public sealed class SandboxEngine : IEngine
 
             handle = sessions.Register(entry.Id, port);
             profiles.Touch(entry.Id);
-
-            string? claudeSettings = ClaudeSettings.Write(entry.Profile, w => slog.LogWarning("{Warning}", w));   // cosmetic; never blocks a session
-            string? launchCommand = LaunchCommandFor(plan, slog);
-            var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null,
-                launchCommand);
-            string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
-            var env = EnvironmentBuilder.Build(plan.Environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
-                host.Install, port, name, claudeSettings, launchCommand, host.LogonEnvironment());
-            spec = spec with { Environment = env };
-            slog.LogInformation("container: {Ro} ro, {Rw} rw, {Denied} denied, proxy port {Port}; variables {Names}",
-                spec.ReadOnly.Count, spec.ReadWrite.Count, spec.Denied.Count, port?.ToString() ?? "none", string.Join(", ", env.Keys.Order()));
-
-            using var stopSignal = new ManualResetEvent(false);
-            using var onCancel = stop.Register(() => stopSignal.Set());
-            var onStopEvent = ThreadPool.RegisterWaitForSingleObject(handle.StopRequested, (_, _) => stopSignal.Set(), null, Timeout.Infinite, true);
+            string sessionId = handle.SessionId;
             try
             {
-                int code = SessionRunner.Run(host.Launcher, spec, ShellCatalog.Attach(plan.Config.Shell), stopSignal,
-                    pid => { handle.SetContainerPid(pid); slog.LogInformation("container started, pid {Pid}", pid); }, host.Console);
-                slog.LogInformation("shell exited with {Code}", code);
-                return code;
+                string sessionFolder = profiles.CreateSessionFolder(entry, sessionId, plan.Config.Mounts);
+                foreach (string left in profiles.PruneSessionFolders(entry, id => id == sessionId || sessions.Live(entry.Id).Any(x => x.SessionId == id)))
+                    slog.LogWarning("old session folder not fully deleted: {Path}", left);
+                var environment = plan.Environment.ForSession(entry.Profile.Root, sessionFolder);
+
+                string claudeConfig = environment.Values.GetValueOrDefault("CLAUDE_CONFIG_DIR") ?? entry.Profile.ClaudeConfig;
+                string? claudeSettings = ClaudeSettings.Write(entry.Profile, claudeConfig, w => slog.LogWarning("{Warning}", w));   // cosmetic; never blocks a session
+                string? launchCommand = LaunchCommandFor(plan, slog);
+                var spec = ContainerSpecBuilder.Build(plan.Config, entry.Profile, host.Install, plan.ShellExecutable, port, claudeSettings is not null,
+                    launchCommand);
+                string name = SandboxNames.Of(entry.Ref, profiles.All().Select(e => e.Ref));
+                var env = EnvironmentBuilder.Build(environment, entry.Profile, spec, plan.Config.Shell, plan.ShellExecutable,
+                    host.Install, port, name, claudeSettings, launchCommand, host.LogonEnvironment());
+                spec = spec with { Environment = env };
+                slog.LogInformation("container: {Ro} ro, {Rw} rw, {Denied} denied, proxy port {Port}; variables {Names}",
+                    spec.ReadOnly.Count, spec.ReadWrite.Count, spec.Denied.Count, port?.ToString() ?? "none", string.Join(", ", env.Keys.Order()));
+
+                using var stopSignal = new ManualResetEvent(false);
+                using var onCancel = stop.Register(() => stopSignal.Set());
+                var onStopEvent = ThreadPool.RegisterWaitForSingleObject(handle.StopRequested, (_, _) => stopSignal.Set(), null, Timeout.Infinite, true);
+                try
+                {
+                    int code = SessionRunner.Run(host.Launcher, spec, ShellCatalog.Attach(plan.Config.Shell), stopSignal,
+                        pid => { handle.SetContainerPid(pid); slog.LogInformation("container started, pid {Pid}", pid); }, host.Console);
+                    slog.LogInformation("shell exited with {Code}", code);
+                    return code;
+                }
+                finally { onStopEvent.Unregister(null); }
             }
-            finally { onStopEvent.Unregister(null); }
+            finally
+            {
+                // the container is gone by now: SessionRunner.Run returns only after it exits or is killed
+                foreach (string left in profiles.DeleteSessionFolder(entry, sessionId))
+                    slog.LogWarning("session folder not fully deleted: {Path} — the next start retries", left);
+            }
         }
         catch (SbxException e) when (e is not SessionFailed)
         {

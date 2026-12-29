@@ -9,6 +9,12 @@ public sealed record ProfilePaths(string Root, string AppData, string LocalAppDa
         return new ProfilePaths(root, Path.Combine(root, "AppData", "Roaming"), local, Path.Combine(local, "Temp"), Path.Combine(root, ".claude"));
     }
 
+    /// <summary>Parent of the session folders (spec, Session folder).</summary>
+    public string Sessions => Path.Combine(Root, "s");
+
+    /// <summary>The folder <c>@session</c> names for one session.</summary>
+    public string SessionFolder(string sessionId) => Path.Combine(Sessions, sessionId);
+
     /// <summary>Every folder a new profile gets.</summary>
     public IReadOnlyList<string> StandardFolders =>
     [

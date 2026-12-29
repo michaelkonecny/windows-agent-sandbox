@@ -82,7 +82,7 @@ public sealed class ConfigLoaderTests : IDisposable
             [
                 new Mount(project, MountMode.ReadWrite, null),
                 new Mount(Path.Combine(home, "tools"), MountMode.ReadOnly, null),
-                new Mount(Path.Combine(home, ".ssh"), MountMode.ReadOnly, ".ssh"),
+                new Mount(Path.Combine(home, ".ssh"), MountMode.ReadOnly, AliasPath.InProfile(".ssh")),
             ],
             config.Mounts);
         Assert.Equal(ShellKind.Pwsh, config.Shell);
@@ -146,23 +146,54 @@ public sealed class ConfigLoaderTests : IDisposable
         Assert.Contains("@profile/.SSH", e.Message);
     }
 
-    [Fact]
-    public void TargetOutsideProfileWarnsAndKeepsTheMountAtItsRealPath()
+    [Theory]
+    [InlineData("C:/somewhere")]
+    [InlineData("@sessionx/a")]
+    [InlineData("@session")]
+    public void TargetUnderNeitherAliasWarnsAndKeepsTheMountAtItsRealPath(string target)
     {
-        WriteConfig("""{ "mounts": [ { "source": ".", "target": "C:/somewhere" } ] }""");
+        WriteConfig($$"""{ "mounts": [ { "source": ".", "target": "{{target}}" } ] }""");
 
         var (config, warnings) = Load();
 
         Assert.Equal([new Mount(project, MountMode.ReadOnly, null)], config.Mounts);
         var warning = Assert.Single(warnings);
-        Assert.Contains("C:/somewhere", warning);
+        Assert.Contains(target, warning);
         Assert.DoesNotContain('\n', warning);
+    }
+
+    [Fact]
+    public void SessionTargetIsRelativeToTheSessionFolderAndCoexistsWithTheSameProfileTarget()
+    {
+        Directory.CreateDirectory(Path.Combine(home, "a"));
+        Directory.CreateDirectory(Path.Combine(home, "b"));
+        WriteConfig("""
+            { "mounts": [ { "source": "~/a", "target": "@session/a/b" }, { "source": "~/b", "target": "@profile/a/b" } ] }
+            """);
+
+        var (config, warnings) = Load();
+
+        Assert.Empty(warnings);
+        Assert.Equal(AliasPath.InSession(@"a\b"), config.Mounts[0].Target);
+        Assert.Equal(AliasPath.InProfile(@"a\b"), config.Mounts[1].Target);
+    }
+
+    [Theory]
+    [InlineData("@session/")]
+    [InlineData("@session//")]
+    [InlineData("@profile/")]
+    public void TargetNamingNoPathIsRejected(string target)
+    {
+        WriteConfig($$"""{ "mounts": [ { "source": ".", "target": "{{target}}" } ] }""");
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains(target, e.Message);
     }
 
     [Theory]
     [InlineData("@profile/../escape")]
     [InlineData("@profile/a/../../b")]
     [InlineData("@profile/..")]
+    [InlineData("@session/../escape")]
     public void TargetContainingDotDotIsRejected(string target)
     {
         WriteConfig($$"""{ "mounts": [ { "source": ".", "target": "{{target}}" } ] }""");
@@ -179,6 +210,38 @@ public sealed class ConfigLoaderTests : IDisposable
     public void EnvironmentValueOfAnyOtherShapeIsRejectedNamingTheVariable(string value)
     {
         WriteConfig($$"""{ "environment": { "MY_VAR": {{value}} } }""");
+        var e = Assert.Throws<ConfigException>(() => Load());
+        Assert.Contains("MY_VAR", e.Message);
+    }
+
+    [Theory]
+    [InlineData("@profile", SandboxAlias.Profile, "")]
+    [InlineData("@session", SandboxAlias.Session, "")]
+    [InlineData("@session/claude", SandboxAlias.Session, "claude")]
+    [InlineData("@profile/x/y", SandboxAlias.Profile, @"x\y")]
+    public void EnvironmentStringNamingAnAliasParsesToItsPath(string value, SandboxAlias alias, string relative)
+    {
+        WriteConfig($$"""{ "environment": { "MY_VAR": {{System.Text.Json.JsonSerializer.Serialize(value)}} } }""");
+        Assert.Equal(new EnvValue.Alias(new AliasPath(alias, relative)), Load().Config.Environment["MY_VAR"]);
+    }
+
+    [Theory]
+    [InlineData("x@session/a")]
+    [InlineData("@sessionx")]
+    [InlineData(@"@session\a")]
+    public void EnvironmentStringNotStartingWithAnAliasStaysAsWritten(string value)
+    {
+        WriteConfig($$"""{ "environment": { "MY_VAR": {{System.Text.Json.JsonSerializer.Serialize(value)}} } }""");
+        Assert.Equal(new EnvValue.Literal(value), Load().Config.Environment["MY_VAR"]);
+    }
+
+    [Theory]
+    [InlineData("@session/../x")]
+    [InlineData("@session/a;@session/b")]
+    [InlineData("@profile/C:/x")]
+    public void EnvironmentAliasWithDotDotSemicolonOrRootIsRejectedNamingTheVariable(string value)
+    {
+        WriteConfig($$"""{ "environment": { "MY_VAR": {{System.Text.Json.JsonSerializer.Serialize(value)}} } }""");
         var e = Assert.Throws<ConfigException>(() => Load());
         Assert.Contains("MY_VAR", e.Message);
     }

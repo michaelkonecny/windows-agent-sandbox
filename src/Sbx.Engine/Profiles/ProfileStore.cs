@@ -78,14 +78,44 @@ public sealed class ProfileStore(DataFolder data)
     }
 
     /// <summary>(Re)creates each <c>@profile/</c> link: a junction for a folder, a hardlink for a file. Correct links are left alone.</summary>
-    public void EnsureLinks(SandboxEntry e, IEnumerable<Mount> mounts)
+    public void EnsureLinks(SandboxEntry e, IEnumerable<Mount> mounts) => EnsureLinks(e.Profile, SandboxAlias.Profile, e.Profile.Root, mounts);
+
+    /// <summary>Creates the session's folder with its <c>@session/</c> links (spec, Session folder); returns the folder.</summary>
+    public string CreateSessionFolder(SandboxEntry e, string sessionId, IEnumerable<Mount> mounts)
     {
-        foreach (var m in mounts.Where(m => m.ProfileTarget is not null))
+        string folder = e.Profile.SessionFolder(sessionId);
+        Directory.CreateDirectory(folder);
+        EnsureLinks(e.Profile, SandboxAlias.Session, folder, mounts);
+        return folder;
+    }
+
+    /// <summary>Deletes the session's folder without following links; returns what couldn't be deleted.</summary>
+    public IReadOnlyList<string> DeleteSessionFolder(SandboxEntry e, string sessionId)
+    {
+        string folder = e.Profile.SessionFolder(sessionId);
+        var failed = new List<string>();
+        if (Directory.Exists(folder)) DeleteTree(folder, failed);
+        return failed;
+    }
+
+    /// <summary>Deletes the session folders whose session <paramref name="isLive"/> denies, asked per folder at delete time; returns what couldn't be deleted.</summary>
+    public IReadOnlyList<string> PruneSessionFolders(SandboxEntry e, Func<string, bool> isLive)
+    {
+        var failed = new List<string>();
+        if (!Directory.Exists(e.Profile.Sessions)) return failed;
+        foreach (string folder in Directory.EnumerateDirectories(e.Profile.Sessions))
+            if (!isLive(Path.GetFileName(folder))) DeleteTree(folder, failed);
+        return failed;
+    }
+
+    static void EnsureLinks(ProfilePaths profile, SandboxAlias alias, string root, IEnumerable<Mount> mounts)
+    {
+        foreach (var m in mounts.Where(m => m.Target?.Alias == alias))
         {
-            string link = Path.Combine(e.Profile.Root, m.ProfileTarget!);
+            string link = Path.Combine(root, m.Target!.Relative);
             Directory.CreateDirectory(Path.GetDirectoryName(link)!);
             if (Directory.Exists(m.Source)) EnsureJunction(link, m.Source);
-            else EnsureHardlink(link, m.Source, e.Profile.Root);
+            else EnsureHardlink(link, m.Source, profile.Root);
         }
     }
 

@@ -116,7 +116,7 @@ public sealed class ProfileStoreTests : IDisposable
         File.WriteAllText(Path.Combine(ssh, "id"), "key");
         string tool = Path.Combine(root, "host", "tool.json");
         File.WriteAllText(tool, "v1");
-        Mount[] mounts = [new(ssh, MountMode.ReadOnly, ".ssh"), new(tool, MountMode.ReadOnly, @"cfg\tool.json")];
+        Mount[] mounts = [new(ssh, MountMode.ReadOnly, AliasPath.InProfile(".ssh")), new(tool, MountMode.ReadOnly, AliasPath.InProfile(@"cfg\tool.json"))];
 
         store.EnsureLinks(entry, mounts);
 
@@ -148,7 +148,7 @@ public sealed class ProfileStoreTests : IDisposable
         Directory.CreateDirectory(link);
         File.WriteAllText(Path.Combine(link, "fake"), "x");
 
-        store.EnsureLinks(entry, [new Mount(ssh, MountMode.ReadOnly, ".ssh")]);
+        store.EnsureLinks(entry, [new Mount(ssh, MountMode.ReadOnly, AliasPath.InProfile(".ssh"))]);
 
         Assert.Equal(ssh, ReparsePoints.JunctionTarget(link));
     }
@@ -166,7 +166,7 @@ public sealed class ProfileStoreTests : IDisposable
         {
             File.WriteAllText(source, "x");
             var entry = store.Ensure(sandbox);
-            var e = Assert.Throws<ProfileException>(() => store.EnsureLinks(entry, [new Mount(source, MountMode.ReadOnly, "tool.json")]));
+            var e = Assert.Throws<ProfileException>(() => store.EnsureLinks(entry, [new Mount(source, MountMode.ReadOnly, AliasPath.InProfile("tool.json"))]));
             Assert.Contains(source, e.Message);
         }
         catch (UnauthorizedAccessException) { Assert.Skip("second volume not writable"); }
@@ -182,7 +182,7 @@ public sealed class ProfileStoreTests : IDisposable
         File.WriteAllText(Path.Combine(ssh, "id"), "key");
         string tool = Path.Combine(root, "host", "tool.json");
         File.WriteAllText(tool, "v1");
-        store.EnsureLinks(entry, [new(ssh, MountMode.ReadOnly, ".ssh"), new(tool, MountMode.ReadOnly, "tool.json")]);
+        store.EnsureLinks(entry, [new(ssh, MountMode.ReadOnly, AliasPath.InProfile(".ssh")), new(tool, MountMode.ReadOnly, AliasPath.InProfile("tool.json"))]);
         string locked = Path.Combine(entry.Profile.LocalAppData, "locked.db");
         File.WriteAllText(locked, "data");
         File.WriteAllText(Path.Combine(entry.Profile.Temp, "ro.txt"), "ro");
@@ -215,9 +215,77 @@ public sealed class ProfileStoreTests : IDisposable
         var entry = store.Ensure(sandbox);
         string big = Directory.CreateDirectory(Path.Combine(root, "host", "big")).FullName;
         File.WriteAllBytes(Path.Combine(big, "blob"), new byte[100_000]);
-        store.EnsureLinks(entry, [new(big, MountMode.ReadOnly, "big")]);
+        store.EnsureLinks(entry, [new(big, MountMode.ReadOnly, AliasPath.InProfile("big"))]);
         File.WriteAllBytes(Path.Combine(entry.Profile.Temp, "a"), new byte[1234]);
 
         Assert.Equal(1234, store.Size(entry.Id));
+    }
+
+    [Fact]
+    [Trait("Category", "integration")]
+    public void SessionFolderGetsItsSessionLinksAndItsDeleteLeavesLinkTargetsIntact()
+    {
+        var entry = store.Ensure(sandbox);
+        string cfg = Directory.CreateDirectory(Path.Combine(root, "host", "cfg")).FullName;
+        File.WriteAllText(Path.Combine(cfg, "id"), "key");
+        string settings = Path.Combine(root, "host", "settings.json");
+        File.WriteAllText(settings, "v1");
+        string shared = Directory.CreateDirectory(Path.Combine(root, "host", "shared")).FullName;
+        Mount[] mounts =
+        [
+            new(cfg, MountMode.ReadOnly, AliasPath.InSession("cfg")),
+            new(settings, MountMode.ReadOnly, AliasPath.InSession(@"claude\settings.json")),
+            new(shared, MountMode.ReadOnly, AliasPath.InProfile("shared")),
+        ];
+
+        string folder = store.CreateSessionFolder(entry, "abc123", mounts);
+
+        Assert.Equal(Path.Combine(entry.Profile.Root, "s", "abc123"), folder);
+        Assert.Equal(cfg, ReparsePoints.JunctionTarget(Path.Combine(folder, "cfg")));
+        Assert.Equal(FileLinks.Identity(settings), FileLinks.Identity(Path.Combine(folder, "claude", "settings.json")));
+        Assert.False(Path.Exists(Path.Combine(entry.Profile.Root, "shared")));
+
+        Assert.Empty(store.DeleteSessionFolder(entry, "abc123"));
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal("key", File.ReadAllText(Path.Combine(cfg, "id")));
+        Assert.Equal("v1", File.ReadAllText(settings));
+    }
+
+    [Fact]
+    [Trait("Category", "integration")]
+    public void ALockedFileKeepsTheSessionFolderAndALaterPruneRemovesIt()
+    {
+        var entry = store.Ensure(sandbox);
+        string folder = store.CreateSessionFolder(entry, "abc123", []);
+        string locked = Path.Combine(folder, "locked.db");
+        File.WriteAllText(locked, "data");
+
+        IReadOnlyList<string> failed;
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            failed = store.DeleteSessionFolder(entry, "abc123");
+
+        Assert.Contains(locked, failed);
+        Assert.True(Directory.Exists(folder));
+
+        Assert.Empty(store.PruneSessionFolders(entry, _ => false));
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    [Trait("Category", "integration")]
+    public void PruneDeletesOnlyThisSandboxsFoldersOfSessionsNotLive()
+    {
+        var entry = store.Ensure(sandbox);
+        var other = store.Ensure(new SandboxRef(Directory.CreateDirectory(Path.Combine(root, "other")).FullName, null));
+        string dead = store.CreateSessionFolder(entry, "dead1", []);
+        string live = store.CreateSessionFolder(entry, "live1", []);
+        string otherDead = store.CreateSessionFolder(other, "dead2", []);
+
+        Assert.Empty(store.PruneSessionFolders(entry, id => id == "live1"));
+
+        Assert.False(Directory.Exists(dead));
+        Assert.True(Directory.Exists(live));
+        Assert.True(Directory.Exists(otherDead));
     }
 }

@@ -139,8 +139,10 @@ public sealed class SandboxSettingsTests : TuiTest
 
     [Theory]
     [InlineData("missing", "", "! Source not found")]
-    [InlineData("here", "~/x", "! Target must start with @profile/")]
+    [InlineData("here", "~/x", "! Target must start with @profile/ or @session/")]
+    [InlineData("here", "@sessionx/a", "! Target must start with @profile/ or @session/")]
     [InlineData("here", "@profile/../x", "! Target must not contain ..")]
+    [InlineData("here", "@session/../x", "! Target must not contain ..")]
     [InlineData(".", "", "! Already mounted")]
     public void T32_AddMountRefusesWithTheReason(string source, string target, string reason)
     {
@@ -181,6 +183,22 @@ public sealed class SandboxSettingsTests : TuiTest
         var screen = tui.Screen;
         Assert.DoesNotContain("Enter to add", screen);   // the dialog closed
         Assert.Matches(@"other\s+rw\s+@profile/other", LineWith(screen, "@profile/other"));
+    }
+
+    [Fact]
+    public void T32_AddMountAcceptsASessionTarget()
+    {
+        var tui = Open();
+        Directory.CreateDirectory(Path.Combine(project, "cfg"));
+        tui.Press(Key.CursorDown, Key.CursorDown, Key.CursorDown, Key.A);   // the "." mount
+        tui.Type("cfg");
+        tui.Press(Key.Tab, Key.Tab);
+        tui.Type("@session/cfg");
+        tui.Press(Key.Enter);
+
+        var screen = tui.Screen;
+        Assert.DoesNotContain("Enter to add", screen);   // the dialog closed
+        Assert.Matches(@"cfg\s+ro\s+@session/cfg", LineWith(screen, "@session/cfg"));
     }
 
     [Theory]

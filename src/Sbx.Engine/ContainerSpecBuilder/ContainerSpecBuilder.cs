@@ -31,7 +31,7 @@ public static class ContainerSpecBuilder
         var readOnly = new List<string>();
         foreach (var m in c.Mounts)
         {
-            if (m.ProfileTarget is not null && isFile(m.Source)) continue;   // hardlinked into the profile: no grant of its own
+            if (m.Target is not null && isFile(m.Source)) continue;   // hardlinked into the profile or session folder: no grant of its own
             (m.Mode == MountMode.ReadWrite ? readWrite : readOnly).Add(m.Source);
         }
         readWrite.Add(p.Root);

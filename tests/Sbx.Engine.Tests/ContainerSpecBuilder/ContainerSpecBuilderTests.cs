@@ -34,8 +34,8 @@ public class ContainerSpecBuilderTests
         var spec = Build(Config(NetworkPreset.None,
             new Mount(Project, MountMode.ReadWrite, null),
             new Mount(@"C:\Users\u\code\other", MountMode.ReadOnly, null),
-            new Mount(@"C:\Users\u\.ssh", MountMode.ReadOnly, ".ssh"),
-            new Mount(@"C:\Users\u\tool.json", MountMode.ReadWrite, "tool.json"),
+            new Mount(@"C:\Users\u\.ssh", MountMode.ReadOnly, AliasPath.InProfile(".ssh")),
+            new Mount(@"C:\Users\u\tool.json", MountMode.ReadWrite, AliasPath.InProfile("tool.json")),
             new Mount(@"C:\Users\u\notes.txt", MountMode.ReadOnly, null)));
 
         Assert.Equal([Project, Profile.Root], spec.ReadWrite);

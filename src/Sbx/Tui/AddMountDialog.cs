@@ -6,7 +6,7 @@ using Terminal.Gui.Views;
 namespace Sbx;
 
 /// <summary>
-/// Add mount (TUI spec): source, mode, optional <c>@profile/</c> target. Refuses — with the reason in the dialog — a source
+/// Add mount (TUI spec): source, mode, optional <c>@profile/</c> or <c>@session/</c> target. Refuses — with the reason in the dialog — a source
 /// that doesn't exist, a bad target, or a source or target already in the list.
 /// </summary>
 internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyList<ConfigMount> existing, Action<ConfigMount> added) : TuiOverlay(tui)
@@ -75,7 +75,7 @@ internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyLis
         if (full is null || (!Directory.Exists(full) && !File.Exists(full))) return $"! Source not found: {s}";
         if (t.Length > 0)
         {
-            if (!t.StartsWith("@profile/", StringComparison.Ordinal)) return "! Target must start with @profile/";
+            if (!AliasPath.HasPrefix(t)) return "! Target must start with @profile/ or @session/";
             if (t.Replace('\\', '/').Split('/').Contains("..")) return "! Target must not contain ..";
         }
         if (existing.Any(m => Resolve(m.Source) is { } other && Paths.Equal(other, full))) return $"! Already mounted: {s}";

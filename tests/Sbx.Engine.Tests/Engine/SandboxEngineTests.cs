@@ -176,6 +176,73 @@ public sealed class SandboxEngineTests : IDisposable
     }
 
     [Fact]
+    public void RunSessionMakesTheSessionFolderBeforeTheSpawnAndDeletesItAfterTheShellExits()
+    {
+        string hostSettings = Path.Combine(f.Root, "host-claude-settings.json");
+        File.WriteAllText(hostSettings, """{ "statusLine": { "type": "command", "command": "echo SESSION" } }""");
+        f.ReadyToStart($$"""
+            {
+              "mounts": [ { "source": ".", "mode": "rw" }, { "source": {{System.Text.Json.JsonSerializer.Serialize(hostSettings)}}, "target": "@session/claude/settings.json" } ],
+              "shell": "cmd",
+              "environment": { "CLAUDE_CONFIG_DIR": "@session/claude" }
+            }
+            """);
+        var plan = Engine.PrepareStart(f.Ref);
+        string? folder = null;
+        bool linkedAtSpawn = false;
+        f.Launcher.OnSpawn = () =>
+        {
+            folder = plan.Sandbox.Profile.SessionFolder(Engine.Status(f.Ref).Sessions.Single().SessionId);
+            linkedAtSpawn = File.Exists(Path.Combine(folder, "claude", "settings.json"));
+            Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
+        };
+
+        Engine.RunSession(plan, CancellationToken.None);
+
+        Assert.True(linkedAtSpawn);
+        Assert.Equal(Path.Combine(folder!, "claude"), f.Launcher.Spec!.Environment["CLAUDE_CONFIG_DIR"]);
+        Assert.Contains("echo SESSION", File.ReadAllText(Path.Combine(plan.Sandbox.Profile.LocalAppData, "sbx", "claude-settings.json")));
+        Assert.False(Directory.Exists(folder));
+        Assert.True(File.Exists(hostSettings));
+    }
+
+    [Fact]
+    public void RunSessionDeletesTheSessionFolderWhenStopped()
+    {
+        f.ReadyToStart();
+        var plan = Engine.PrepareStart(f.Ref);
+        using var cts = new CancellationTokenSource();
+        string? folder = null;
+        f.Launcher.OnSpawn = () =>
+        {
+            folder = plan.Sandbox.Profile.SessionFolder(Engine.Status(f.Ref).Sessions.Single().SessionId);
+            cts.CancelAfter(20);
+        };
+
+        Engine.RunSession(plan, cts.Token);
+
+        Assert.True(f.Launcher.Process.Killed);
+        Assert.NotNull(folder);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void RunSessionPrunesFoldersOfDeadSessionsAndKeepsALiveSessionsFolder()
+    {
+        f.ReadyToStart();
+        var plan = Engine.PrepareStart(f.Ref);
+        var (_, liveId) = f.FakeLiveSession(plan.Sandbox.Id);
+        string live = Directory.CreateDirectory(plan.Sandbox.Profile.SessionFolder(liveId)).FullName;
+        string dead = Directory.CreateDirectory(plan.Sandbox.Profile.SessionFolder("deadbeef0000")).FullName;
+        f.Launcher.OnSpawn = () => Task.Delay(20).ContinueWith(_ => f.Launcher.Process.Exit(0));
+
+        Engine.RunSession(plan, CancellationToken.None);
+
+        Assert.False(Directory.Exists(dead));
+        Assert.True(Directory.Exists(live));
+    }
+
+    [Fact]
     public void RunSessionWithoutAClaudeSettingsFileLeavesOutTheVariableAndTheMacroAndStillRuns()
     {
         f.ReadyToStart("""{ "mounts": [ { "source": ".", "mode": "rw" } ], "shell": "cmd" }""");
