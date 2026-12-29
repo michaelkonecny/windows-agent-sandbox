@@ -25,9 +25,9 @@ Three ways, best first:
 
 4. `sbx start`, then run `claude`.
 
-sbx points Claude Code's config folder into the sandbox profile, so its settings, history and sessions stay per sandbox.
+sbx points Claude Code's config folder into the sandbox profile, so its settings, history and sessions stay per sandbox. For a config folder per session, set `"CLAUDE_CONFIG_DIR": "@session/claude"` in `environment` (see [configuration](configuration.md), Sandbox folders). It starts empty every session — no history, `claude --resume` or onboarding state carried over. A `settings.json` for it can come in as a mount with `"target": "@session/claude/settings.json"`.
 
-Claude Code's status line ends with `[sbx:<sandbox name>]`. Each shell's `claude` passes a settings file sbx writes at each start (`claude --settings`), so sbx never changes your Claude Code settings. The status line you set in Claude Code's user settings keeps running; the tag goes at the end of its last line. A project's own status line (in its `.claude/settings.json` or `.claude/settings.local.json`) doesn't show in a sandbox. Starting Claude Code by full path, from a cmd batch file or from another program skips sbx's `claude`, so the tag is missing.
+Claude Code's status line ends with `[sbx:<sandbox name>]`. Each shell's `claude` passes a settings file sbx writes at each start (`claude --settings`), so sbx never changes your Claude Code settings. The status line you set in Claude Code's user settings (`settings.json` in the session's `CLAUDE_CONFIG_DIR`) keeps running; the tag goes at the end of its last line. A project's own status line (in its `.claude/settings.json` or `.claude/settings.local.json`) doesn't show in a sandbox. Starting Claude Code by full path, from a cmd batch file or from another program skips sbx's `claude`, so the tag is missing.
 
 Don't mount your host `~/.claude` — hooks and settings there run commands outside the sandbox.
 

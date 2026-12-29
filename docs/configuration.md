@@ -51,19 +51,31 @@ Every path in the config may use:
 
 Use forward slashes; backslashes work too but must be doubled in JSON (`"D:\\data"`).
 
+### Sandbox folders
+
+Mount targets and `environment` values may name a folder inside the sandbox:
+
+| path form | means |
+| --- | --- |
+| `@profile/...` | in the sandbox profile — the sandbox's home folder, shared by all its sessions and kept between them (see What else the sandbox gets) |
+| `@session/...` | in the session folder — a folder in the sandbox profile that belongs to one session and is deleted when that session ends |
+
+Use `@session` for state sessions must not share, e.g. a separate Claude Code config per session: `"CLAUDE_CONFIG_DIR": "@session/claude"`.
+
 ## `mounts`
 
 Role: the host files and folders the sandbox may use, beyond its defaults.
 
 - `source` — host file or folder. Required. The sandbox sees it at the same path as the host.
 - `mode` — `ro` (read-only) or `rw` (read-write). Default `ro`.
-- `target` — optional, only `@profile/<path>`: also make the source appear at that path inside the sandbox profile (the sandbox's home folder, see Sandbox profile below). For logins and settings tools look for in your home folder, e.g. `~/.ssh`.
+- `target` — optional, only `@profile/<path>` or `@session/<path>` (see Sandbox folders): also make the source appear at that path. `@profile` for logins and settings tools look for in your home folder, e.g. `~/.ssh`; `@session` for files one session's own folder needs, e.g. `@session/claude/settings.json`.
 
 Notes:
 - Every source must exist, or `sbx start` refuses, naming the mount.
 - Mount the project folder (`.`) yourself — `sbx init` does; without it the sandbox can't see your project.
 - Duplicate sources or targets, and targets containing `..`, are rejected.
-- A `target` not starting with `@profile/` is ignored with a warning; the mount still works at its real path.
+- A `target` not starting with `@profile/` or `@session/` is ignored with a warning; the mount still works at its real path.
+- A `@session` target is linked anew in each session's folder. Ending the session removes the link, never your host file or folder.
 - A file `target` is a hardlink (a second name for the same file). It works only when the file is on the same drive as the sandbox profile (`%LOCALAPPDATA%`). A tool that saves by writing a new file and renaming it over the old one breaks the link: the sandbox gets its own copy, your host file stays unchanged. Claude Code saves this way — give its login as an env var instead (see [credentials](credentials.md)).
 - A tool installed in your profile (e.g. per-user Python) needs a `ro` mount of its folder to run in the sandbox. Tools under `C:\Program Files` work without one.
 
@@ -105,13 +117,15 @@ Details: [security](security.md).
 Role: env vars set in every session.
 
 Each value is one of:
-- a string — set as is: `"DOTNET_CLI_TELEMETRY_OPTOUT": "1"`.
+- a string — set as is: `"DOTNET_CLI_TELEMETRY_OPTOUT": "1"`. A string that starts with `@profile/` or `@session/` (or is just `@profile` or `@session`) becomes the full Windows path of that sandbox folder: `"CLAUDE_CONFIG_DIR": "@session/claude"` → `...\s\<session id>\claude` in the profile.
 - `{ "file": "<path>" }` — the content of a host file, trimmed. The file itself is never visible in the sandbox.
 - `{ "env": "<NAME>" }` — a host env var, read from the environment of `sbx start`.
 
 Notes:
 - Read at every start. A missing or empty source makes `sbx start` refuse, naming the variable.
 - Never put a token in as a string — the config file is readable inside the sandbox, and often committed. Use `file` or `env`.
+- A sandbox-folder string may not contain `..` or `;` — sbx doesn't split lists. sbx creates only the session folder itself; the tool creates its own folder under it.
+- A literal value starting with `@profile/` or `@session/` can't be set.
 
 ## `command`
 
@@ -171,9 +185,10 @@ Role: your own settings for every sandbox on this machine — one file, `setting
 
 Every session also gets, without any config:
 - Its sandbox profile, read-write — a folder sbx creates per sandbox, used as the sandbox's home folder (`USERPROFILE`, `HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP`). Tool settings, logins made inside the sandbox, `git config --global` and package caches land here. It persists across sessions, isn't shared with other sandboxes, and `sbx rm` deletes it.
+- Its session folder, read-write — `s\<session id>\` in the profile, what `@session` names. Deleted when the session ends; one left behind by a killed `sbx start` goes at the sandbox's next start.
 - Read-only `C:\Windows`, `C:\Program Files`, `C:\Program Files (x86)` and sbx's install folder.
 - Your user and system env vars as a fresh Windows logon would get them — not variables set only in the terminal you ran `sbx start` from.
-- For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile), `CLAUDE_CODE_GIT_BASH_PATH`, and `SBX_CLAUDE_SETTINGS` — the file `claude` gets with `--settings` (see [credentials](credentials.md)).
+- For Claude Code: `CLAUDE_CONFIG_DIR` (inside the profile; your `environment` can set another, e.g. `@session/claude`), `CLAUDE_CODE_GIT_BASH_PATH`, and `SBX_CLAUDE_SETTINGS` — the file `claude` gets with `--settings` (see [credentials](credentials.md)).
 - A `claude` command that adds `--settings "$SBX_CLAUDE_SETTINGS"` to Claude Code's arguments, for the sandbox's status line: a script first on `PATH` in git-bash, a function in powershell and pwsh, a `doskey` macro in cmd.
 - `SBX_SANDBOX` — the sandbox name (as the [TUI](tui.md) shows it), for scripts and custom prompts (starship, oh-my-posh).
 - A prompt starting with `(sbx:<sandbox name>) ` in every shell.
