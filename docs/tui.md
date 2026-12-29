@@ -49,6 +49,7 @@ Shows the sandbox's folder, config path and profile size, its running sessions, 
 - Command — the launch command (see [configuration](configuration.md), `command`); type to edit, empty it to remove.
 - Mounts — `a` adds, Del removes, ←/→ switches `ro`/`rw`.
 - Environment — `a` adds, Del removes. Sources show as `file: <path>` or `env: <NAME>`, never their content.
+- Workarounds (experimental) — one row per workaround with its purpose, `[x]` when on; ←/→ or Space turns it on or off (see [configuration](configuration.md), `workarounds`).
 
 Ctrl+S saves to the config file; keys the TUI doesn't know are kept. Esc goes back, asking first when there are unsaved changes. Changes apply to sessions started after saving.
 
