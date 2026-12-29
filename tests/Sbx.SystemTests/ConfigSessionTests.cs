@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Sbx.SystemTests;
 
-/// <summary>S20–S26: what the config puts into the session — environment, profile folders, profile mounts.</summary>
+/// <summary>S20–S26, S94–S95: what the config puts into the session — environment, profile folders, profile and session mounts.</summary>
 public sealed class ConfigSessionTests(SystemSuite suite) : SystemTest(suite)
 {
     static readonly string[] ProfileVars = ["USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "TEMP"];
@@ -116,6 +116,50 @@ public sealed class ConfigSessionTests(SystemSuite suite) : SystemTest(suite)
             shell.Write("write", @"%USERPROFILE%\.ssh\new", "x"),
         ]).ExpectCode(0).Expect(("read", "OK"), ("write", "DENIED"));
         Assert.False(File.Exists(Path.Combine(keys, "new")));
+    }
+
+    [Fact]
+    public void S94_EachSessionGetsItsOwnSessionFolderGoneAfterItEnds()
+    {
+        Suite.Require();
+        var shell = new Shell("cmd");
+        string project = NewProject();
+        SystemSuite.Configure(project, "cmd", environment: new JsonObject { ["SBXT_S"] = "@session/x" });
+        using var first = Hold(project, shell);
+        first.Write("mkdir \"%SBXT_S%\"\r\n(echo FROMFIRST)>\"%SBXT_S%\\a.txt\"\r\necho FIRSTS=%SBXT_S%\r\n");
+        string firstValue = first.WaitForMatch(@"^FIRSTS=(.+?)\r?$").Groups[1].Value;
+
+        var r = Sbx.Session(shell, project, [shell.Print("SBXT_S"), shell.Read("second-sees-first", @"%SBXT_S%\a.txt", "FROMFIRST")])
+            .ExpectCode(0).Expect(("second-sees-first", "DENIED"));
+        string secondValue = Regex.Match(Vt.Strip(r.Stdout), @"^SBXT_S=(.*?)\r?$", RegexOptions.Multiline).Groups[1].Value;
+        Finish(first, shell, shell.Read("first-sees-own", @"%SBXT_S%\a.txt", "FROMFIRST")).ExpectCode(0).Expect(("first-sees-own", "OK"));
+
+        string sessions = Path.Combine(ProfileOf(project)!, "s");
+        Assert.StartsWith(sessions + @"\", firstValue, StringComparison.OrdinalIgnoreCase);
+        Assert.StartsWith(sessions + @"\", secondValue, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(firstValue, secondValue, StringComparer.OrdinalIgnoreCase);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(sessions));
+    }
+
+    [Fact]
+    public void S95_ReadOnlyFolderMountInTheSessionFolder()
+    {
+        Suite.Require();
+        var shell = new Shell("cmd");
+        string project = NewProject();
+        string cfg = Directory.CreateDirectory(Path.Combine(Suite.Fixtures, $"cfg-{Guid.NewGuid():N}"[..10])).FullName;
+        File.WriteAllText(Path.Combine(cfg, "id_test"), "KEYMATERIAL");
+        SystemSuite.Configure(project, "cmd",
+            moreMounts: new JsonArray(new JsonObject { ["source"] = cfg, ["target"] = "@session/cfg", ["mode"] = "ro" }),
+            environment: new JsonObject { ["SBXT_CFG"] = "@session/cfg" });
+
+        Sbx.Session(shell, project, [
+            shell.Read("read", @"%SBXT_CFG%\id_test", "KEYMATERIAL"),
+            shell.Write("write", @"%SBXT_CFG%\new", "x"),
+        ]).ExpectCode(0).Expect(("read", "OK"), ("write", "DENIED"));
+
+        Assert.Equal("KEYMATERIAL", File.ReadAllText(Path.Combine(cfg, "id_test")));
+        Assert.False(File.Exists(Path.Combine(cfg, "new")));
     }
 
     [Fact]

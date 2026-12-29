@@ -245,3 +245,10 @@ Conclusion: `BfSetupFilter` mappings (flags 0) don't survive a reboot. Liveness 
 - TUI — implemented; see `specs/tui/notes.md`.
 - Custom network presets — deferred per spec.
 - Log capture and forwarding — deferred per spec.
+
+## `@session` alias (2026-12-29)
+
+- No deviation from the spec.
+- Test run: engine 473 passed (1 skipped, second volume); `Sbx.Tests` 122 passed; system S94–S96, S22, S25, S52, ConfigSession and Lifecycle groups passed. S77/S78 cmd fail as before (the known doskey failure, `workarounds/claude-voice/notes.md`). S78 is flaky with Claude Code 2.1.358 (git-bash failed once, powershell once, each passing on the other run): the new auto-mode notice is on screen and no status line is drawn. Same code path as before: S78 sets no `CLAUDE_CONFIG_DIR`.
+- Follow-up: a `@session/` file mount on another volume than the profile fails at session start (`SessionFailed`), not as a start refusal: `PrepareStart` only checks `@profile/` links. Same message either way.
+- Follow-up: S78's real-Claude seed may need the auto-mode notice dismissed (a `.claude.json` key) for the status line to show again.

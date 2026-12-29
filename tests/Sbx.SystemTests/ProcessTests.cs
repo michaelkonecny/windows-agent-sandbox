@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Sbx.SystemTests;
 
-/// <summary>S50–S52: sessions can't touch each other's processes; tokens; killing <c>sbx start</c> ends the container.</summary>
+/// <summary>S50–S52, S96: sessions can't touch each other's processes; tokens; killing <c>sbx start</c> ends the container and leaves its session folder for the next start.</summary>
 public sealed class ProcessTests(SystemSuite suite) : SystemTest(suite)
 {
     static readonly Shell Cmd = new("cmd"), Bash = new("git-bash");
@@ -80,5 +80,26 @@ public sealed class ProcessTests(SystemSuite suite) : SystemTest(suite)
 
         Assert.Empty(HostProcesses.WaitGone(inside, TimeSpan.FromSeconds(5)));
         Assert.Contains("stopped", ListLine(project));
+    }
+
+    [Fact]
+    public void S96_AKilledSessionsFolderIsPrunedAtTheNextStart()
+    {
+        Suite.Require();
+        string project = NewProject();
+        SystemSuite.Configure(project, "cmd");
+        using var held = Hold(project, Cmd);
+        var s = Assert.Single(Sessions(project));
+        var inside = HostProcesses.Descendants(s.Container).Prepend(s.Container).ToList();
+        string folder = Assert.Single(Directory.GetDirectories(Path.Combine(ProfileOf(project)!, "s")));
+
+        using (var kill = Process.Start(new ProcessStartInfo("taskkill", $"/F /PID {s.Host}") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+            kill.WaitForExit();
+        Assert.Empty(HostProcesses.WaitGone(inside, TimeSpan.FromSeconds(5)));
+        Assert.True(Directory.Exists(folder), "a killed session host can't delete its folder");
+
+        Sbx.Session(Cmd, project, [Cmd.Ready()]).ExpectCode(0).Expect(("ready", "OK"));
+
+        Assert.False(Directory.Exists(folder));
     }
 }
