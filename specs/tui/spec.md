@@ -1,7 +1,7 @@
 # TUI — Spec
 
 Status: draft
-Last updated: 2026-12-20
+Last updated: 2027-01-01
 
 ## Goal
 
@@ -17,6 +17,20 @@ Manage sandboxes from one fullscreen terminal screen — everything the CLI does
 ```
 
 Shown at the top of every screen (`SBX` in the mockups below).
+
+## Accent color
+
+Role: the brand color, `#CA00B0`. Marks the logo, the frames, focus and keys, and nothing else.
+
+- Paint the logo in the accent.
+- Draw the screen border and every dialog border in the accent.
+- Show focus as white text on an accent background: list rows, settings rows, buttons. Leave text fields on the default theme's focus look — typing on the accent is loud and hides the cursor.
+- Show the key at the start of each key hint in bold accent (`Enter`, `x`, `Del`, `Ctrl+S`, `←/→`, `,`); the words after it stay in the default colors. Key = the hint's text up to its first space, one hint per double-space-separated part.
+- Keep the accent off errors (`!` lines), `[modified]`, states and titles — it means brand and interaction, never status.
+
+Notes:
+- Contrast: white on accent 5.1:1; accent on black `#0C0C0C` 3.9:1 — below 4.5:1 for text, accepted for the bold keys; logo and borders need only 3:1.
+- Terminals without 24-bit color show whatever basic color Terminal.Gui maps the accent to; no fallback of our own.
 
 ## Behaviour
 
@@ -38,7 +52,7 @@ Every CLI command except the hidden ones (main spec, CLI) has a TUI action, and 
 ### General
 
 - Launch: `sbx` with no arguments opens the TUI. When stdin or stdout isn't a terminal, print the CLI help instead and exit 0.
-- Look: Terminal.Gui v2's default theme; mouse enabled.
+- Look: Terminal.Gui v2's default theme, with the accent over it (see Accent color); mouse enabled.
 - Exit: Ctrl+C quits from any screen. With unsaved config or settings changes, show the unsaved-changes confirm first (see Confirm dialog).
 - Refresh: every 2 s, reload the list, each sandbox's state and the open config file — picks up changes made by the CLI, by hand or by sessions ending. Leave focus, input fields and unsaved edits alone.
 - Long engine calls (pending install step, remove): show a progress line; keep the screen responsive.
@@ -364,6 +378,7 @@ Role: one modal yes/no dialog shared by every confirmation.
 
 - Flows: xUnit tests against a fake engine, driving the TUI headless with Terminal.Gui's test driver — every key binding, screen transition, dialog and engine call above.
 - Layout: one text snapshot of the screen per screen and dialog state, at 80×24. Baselines are generated during implementation and reviewed afterwards.
+- Accent: per use in Accent color, one test reads the drawn colors at a sample cell — logo, screen border, dialog border, focused row, focused button, a hint key and the word after it; a focused text field and an error line have no accent.
 - Real machine: one system test drives the installed TUI in a ConPTY through the pending install step, new sandbox, start, stop and remove.
 
 ## Follow-ups
