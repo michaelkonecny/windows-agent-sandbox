@@ -20,17 +20,13 @@ Shown at the top of every screen (`SBX` in the mockups below).
 
 ## Accent color
 
-Role: the brand color, `#CA00B0`. Marks the logo, the frames, focus and keys, and nothing else.
+This is our "brand" color: #CA00B0
 
-- Paint the logo in the accent.
-- Draw the screen border and every dialog border in the accent.
-- Show focus as white text on an accent background: list rows, settings rows, buttons. Leave text fields on the default theme's focus look — typing on the accent is loud and hides the cursor.
-- Show the key at the start of each key hint in bold accent (`Enter`, `x`, `Del`, `Ctrl+S`, `←/→`, `,`); the words after it stay in the default colors. Key = the hint's text up to its first space, one hint per double-space-separated part.
-- Keep the accent off errors (`!` lines), `[modified]`, states and titles — it means brand and interaction, never status.
-
-Notes:
-- Contrast: white on accent 5.1:1; accent on black `#0C0C0C` 3.9:1 — below 4.5:1 for text, accepted for the bold keys; logo and borders need only 3:1.
-- Terminals without 24-bit color show whatever basic color Terminal.Gui maps the accent to; no fallback of our own.
+Used for:
+- the logo
+- the screen border and every dialog border
+- focus, as white text on the accent: list rows, settings rows, buttons — not text fields, which keep the default theme's focus look
+- the key at the start of each key hint, bold (`Enter`, `x`, `Del`, `Ctrl+S`, `←/→`, `,`) — the hint's text up to its first space; the words after it stay in the default colors
 
 ## Behaviour
 
