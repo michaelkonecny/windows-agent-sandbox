@@ -15,7 +15,7 @@ internal sealed class MainScreen : TuiScreen
 
     IReadOnlyList<SandboxListing> rows = [];
     readonly List<Button> buttons = [];
-    Label? hints1, hints2;
+    KeyHints? hints1, hints2;
     View? list;
     object? selected;   // SandboxRef, orphan id (string) or NewSandbox
     object? restore;
@@ -55,7 +55,7 @@ internal sealed class MainScreen : TuiScreen
     {
         buttons.Clear();
         restore = selected;   // adding the views moves focus (and so the selection); Focus puts it back
-        content.Add(Ui.Label(Ui.Logo, 1, 0));
+        content.Add(Ui.LogoLabel(1, 0));
         content.Add(Ui.Label("Sandboxes", 1, Ui.LogoHeight + 1));
         list = new View { X = 0, Y = Ui.LogoHeight + 3, Width = Dim.Fill(), Height = Dim.Fill(3), CanFocus = true };
         content.Add(list);
@@ -80,7 +80,7 @@ internal sealed class MainScreen : TuiScreen
         list.Add(add);
         list.SetContentSize(new System.Drawing.Size(RowWidth, y + 1));
         if (Tui.Engine.UpdateNotice is { } notice) content.Add(Ui.Label(notice, 1, Pos.AnchorEnd(3)));   // distribution spec, Update check
-        content.Add(hints1 = Ui.Label("", 1, Pos.AnchorEnd(2)), hints2 = Ui.Label("", 1, Pos.AnchorEnd(1)));
+        content.Add(hints1 = Ui.Hints("", 1, Pos.AnchorEnd(2)), hints2 = Ui.Hints("", 1, Pos.AnchorEnd(1)));
         shown = Signature();
         Hints();
     }

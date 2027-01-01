@@ -40,7 +40,7 @@ internal sealed class AddVariableDialog(Tui tui, IReadOnlyList<string> existing,
         box.Add(Ui.Label("Value", 1, 4), valueField = Ui.Field(value, 8, 4, Width - 11, Submit));
         box.Add(Ui.Label(Hint(kind), 8, 5));
         if (error is not null) box.Add(Ui.Label(error, 1, 7));
-        box.Add(Ui.Label("Enter to add  Esc to cancel", 1, 9));
+        box.Add(Ui.Hints("Enter to add  Esc to cancel", 1, 9));
         Ui.Cycle(nameField, kindRow, valueField);
         nameField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "name"; };
         kindRow.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "kind"; };

@@ -42,6 +42,7 @@ internal sealed class Tui(IEngine engine, ISessionHost host, ITuiScheduler sched
     public Window Attach(IApplication app)
     {
         root = new Window { BorderStyle = LineStyle.Single, Arrangement = ViewArrangement.Fixed };
+        Ui.InAccent(root.Border!.GetOrCreateView());
         body = new View { Width = Dim.Fill(), Height = Dim.Fill(1), CanFocus = true };
         status = new Label { Text = statusText, X = 1, Y = Pos.AnchorEnd(1), Width = Dim.Fill(1) };
         root.Add(body, status);

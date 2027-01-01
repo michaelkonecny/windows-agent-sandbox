@@ -59,7 +59,7 @@ internal sealed class SbxSettingsScreen : TuiScreen
         removeAll.HasFocusChanged += (_, e) => removeAllFocused = e.NewValue;
         content.Add(Ui.Label("To uninstall sbx:", 1, y += 2));
         content.Add(Ui.Label("Settings > Apps > sbx", 1, ++y));
-        content.Add(Ui.Label(doc is null ? "Esc back" : "Ctrl+S save  Esc back", 1, Pos.AnchorEnd(1)));
+        content.Add(Ui.Hints(doc is null ? "Esc back" : "Ctrl+S save  Esc back", 1, Pos.AnchorEnd(1)));
         if (field is not null) Ui.Cycle(field, removeAll);
     }
 

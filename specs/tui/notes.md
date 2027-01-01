@@ -35,3 +35,9 @@ Tests
 - Folder step reads `engine.list()` on every keystroke to check for an existing sandbox — fine at current store sizes.
 - Architecture contract (`Engine` signature) doesn't list `on_elevate`, `is_installed`, `shell_found` yet.
 - "Provide config" choice list draws a border in a real terminal although its CSS says `border: none` — likely the focus style; not checked against the snapshot.
+
+## Accent color
+
+- Hint key = text up to the first space, as the spec says — so `Enter or Esc to dismiss` (message dialog) accents only `Enter`, not `Esc`. Follow-up if that reads wrong: reword the hint to `Enter  Esc to dismiss`, or widen the key rule.
+- Logo still shows only on the main screen (as before); the spec's "top of every screen" is older than this change.
+- Colors come from `GettingAttributeForRole` hooks in `Ui` (focus, accent text, border lines) and `KeyHints` draws its own runs; the theme itself is untouched.

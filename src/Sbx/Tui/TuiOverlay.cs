@@ -20,6 +20,7 @@ internal abstract class TuiOverlay(Tui tui)
             X = Pos.Center(), Y = Pos.Center(), Width = Width, Height = Dim.Auto(), CanFocus = true,
             BorderStyle = LineStyle.Single, Arrangement = ViewArrangement.Overlapped,
         };
+        Ui.InAccent(View.Border!.GetOrCreateView());
         Fill(View);
         return View;
     }

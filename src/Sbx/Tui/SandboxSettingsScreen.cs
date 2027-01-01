@@ -112,7 +112,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
             int colon = (configError ?? "").IndexOf(": ", StringComparison.Ordinal);
             if (colon < 0) Line(configError ?? "");
             else Pair(configError![..(colon + 2)], configError[(colon + 2)..], 1);
-            content.Add(Ui.Label("Esc to go back", 1, Pos.AnchorEnd(1)));
+            content.Add(Ui.Hints("Esc to go back", 1, Pos.AnchorEnd(1)));
         }
         else
         {
@@ -139,7 +139,7 @@ internal sealed class SandboxSettingsScreen : TuiScreen
             foreach (var w in Enum.GetValues<Workaround>())
                 Row($"workaround:{Workarounds.ConfigValue(w)}", $"[{(on.Contains(w) ? "x" : " ")}] {Workarounds.ConfigValue(w),-20}{Purpose(w)}", 5, y++);
             content.Add(Ui.Label("Changes apply to sessions started after saving", 1, Pos.AnchorEnd(2)));
-            content.Add(Ui.Label("←/→ change  a add  Del remove  Ctrl+S save  Esc back", 1, Pos.AnchorEnd(1)));
+            content.Add(Ui.Hints("←/→ change  a add  Del remove  Ctrl+S save  Esc back", 1, Pos.AnchorEnd(1)));
         }
         scroll.SetContentSize(new Size(76, y));
         shownStatus = StatusSignature();

@@ -41,7 +41,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 var f = Ui.Field(folder, 9, 2, Wide - 8, () => { });
                 f.Accepting += (_, _) => { folder = f.Text; Folder(); };
                 content.Add(focus = f);
-                content.Add(Ui.Label("Enter to continue  Esc to go back", 1, 6));
+                content.Add(Ui.Hints("Enter to continue  Esc to go back", 1, 6));
                 break;
             case Step.NoConfig:
             {
@@ -49,7 +49,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 content.Add(focus = Ui.Button("Initialize a new config", 2, y, Initialize));
                 content.Add(Ui.Button("Use a config from another path", 2, y + 1, () => Go(Step.OtherConfig)));
                 errorRow = y + 3;
-                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, y + 5));
+                content.Add(Ui.Hints("Enter to choose  Esc to go back", 1, y + 5));
                 break;
             }
             case Step.FoundConfig:
@@ -58,7 +58,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 content.Add(focus = Ui.Button("Use this one", 2, y, () => Chosen(SandboxRef.DefaultConfigPath(folder))));
                 content.Add(Ui.Button("Choose a different path", 2, y + 1, () => Go(Step.OtherConfig)));
                 errorRow = y + 3;
-                content.Add(Ui.Label("Enter to choose  Esc to go back", 1, y + 5));
+                content.Add(Ui.Hints("Enter to choose  Esc to go back", 1, y + 5));
                 break;
             }
             case Step.OtherConfig:
@@ -66,7 +66,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 var c = Ui.Field(configText, 9, 2, Wide - 8, () => { });
                 c.Accepting += (_, _) => { configText = c.Text; OtherConfig(); };
                 content.Add(focus = c);
-                content.Add(Ui.Label("Enter to continue  Esc to go back", 1, 6));
+                content.Add(Ui.Hints("Enter to continue  Esc to go back", 1, 6));
                 break;
             case Step.Ready:
             {
@@ -78,7 +78,7 @@ internal sealed class NewSandboxScreen(Tui tui) : TuiScreen(tui)
                 content.Add(Ui.Label("start it now; adds it to the list", 22, y));
                 content.Add(Ui.Button("Edit settings", 2, y + 1, () => Tui.Show(new SandboxSettingsScreen(Tui, Ref, back: () => Tui.Show(this)))));
                 content.Add(Ui.Label("edit the config first", 22, y + 1));
-                content.Add(Ui.Label("Esc to go back", 1, y + 3));
+                content.Add(Ui.Hints("Esc to go back", 1, y + 3));
                 break;
             }
         }

@@ -1,5 +1,7 @@
+using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
+using Attribute = Terminal.Gui.Drawing.Attribute;
 
 namespace Sbx;
 
@@ -13,6 +15,41 @@ internal static class Ui
         "▝▀▀▀  ▀▀▀▘ ▝▀▘   ▝▀▀▀";
 
     public const int LogoHeight = 4;
+
+    /// <summary>The brand color (TUI spec, Accent color).</summary>
+    public static readonly Color Accent = new(0xCA, 0x00, 0xB0);
+
+    static readonly Color FocusText = new(0xFF, 0xFF, 0xFF);
+
+    /// <summary>The logo, in the accent.</summary>
+    public static Label LogoLabel(Pos x, Pos y) => InAccent(Label(Logo, x, y));
+
+    /// <summary>Draws <paramref name="view"/>'s text (or lines, for a border) in the accent over its normal background.</summary>
+    public static T InAccent<T>(T view) where T : View
+    {
+        view.GettingAttributeForRole += (_, e) =>
+        {
+            if (e.Role is not (VisualRole.Normal or VisualRole.HotNormal)) return;
+            e.Result = new Attribute(Accent, view.GetScheme().Normal.Background);
+            e.Handled = true;
+        };
+        return view;
+    }
+
+    /// <summary>Focus as white text on the accent (rows and buttons; text fields keep the theme's focus look).</summary>
+    static T AccentFocus<T>(T view) where T : View
+    {
+        view.GettingAttributeForRole += (_, e) =>
+        {
+            if (e.Role is not (VisualRole.Focus or VisualRole.HotFocus)) return;
+            e.Result = new Attribute(FocusText, Accent);
+            e.Handled = true;
+        };
+        return view;
+    }
+
+    /// <summary>A key-hint line: each hint's key in bold accent (see <see cref="KeyHints"/>).</summary>
+    public static KeyHints Hints(string text, Pos x, Pos y) => new() { Text = text, X = x, Y = y, HotKeySpecifier = NoHotKey };
 
     /// <summary>No hotkey marker: names and paths with <c>_</c> show as written.</summary>
     public static readonly System.Text.Rune NoHotKey = new(0xFFFF);
@@ -31,16 +68,16 @@ internal static class Ui
 
     public static Button Button(string text, Pos x, Pos y, Action pressed)
     {
-        var b = new Button { Text = text, X = x, Y = y, ShadowStyle = ShadowStyles.None, HotKeySpecifier = NoHotKey };
+        var b = AccentFocus(new Button { Text = text, X = x, Y = y, ShadowStyle = ShadowStyles.None, HotKeySpecifier = NoHotKey });
         b.Accepting += (_, e) => { e.Handled = true; pressed(); };
         return b;
     }
 
     /// <summary>A focusable one-line row (settings rows, list rows) that does nothing on its own.</summary>
-    public static View Row(string text, Pos x, Pos y) => new()
+    public static View Row(string text, Pos x, Pos y) => AccentFocus(new View
     {
         Text = text, X = x, Y = y, Width = Dim.Fill(1), Height = 1, CanFocus = true, HotKeySpecifier = NoHotKey,
-    };
+    });
 
     /// <summary>Tab / ↓ and Shift+Tab / ↑ move through <paramref name="views"/> in order (dialogs with text fields).</summary>
     public static void Cycle(params View[] views)

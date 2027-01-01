@@ -29,7 +29,7 @@ internal sealed class ConfirmDialog(Tui tui, string title, string message, param
             box.Add(b);
             x = Pos.Right(b) + 2;
         }
-        box.Add(Ui.Label("Enter to choose  Esc to cancel", 1, y + 2));
+        box.Add(Ui.Hints("Enter to choose  Esc to cancel", 1, y + 2));
     }
 
     public override void Focus() => buttons[0].SetFocus();

@@ -16,7 +16,7 @@ internal sealed class MessageDialog(Tui tui, string title, string message, strin
         int y = 3 + lines.Count;
         if (logPath is not null)
             box.Add(Ui.Button("View log", 1, y, () => Tui.ShowOverlay(new LogDialog(Tui, logPath))));
-        box.Add(Ui.Label(logPath is null ? "Enter or Esc to dismiss" : "Enter to view the log  Esc to dismiss", 1, y + (logPath is null ? 0 : 2)));
+        box.Add(Ui.Hints(logPath is null ? "Enter or Esc to dismiss" : "Enter to view the log  Esc to dismiss", 1, y + (logPath is null ? 0 : 2)));
     }
 
     public override bool OnKey(Key key)

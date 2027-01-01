@@ -24,7 +24,7 @@ internal sealed class LogDialog(Tui tui, string logPath) : TuiOverlay(tui)
         if (top < 0) top = Math.Max(0, lines.Count - Height);
         log.Viewport = log.Viewport with { Y = top };
         box.Add(log);
-        box.Add(Ui.Label("↑/↓ scroll  Esc to close", 1, Height + 3));
+        box.Add(Ui.Hints("↑/↓ scroll  Esc to close", 1, Height + 3));
     }
 
     public override void Focus() => log?.SetFocus();

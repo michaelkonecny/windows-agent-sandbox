@@ -30,7 +30,7 @@ internal sealed class AddMountDialog(Tui tui, string projectFolder, IReadOnlyLis
         box.Add(Ui.Label("Target", 1, 4), targetField = Ui.Field(target, 9, 4, Width - 12, Submit));
         box.Add(Ui.Label("optional — where it appears in the sandbox profile", 9, 5));
         if (error is not null) box.Add(Ui.Label(error, 1, 7));
-        box.Add(Ui.Label("Enter to add  Esc to cancel", 1, 9));
+        box.Add(Ui.Hints("Enter to add  Esc to cancel", 1, 9));
         Ui.Cycle(sourceField, modeRow, targetField);
         sourceField.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "source"; };
         modeRow.HasFocusChanged += (_, e) => { if (e.NewValue) focus = "mode"; };
