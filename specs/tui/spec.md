@@ -83,7 +83,7 @@ No screen of its own: on launch with the install step pending, show `finishing s
 │   [ orphaned profile 3f9a1c2e ]                         orphan │
 │   [+ New sandbox ]                                             │
 │                                                                │
-│  Enter start  x stop  s settings  Del remove                   │
+│  Enter start  x stop  s settings  Del remove  Ctrl+C to quit   │
 │  , sbx settings                                                │
 └────────────────────────────────────────────────────────────────┘
 ```
