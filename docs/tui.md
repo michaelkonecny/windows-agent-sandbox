@@ -2,6 +2,8 @@
 
 Run `sbx` with no arguments for a fullscreen terminal UI. It does everything the [CLI](cli.md) does, plus config and user settings editing, without remembering commands or paths. The mouse works too.
 
+The focused row or button shows white on magenta; the key at the start of each hint at the bottom (`Enter`, `Del`, `Esc`…) is bold magenta. Text fields keep the plain focus look.
+
 Ctrl+C quits from any screen.
 
 ## First run
