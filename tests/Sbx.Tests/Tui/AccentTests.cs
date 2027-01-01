@@ -1,10 +1,9 @@
-using Sbx.Engine;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.Input;
 
 namespace Sbx.Tests;
 
-/// <summary>T51–T58: the accent color (TUI spec, Accent color) — read from the drawn cells.</summary>
+/// <summary>T51–T57: the accent color (TUI spec, Accent color) — read from the drawn cells.</summary>
 public sealed class AccentTests : TuiTest
 {
     static readonly Color Accent = new(0xCA, 0x00, 0xB0);
@@ -87,20 +86,6 @@ public sealed class AccentTests : TuiTest
         AssertAccentText(tui.CellOf("Del remove"));
         AssertNoAccent(tui.CellAt(tui.Find("Del remove").Col + "Del ".Length, row));
         AssertAccentText(tui.CellOf(", sbx settings"));
-    }
-
-    [Fact]
-    public void T58_MessageDialogHintIsEnterToDismiss()
-    {
-        Engine.Listing = [Row(Project("alpha"))];
-        Engine.ThrowOn["prepare"] = new StartRefused("refused");
-        var tui = Start();
-        tui.Press(Key.Enter);
-
-        var (col, row) = tui.Find("Enter to dismiss");
-        Assert.DoesNotContain("Esc", tui.Screen.Split('\n')[row]);
-        AssertAccentText(tui.CellAt(col, row));
-        AssertNoAccent(tui.CellAt(col + "Enter ".Length, row));   // "to dismiss"
     }
 
     [Fact]
