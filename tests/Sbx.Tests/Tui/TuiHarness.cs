@@ -68,6 +68,28 @@ internal sealed class TuiHarness : IDisposable
         }
     }
 
+    /// <summary>Column and row of the first on-screen occurrence of <paramref name="text"/> (at or below <paramref name="fromRow"/>).</summary>
+    public (int Col, int Row) Find(string text, int fromRow = 0)
+    {
+        var lines = Screen.Split('\n');
+        for (int row = fromRow; row < lines.Length; row++)
+        {
+            int col = lines[row].IndexOf(text, StringComparison.Ordinal);
+            if (col >= 0) return (col, row);
+        }
+        throw new Xunit.Sdk.XunitException($"no '{text}' on screen:\n{string.Join('\n', lines)}");
+    }
+
+    /// <summary>The drawn colors and style of one cell (draw with <see cref="Screen"/> or <see cref="Find"/> first).</summary>
+    public Terminal.Gui.Drawing.Attribute CellAt(int col, int row) => app.Driver!.Contents![row, col].Attribute!.Value;
+
+    /// <summary>The drawn colors of the first character of <paramref name="text"/>.</summary>
+    public Terminal.Gui.Drawing.Attribute CellOf(string text, int fromRow = 0)
+    {
+        var (col, row) = Find(text, fromRow);
+        return CellAt(col, row);
+    }
+
     public void Dispose()
     {
         app.End(token);

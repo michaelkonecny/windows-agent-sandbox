@@ -70,6 +70,15 @@ sbx settings
 Scrolling
 - T40. More rows than fit on the main screen, or settings taller than the screen → `▼ more` on the last visible row; moving the selection past it scrolls; at the end `▲ more` on the first visible row and no `▼ more`. Everything fits → neither marker.
 
+Accent color (read from the drawn cells)
+- T51. Logo drawn in the accent.
+- T52. Screen border and a dialog border drawn in the accent.
+- T53. Focused main-screen row white on the accent; the others not; follows ↓.
+- T54. Focused dialog button white on the accent; the other button not.
+- T55. Focused Sandbox settings row white on the accent.
+- T56. Hint keys (`Enter`, `Del`, `,`) bold in the accent; the word after a key not.
+- T57. No accent on a focused text field or on an error line (`! Folder not found`).
+
 ## Layout
 
 One text snapshot of the 80×24 screen per state; baselines generated during implementation, reviewed afterwards.
