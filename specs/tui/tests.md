@@ -21,7 +21,7 @@ Main screen
 - T5. Rows: sandboxes, most recent start first, then orphans; states `running (2 sessions)`, `stopped`, `folder missing`, `orphan`; empty → `[no sandboxes]`.
 - T6. Naming: rows show the sandbox names (engine E73) — two folders named `app` → both shown by path; a uniquely named folder with two configs → folder name plus config file name.
 - T7. Refresh: a sandbox added, removed or changing state in the fake engine shows within one 2 s tick; selection, focus and open inputs untouched.
-- T8. Key hints follow the selection: orphan → only Del; `x` only on a running sandbox.
+- T8. Key hints follow the selection: orphan → only Del; `x` only on a running sandbox. Every state's first hint line ends with `Ctrl+C to quit`.
 - T9. Enter on a stopped sandbox → `PrepareStart`, terminal handed over, `RunSession`; back on the main screen with `Session ended (exit 3)` for exit 3.
 - T10. Enter when `PrepareStart` refuses → dialog with the refusal's message; Esc dismisses; `RunSession` not called.
 - T11. Enter on a running sandbox → `sandbox already running. starting another session..` for 1 s (fake clock), then hand-over.

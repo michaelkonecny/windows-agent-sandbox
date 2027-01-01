@@ -91,7 +91,7 @@ No screen of its own: on launch with the install step pending, show `finishing s
 - Rows: the sandboxes in sbx's history, then orphaned profiles (profile folders without an entry — main spec, CLI); most recent start first.
 - Name a sandbox by its sandbox name (main spec, Sandbox name), computed over the listed sandboxes.
 - States as in `sbx list`: `running (<n> sessions)`, `stopped`, `folder missing`, `orphan`.
-- Key hints follow the selected row: an orphaned profile offers only Del; `x` shows only on a running sandbox.
+- Key hints follow the selected row: an orphaned profile offers only Del; `x` shows only on a running sandbox. `Ctrl+C to quit` ends the first hint line whatever is selected.
 
 No sandboxes:
 

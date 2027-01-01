@@ -125,16 +125,20 @@ internal sealed class MainScreen : TuiScreen
 
     SandboxListing? Selected => rows.FirstOrDefault(r => Same(Key(r), selected));
 
+    /// <summary>Ends the first hint line in every state (TUI spec, Main screen).</summary>
+    const string QuitHint = "Ctrl+C to quit";
+
     void Hints()
     {
         if (hints1 is null || hints2 is null) return;
-        (hints1.Text, hints2.Text) = Selected switch
+        var (first, second) = Selected switch
         {
             SandboxListing.Sandbox { State: SandboxState.Running } => ("Enter start  x stop  s settings  Del remove", ", sbx settings"),
             SandboxListing.Sandbox => ("Enter start  s settings  Del remove", ", sbx settings"),
             SandboxListing.OrphanProfile => ("Del remove", ", sbx settings"),
             _ => rows.Count == 0 ? (", sbx settings", "") : ("Enter new sandbox", ", sbx settings"),
         };
+        (hints1.Text, hints2.Text) = ($"{first}  {QuitHint}", second);
     }
 
     void Enter(SandboxListing row)

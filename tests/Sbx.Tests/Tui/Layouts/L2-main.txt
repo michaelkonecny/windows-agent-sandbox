@@ -18,7 +18,7 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│ Enter start  x stop  s settings  Del remove                                  │
+│ Enter start  x stop  s settings  Del remove  Ctrl+C to quit                  │
 │ , sbx settings                                                               │
 │                                                                              │
 └──────────────────────────────────────────────────────────────────────────────┘

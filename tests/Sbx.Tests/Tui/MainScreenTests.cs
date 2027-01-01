@@ -90,13 +90,23 @@ public sealed class MainScreenTests : TuiTest
         string a = Project("alpha");
         Engine.Listing = [Row(a, Running(1), minutesAgo: 1), Row(Project("bravo"), minutesAgo: 2), Orphan("3f9a1c2e")];
         var tui = Start();
-        Assert.Contains("Enter start  x stop  s settings  Del remove", tui.Screen);
+        Assert.Contains("Enter start  x stop  s settings  Del remove  Ctrl+C to quit", tui.Screen);
         tui.Press(Key.CursorDown);
-        Assert.Contains("Enter start  s settings  Del remove", tui.Screen);
+        Assert.Contains("Enter start  s settings  Del remove  Ctrl+C to quit", tui.Screen);
         Assert.DoesNotContain("x stop", tui.Screen);
         tui.Press(Key.CursorDown);
-        Assert.Contains("Del remove", tui.Screen);
+        Assert.Contains("Del remove  Ctrl+C to quit", tui.Screen);
         Assert.DoesNotContain("Enter start", tui.Screen);
+        tui.Press(Key.CursorDown);
+        Assert.Contains("Enter new sandbox  Ctrl+C to quit", tui.Screen);
+    }
+
+    [Fact]
+    public void T08_AnEmptyListStillShowsTheQuitHint()
+    {
+        Engine.Listing = [];
+        var tui = Start();
+        Assert.Contains(", sbx settings  Ctrl+C to quit", tui.Screen);
     }
 
     [Fact]
