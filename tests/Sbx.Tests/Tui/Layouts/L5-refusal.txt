@@ -11,7 +11,7 @@
 │  │                                                                        │g │
 │  │ mount '~/.ssh': source does not exist: C:\Users\me\.ssh                │n │
 │  │                                                                        │  │
-│  │ Enter or Esc to dismiss                                                │  │
+│  │ Enter to dismiss                                                       │  │
 │  └────────────────────────────────────────────────────────────────────────┘  │
 │                                                                              │
 │                                                                              │

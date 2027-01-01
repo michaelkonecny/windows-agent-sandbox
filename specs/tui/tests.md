@@ -77,6 +77,7 @@ Accent color (read from the drawn cells)
 - T54. Focused dialog button white on the accent; the other button not.
 - T55. Focused Sandbox settings row white on the accent.
 - T56. Hint keys (`Enter`, `Del`, `,`) bold in the accent; the word after a key not.
+- T58. Message dialog (no log) hint reads `Enter to dismiss`, no `Esc`; `Enter` in the accent, the words after not.
 - T57. No accent on a focused text field or on an error line (`! Folder not found`).
 
 ## Layout
